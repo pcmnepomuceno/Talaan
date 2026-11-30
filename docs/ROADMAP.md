@@ -1,6 +1,6 @@
 # Talaan Roadmap
 
-**Current milestone:** Chrome Web Store preparation: the public privacy page (`/privacy`) and the popup disclosure are merged (PR #44), and the extension is approved and live on the Chrome Web Store (Unlisted, ID `icpdblljdbhfckncojpohbnfdkblgill`). Before it: E2b (the Chrome extension popup in `extension/`: popup, extraction, unit tests and a local e2e) is done (2026-11-22) and merged in PR #38, and the manual Chrome check (the real toolbar click and the real popup's `Sec-Fetch-Site`) is done. The next step is A3 (invite requests, branch feature/invite-requests); E3 (personal API tokens) comes later, after the feedback week. Before E2b: A1 (admin page for invites at `/admin`, `ADMIN_EMAILS`, no migration) is done, merged (PR #33) and live; `ADMIN_EMAILS` is set in Render. E1 (`job_url`, the lookup route, the form field and the detail link) is done on branch feature/e1-job-url (2026-11-22); merge it only after the migration has run against Neon. The next milestone is the Chrome extension: S0 and E1 are done, then E2, E3, E4 (see Chrome extension below). Before A1: friend-trial prep (licence, first-visit wording, invitee README, clearer invite listing) on branch chore/licence-and-trial. F10 (follow-up list, `GET /applications?follow_up=true&days=`, the Needs follow-up view in the Status select, DESIGN.md v2.6) is done and merged in PR #29. F9 (calendar view, `GET /interviews/calendar`, Month view on the Interviews screen, DESIGN.md v2.5) is done and merged in PR #25, after F8 (agenda, `.ics`, import guide) in PR #24. Deferred, not in any batch: drag to reschedule, adding an interview from a day, week or day views, application dates in the grid, subscription feed, a duration field, swipe actions, demo account, README screenshots.
+**Current milestone:** The Chrome extension is approved and live on the Chrome Web Store (Unlisted, ID `icpdblljdbhfckncojpohbnfdkblgill`). A3 (invite requests, see Admin below) is in progress on branch feature/invite-requests. E3 (personal API tokens) comes later, after the feedback week. Deferred, not in any batch: drag to reschedule, adding an interview from a day, week or day views, application dates in the grid, subscription feed, a duration field, swipe actions, demo account, README screenshots.
 
 ## Roadmap
 
@@ -42,6 +42,8 @@ Next.js app in `frontend/`, built from `docs/DESIGN.md`. Each milestone is merge
 
 - A2 (done 2026-11-26, merged in PR #47): admin-generated password reset links. A "Reset a password" section on `/admin`, the public `/reset` page, `python -m app.admin create-reset-link EMAIL`, two migrations (`f3a9c6d41b85` `password_reset_tokens`, then `a7c2e9d05b14` `created_by` CASCADE). Run the migrations against Neon before merging (docs/DEPLOY.md). No email is sent (DECISIONS.md 2026-11-26, docs/AUTH.md).
 
+- A3 (in progress, branch feature/invite-requests): invite requests. The public `/request` page with a private status link, a "Requests" section on `/admin` (approve with a password re-check, reject, delete), codes shown on the status link until used or expired, one migration (`b8d3f1a6c27e` `invite_requests`). Run the migration against Neon before merging (docs/DEPLOY.md). No email and no CAPTCHA (DECISIONS.md 2026-11-27, docs/AUTH.md).
+
 Friend trial checklist:
 - Invite 3 to 5 people, one code each. Create invites at `/admin` (note = the friend's name, 14 days); the CLI still works: `python -m app.admin create-invite --note "<name>" --expires-in 14d`.
 - Ask for feedback after a week.
@@ -65,6 +67,7 @@ Talaan must be usable on desktop and mobile. The later Vercel frontend is respon
 
 ## Backlog
 
+- Signup clears code_plain when a requested code is used; today the status check and daily purge do it. Hardening PR.
 - Hardening: account delete vs login can deadlock (`app/users/router.py:60`: delete locks the user row then limiter rows; login deletes its limiter row then takes a share lock (FOR SHARE) on the user row). Fix by taking a common order. Found in PR #47 review.
 - Hardening: after a reset, `/login?reset=1` redirects into the app when the browser has another live session, so "Password changed" never shows. Found in PR #47 review.
 - A1 follow-ups (2026-11-21): no user management (list, disable or delete accounts), no audit log of who created or revoked an invite, and an unpaginated invite list (add paging if it grows). Email verification is the way to close the `ADMIN_EMAILS` limit (an address with no account yet can be claimed by anyone holding a valid invite; docs/AUTH.md).

@@ -773,3 +773,41 @@
 - **Two origins:** the Store build has its own ID, so `EXTENSION_ORIGINS` lists both: `chrome-extension://fjlnbbkeadlpibmnbpfhlgeingifocni` (the pinned ID, for unpacked and friends builds) and `chrome-extension://icpdblljdbhfckncojpohbnfdkblgill` (the Store build).
 - **Account link:** Account links to the listing with a clean URL, without query params.
 - **Supersedes** any older statement that the Store ID still has to be added.
+
+---
+
+# Decision: An approved invite request keeps its code in plain text until the invite is used, expires or is revoked
+- **Date:** 2026-11-27
+- **Decision:** approving a request creates a normal invite (14 days, note `Request #<id>`) and also stores the code in `invite_requests.code_plain`. The requester's status link returns it on every check while the invite is unused and unexpired; the status token already grants the code, so returning it again grants nothing new. The admin sees it once in the approve response as a backup.
+- **Why:** Talaan sends no email, and the requester is not there when the admin approves, so the code has to wait somewhere.
+- **Bound:** the code is single use and expires. Daily purge clears `code_plain` once the invite is used, expired or revoked (a status check that answers `used` clears it too), and deletes requests 30 days after creation; a request still holding a code is kept until that code is cleared.
+- **Rejected:** storing only the hash and having the admin paste the code to the requester by hand (contact is free text, so every approval would be manual work).
+- **Status read:** one transaction and no row lock on the reads. It reads the request row, then the invite's `used_at` and `expires_at` with a second `SELECT`, which takes a later `READ COMMITTED` snapshot. Approve commits the request row and the invite together, so a check that overlaps an approve answers `pending` or the code, never `expired`. The first view sets `revealed_at` with `UPDATE ... WHERE revealed_at IS NULL`; it is informational only.
+- **Why approve's lock is its own statement:** the lock order (request row first) then holds in every plan. A `FOR UPDATE` subquery inside a join is never executed if the plan reads another input first and finds it empty, and once the tables had been analyzed such a plan was chosen, so the row stayed unlocked.
+- **Rejected:** reveal once (the link returned the code once and cleared it in the same transaction). A response lost after the commit destroyed the code for good, and only a new invite from the admin could fix it.
+- **Accepted:** a leaked status link exposes the code until the invite is used or expires (at most 14 days), where reveal-once exposed it only until the first view. The requester sees `used` if someone else signed up with it; the admin can revoke the invite.
+- **Invite note:** `Request #<id>`, not the contact, so the contact does not outlive the purge inside `invite_codes`.
+
+---
+
+# Decision: A honeypot instead of a CAPTCHA on the request form
+- **Date:** 2026-11-27
+- **Decision:** a hidden `website` field. If it is filled, the API answers as usual and stores nothing. Rate limits per IP and the pending cap bound the rest.
+- **Why:** no third party and no new dependency.
+- **Accepted:** a password manager or autofill that fills the hidden field loses that person's request silently. A bot written for this form can skip the field.
+- **Rejected:** a CAPTCHA service.
+
+---
+
+# Decision: The requester's contact is free text
+- **Date:** 2026-11-27
+- **Decision:** `contact` is any text up to 200 characters. It is not validated as an email and nothing is sent to it.
+- **Why:** there is no email sending or verification, so an email format check would prove nothing; a phone number or a handle is just as useful.
+
+---
+
+# Decision: A cap on pending invite requests that closes the form for everyone
+- **Date:** 2026-11-27
+- **Decision:** at most `INVITE_REQUEST_PENDING_CAP` (50) pending requests; beyond it the form answers `409 Requests are closed right now.` Approve also shares the invite-create rate limit and the 50-unused-invite cap.
+- **Accepted:** anyone can fill the cap and close requests for everyone until the admin deletes them. Acceptable at this scale; invites can still be created by hand.
+- **Rejected:** no cap (the table could be filled without bound from many addresses).
