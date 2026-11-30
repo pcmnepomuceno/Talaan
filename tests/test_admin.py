@@ -422,11 +422,12 @@ def test_create_reset_link_rejects_an_invalid_email(db, capsys, email):
 
 # --- purge: invite requests ---
 
-def add_request(db, name, age, status="pending", code=None, expires_in=None):
+def add_request(db, name, age, status="pending", code=None, expires_in=None, used=False):
     """`expires_in` (from NOW) makes an invite; `code` without it is a revoked one (no invite)."""
     invite_id = None
     if expires_in is not None:
-        invite = InviteCode(code_hash=f"hash-{name}", created_at=NOW - age, expires_at=NOW + expires_in)
+        invite = InviteCode(code_hash=f"hash-{name}", created_at=NOW - age, expires_at=NOW + expires_in,
+                            used_at=NOW - age if used else None)
         db.add(invite)
         db.flush()
         invite_id = invite.id
@@ -447,11 +448,13 @@ def test_purge_clears_dead_codes_and_deletes_requests_older_than_thirty_days(db,
     add_request(db, "expired-recent", day, status="approved", code="c", expires_in=-second)
     add_request(db, "revoked-recent", day, status="approved", code="c")
     add_request(db, "live-recent", day, status="approved", code="c", expires_in=day)
+    add_request(db, "used-old", month, status="approved", code="c", expires_in=day, used=True)  # cleared, then deleted
+    add_request(db, "used-recent", day, status="approved", code="c", expires_in=day, used=True)  # kept, code cleared
     assert admin.run(db, ["purge"]) == 0
-    assert capsys.readouterr().out.strip().endswith("0 password_reset_tokens, 5 invite_requests")
+    assert capsys.readouterr().out.strip().endswith("0 password_reset_tokens, 6 invite_requests")
     left = {r.contact: r.code_plain is not None for r in db.query(InviteRequest)}
     assert left == {
         "pending-recent": False, "live-old": True,
-        "expired-recent": False, "revoked-recent": False, "live-recent": True,
+        "expired-recent": False, "revoked-recent": False, "live-recent": True, "used-recent": False,
     }
     assert db.query(InviteCode).filter(InviteCode.code_hash == "hash-expired-old").count() == 1

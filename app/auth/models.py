@@ -87,8 +87,10 @@ class InviteRequestStatus(enum.Enum):
 
 class InviteRequest(Base):
     """A public request for an invite. Only the SHA-256 of the status-link token is stored.
-    `code_plain` holds the invite code from approval until it is shown once or purged
-    (DECISIONS.md, 2026-11-27). `invite_id` is SET NULL when the invite is revoked."""
+    `code_plain` holds the invite code from approval
+    until purge clears it once the invite is used, expires or is revoked (a status check that answers
+    `used` clears it at once; DECISIONS.md, 2026-11-27). `invite_id` is SET NULL when the invite is
+    revoked."""
 
     __tablename__ = "invite_requests"
     __table_args__ = (Index("ix_invite_requests_invite_id", "invite_id"),)

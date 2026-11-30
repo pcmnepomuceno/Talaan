@@ -90,9 +90,9 @@ def _delete_in_batches(db: Session, table: str, condition: str, params: dict) ->
 
 def purge(db: Session) -> tuple[int, int, int, int]:
     """(events deleted, sessions deleted, reset tokens deleted, invite requests deleted). First,
-    invite requests lose their plaintext code once the invite is expired or revoked; then requests
+    invite requests lose their plaintext code once the invite is used, expired or revoked; then requests
     created at least REQUEST_RETENTION ago go, unless they still hold a code (the invite is still
-    valid: a later run takes them). Reset tokens go when used or
+    unused and valid: a later run takes them). Reset tokens go when used or
     expired and created at least RESET_TOKEN_RETENTION ago. Events older than config.MAX_WINDOW_SECONDS (7 days) are
     outside every key's window (config refuses any longer window), so removing them cannot change
     any limiter count. The cutoff is that fixed ceiling, not the API's own *_WINDOW_SECONDS: this
@@ -102,12 +102,12 @@ def purge(db: Session) -> tuple[int, int, int, int]:
     ponytail: add an index on created_at / expires_at if purge gets slow."""
     now = rate_limit.utcnow()
     cutoff = now - timedelta(seconds=config.MAX_WINDOW_SECONDS)
-    # ponytail: unbatched. Only unexpired approvals hold a code, at most about 50 rows.
+    # ponytail: unbatched. Only unused, unexpired approvals hold a code after a run, at most about 50 rows.
     db.execute(
         text(
             "UPDATE invite_requests SET code_plain = NULL WHERE id IN "
             "(SELECT r.id FROM invite_requests r LEFT JOIN invite_codes i ON i.id = r.invite_id "
-            "WHERE r.code_plain IS NOT NULL AND (i.id IS NULL OR i.expires_at <= :now) "
+            "WHERE r.code_plain IS NOT NULL AND (i.id IS NULL OR i.expires_at <= :now OR i.used_at IS NOT NULL) "
             "FOR UPDATE OF r SKIP LOCKED)"
         ),
         {"now": now},
