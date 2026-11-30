@@ -87,8 +87,8 @@ export default function PrivacyPage() {
             <li>
               Invite requests: the contact details you typed (an email, a social handle or anything else), why you want
               access, the status, a hash of your status link&apos;s token, when you asked, when it was decided and when
-              the code was shown, which invite was made, and the invite code itself, in plain text, until it is shown
-              to you. The cleanup removes the code if the invite expires or is revoked before then.
+              the code was first shown, which invite was made, and the invite code itself, in plain text, until the
+              invite is used, expires or is revoked; the daily cleanup then removes it.
             </li>
           </List>
           <p>
@@ -198,8 +198,8 @@ export default function PrivacyPage() {
             </li>
             <li>
               The same cleanup deletes invite requests created more than 30 days ago. The one exception is a request
-              whose code is still waiting to be shown and whose invite has not expired; the cleanup keeps it until it
-              finds the invite expired or revoked.
+              whose invite is still unused and has not expired; the cleanup keeps it until it finds the invite used,
+              expired or revoked.
             </li>
             <li>
               I make no backups of my own. My database host keeps restore history as part of its service,
@@ -221,8 +221,8 @@ export default function PrivacyPage() {
             <li>Passwords are stored as bcrypt hashes.</li>
             <li>
               Session tokens and invite codes are stored as hashes. The one exception is a code made for an invite
-              request, which is kept in plain text until it is shown to you, or until the cleanup removes it after it
-              expires or is revoked.
+              request, which is kept in plain text until it is used, expires or is revoked, and is then removed by the
+              daily cleanup.
             </li>
           </List>
         </Section>
