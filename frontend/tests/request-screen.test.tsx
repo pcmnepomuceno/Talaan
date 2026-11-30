@@ -183,11 +183,11 @@ describe("status link", () => {
     expect(screen.queryByRole("button", { name: "Check again" })).toBeNull();
   });
 
-  it("approved shows the code once, with copy and the way to sign up", async () => {
+  it("approved shows the code, with copy and the way to sign up", async () => {
     answer = () => json(200, { state: "approved", code: CODE });
     const writeText = vi.fn().mockResolvedValue(undefined);
     mount(true);
-    expect(await screen.findByText("Shown once. Copy it now, then create your account.")).toBeTruthy();
+    expect(await screen.findByText("This link shows your code until it is used or expires. Copy it, then create your account.")).toBeTruthy();
     expect(document.querySelector("p.select-all")!.textContent === CODE).toBe(true);
     expect(screen.getByRole("link", { name: "Create your account" }).getAttribute("href")).toBe("/login");
     // A screen reader must not read the code out on its own: it is in no live region.
@@ -201,11 +201,12 @@ describe("status link", () => {
     expect(noTrace()).toBe(true);
   });
 
-  it("shown says the code was already shown and what to do if it was not saved", async () => {
-    answer = () => json(200, { state: "shown" });
+  it("used says the code was used and whom to ask", async () => {
+    answer = () => json(200, { state: "used" });
     mount();
-    expect(await screen.findByText("The code was already shown.")).toBeTruthy();
-    expect(screen.getByText("If you didn't save it, ask the person who runs Talaan for a new code.")).toBeTruthy();
+    expect(await screen.findByText("This code has already been used. If that was not you, ask the person who runs Talaan for a new code.")).toBeTruthy();
+    expect(screen.queryByText(/If you didn't save it/)).toBeNull();
+    expect(document.querySelector("p.select-all")).toBeNull();
   });
 
   it.each([

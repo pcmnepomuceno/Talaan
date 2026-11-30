@@ -198,7 +198,7 @@ function StatusView({ token, onNewRequest }: { token: string; onNewRequest: () =
   const checking = useRef(false);
   const started = useRef(false);
 
-  // No "live" flag: the code is returned once, so the answer to the one call must never be dropped.
+  // No "live" flag: the parent keys this view by token, so every answer belongs to this token.
   async function check() {
     if (checking.current) return;
     checking.current = true;
@@ -215,7 +215,7 @@ function StatusView({ token, onNewRequest }: { token: string; onNewRequest: () =
   }
 
   // Once per token (the parent keys this by token): StrictMode runs effects twice, and a second
-  // call would answer "shown" over the code.
+  // call would only spend the status rate limit.
   useEffect(() => {
     if (started.current) return;
     started.current = true;
@@ -238,8 +238,8 @@ function StatusView({ token, onNewRequest }: { token: string; onNewRequest: () =
       : {
           pending: "Still waiting.",
           rejected: "Not approved right now.",
-          approved: "Shown once. Copy it now, then create your account.",
-          shown: "The code was already shown.",
+          approved: "This link shows your code until it is used or expires. Copy it, then create your account.",
+          used: "This code has already been used. If that was not you, ask the person who runs Talaan for a new code.",
           expired: "This code has expired. Request a new one.",
         }[state];
 
@@ -269,9 +269,6 @@ function StatusView({ token, onNewRequest }: { token: string; onNewRequest: () =
           </div>
           <TextAction href="/login">Create your account</TextAction>
         </>
-      )}
-      {state === "shown" && (
-        <p className="text-body text-text-primary">If you didn&apos;t save it, ask the person who runs Talaan for a new code.</p>
       )}
       {state === "expired" && newRequest}
     </div>

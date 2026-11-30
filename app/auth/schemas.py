@@ -1,6 +1,7 @@
 """Pydantic schemas for the admin invite, password reset and invite request endpoints. Responses
-never hold a hash or an account email, and a code or token appears only once: in its *Created or
-*Approved model, or in the one reveal of InviteRequestState."""
+never hold a hash or an account email. A code or token leaves the server once, in its *Created or
+*Approved model; the one exception is an invite request's code, which InviteRequestState returns on
+every status check while the invite is unused and unexpired."""
 
 from datetime import datetime
 from typing import Annotated, Literal
@@ -107,8 +108,8 @@ class InviteRequestStatusQuery(BaseModel):
 
 
 class InviteRequestState(BaseModel):
-    state: Literal["pending", "rejected", "approved", "shown", "expired"]
-    code: str | None = Field(default=None, repr=False)  # only with "approved", once
+    state: Literal["pending", "rejected", "approved", "used", "expired"]
+    code: str | None = Field(default=None, repr=False)  # only with "approved"
 
 
 class InviteRequestItem(BaseModel):

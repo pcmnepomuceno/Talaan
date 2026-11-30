@@ -41,7 +41,7 @@ class Secret(str):
 def make_request(db, status="pending", code_valid_for=timedelta(days=14), used=False, created_at=None,
                  token=None, contact="ana@example.ph", note="From the meetup", revealed=False, code_cleared=False):
     """A request row straight in the DB. An approved one gets a real invite and its plaintext code,
-    unless `revealed`. Returns (row, status token, code or None)."""
+    unless `code_cleared`; `revealed` only sets `revealed_at`. Returns (row, status token, code or None)."""
     token = Secret(token or secrets.token_urlsafe(32))
     now = datetime.now(timezone.utc)
     row = InviteRequest(
@@ -57,7 +57,7 @@ def make_request(db, status="pending", code_valid_for=timedelta(days=14), used=F
         db.add(invite)
         db.flush()
         row.invite_id, row.decided_at = invite.id, now
-        row.code_plain = None if revealed or code_cleared else display
+        row.code_plain = None if code_cleared else display
         row.revealed_at = now if revealed else None
     elif status == "rejected":
         row.decided_at = now
@@ -210,39 +210,63 @@ def test_pending_and_rejected(client, db):
     assert row.revealed_at is None
 
 
-def test_approved_code_is_returned_once(client, db):
+def test_approved_code_is_returned_on_every_check(client, db, monkeypatch):
     row, token, code = make_request(db, "approved")
+    monkeypatch.setattr(invite_requests, "utcnow", lambda: NOW)
     first = check_status(client, token)
+    monkeypatch.setattr(invite_requests, "utcnow", lambda: NOW + timedelta(hours=1))
+    second = check_status(client, token)
+    assert state_of(second) == (200, "approved", True)
     assert state_of(first) == (200, "approved", True)
-    got_the_code = first.json()["code"] == code
-    assert got_the_code
+    both_right = first.json()["code"] == code and second.json()["code"] == code
+    assert both_right
     db.refresh(row)
-    cleared = row.code_plain is None
-    assert cleared and row.revealed_at is not None
-    assert state_of(check_status(client, token)) == (200, "shown", False)
+    kept = row.code_plain == code
+    assert kept
+    assert row.revealed_at == NOW
 
 
-@pytest.mark.parametrize("kwargs,state", [
-    ({"code_valid_for": timedelta(seconds=-1)}, "expired"),
-    ({"used": True}, "shown"),
-    ({"revealed": True}, "shown"),
-    ({"code_cleared": True}, "expired"),  # a live invite, but no code left and never revealed
-])
-def test_approved_without_a_code_to_show(client, db, kwargs, state):
+@pytest.mark.parametrize("kwargs", [{"code_valid_for": timedelta(seconds=-1)}, {"code_cleared": True}])
+def test_expired_or_cleared_code_answers_expired_and_changes_nothing(client, db, kwargs):
     row, token, _ = make_request(db, "approved", **kwargs)
     code_before, revealed_before = row.code_plain, row.revealed_at
-    assert state_of(check_status(client, token)) == (200, state, False)
+    assert state_of(check_status(client, token)) == (200, "expired", False)
     db.refresh(row)
     unchanged = (row.code_plain, row.revealed_at) == (code_before, revealed_before)
     assert unchanged
 
 
-@pytest.mark.parametrize("revealed,state", [(False, "expired"), (True, "shown")])
-def test_revoked_invite(client, db, revealed, state):
+def test_a_code_seen_before_is_returned_again(client, db):
+    row, token, code = make_request(db, "approved", revealed=True)
+    revealed_before = row.revealed_at
+    r = check_status(client, token)
+    assert state_of(r) == (200, "approved", True)
+    right = r.json()["code"] == code
+    assert right
+    db.refresh(row)
+    assert row.revealed_at == revealed_before
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"used": True},
+    {"used": True, "revealed": True},
+    {"used": True, "code_valid_for": timedelta(seconds=-1)},  # used wins over expired
+])
+def test_used_invite_answers_used_and_clears_the_code(client, db, kwargs):
+    row, token, _ = make_request(db, "approved", **kwargs)
+    revealed_before = row.revealed_at
+    assert state_of(check_status(client, token)) == (200, "used", False)
+    db.refresh(row)
+    assert row.code_plain is None
+    assert row.revealed_at == revealed_before
+
+
+@pytest.mark.parametrize("revealed", [False, True])
+def test_revoked_invite(client, db, revealed):
     row, token, _ = make_request(db, "approved", revealed=revealed)
     assert invites.revoke(db, row.invite_id) == "revoked"
     code_before, revealed_before = row.code_plain, row.revealed_at
-    assert state_of(check_status(client, token)) == (200, state, False)
+    assert state_of(check_status(client, token)) == (200, "expired", False)
     db.refresh(row)
     unchanged = (row.code_plain, row.revealed_at) == (code_before, revealed_before)
     assert unchanged

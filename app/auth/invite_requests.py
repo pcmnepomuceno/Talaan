@@ -1,15 +1,16 @@
 """Public invite requests and their admin side (docs/AUTH.md, DECISIONS.md 2026-11-27).
 
 A requester gets a private status link (/request#<token>); only the SHA-256 of the token is stored.
-On approve the invite code is kept in `code_plain` until the requester sees it, once. No email is
-sent. Never log a status token or a code.
+On approve the invite code is kept in `code_plain`; the status link returns it on every check until
+the invite is used, expires or is revoked. No email is sent. Never log a status token or a code.
 
-Lock order: approve, reveal and delete each lock the request row first (approve and reveal with
-their own SELECT ... FOR UPDATE on that table alone, delete with its own DELETE). A lock written as a
-statement of its own is taken whatever plan the database picks, so the order holds in every plan.
-Approve then takes the invite cap advisory lock and inserts the invite in the same transaction. A
-revoke (FK SET NULL) locks an invite row and then its request row; nothing locks an invite row while
-it holds a request row, so the two orders cannot form a cycle.
+Lock order: approve and delete each lock the request row first (approve with its own SELECT ... FOR
+UPDATE on that table alone, delete with its own DELETE). A lock written as a statement of its own is
+taken whatever plan the database picks, so the order holds in every plan. Approve then takes the
+invite cap advisory lock and inserts the invite in the same transaction. A revoke (FK SET NULL) locks
+an invite row and then its request row; nothing locks an invite row while it holds a request row, so
+the two orders cannot form a cycle. Status takes no lock to read; its only writes are single-row
+UPDATEs of the request row, and it never locks an invite row.
 """
 
 from datetime import datetime, timedelta, timezone
@@ -91,7 +92,8 @@ def create_request(
 def request_status(
     body: InviteRequestStatusQuery, request: Request, db: Session = Depends(get_db)
 ) -> InviteRequestState:
-    """The request's state. An approved request's code is in exactly one of these responses."""
+    """The request's state. An approved request's code comes back on every call while its invite is
+    unused and unexpired."""
     rate_limit.enforce(
         db,
         ("invite-request-status:ip:" + rate_limit.client_ip(request),
@@ -99,32 +101,30 @@ def request_status(
     )
     if len(body.token) > MAX_INPUT_LEN or not body.token.isascii():
         raise invalid()
-    # One transaction. Lock the request row first, by itself: inside a join or a subquery the planner
-    # may never run the lock. A caller that waited here reads the row as the other side committed it.
-    row = (
-        db.query(InviteRequest)
-        .filter(InviteRequest.status_token_hash == hash_session_token(body.token))
-        .with_for_update()
-        .populate_existing()  # never a stale copy from the session's identity map
-        .first()
-    )
+    # No row lock: approve commits the request row and its invite together, so a plain read sees both or neither.
+    row = db.query(InviteRequest).filter(InviteRequest.status_token_hash == hash_session_token(body.token)).first()
     if row is None:
         raise invalid()
     if row.status != InviteRequestStatus.approved:
         return InviteRequestState(state=row.status.value)
-    # A second statement, not a join: its snapshot is taken after the wait, so it sees the invite an
-    # approve has just committed. The invite row is read, not locked.
-    invite = (
-        db.query(InviteCode.used_at, InviteCode.expires_at).filter(InviteCode.id == row.invite_id).first()
-    )
-    if row.revealed_at is not None or (invite is not None and invite.used_at is not None):
-        return InviteRequestState(state="shown")
+    # A second statement: its snapshot is taken after the first, so it sees the invite committed with the row.
+    invite = db.query(InviteCode.used_at, InviteCode.expires_at).filter(InviteCode.id == row.invite_id).first()
+    request_id, code, revealed_at = row.id, row.code_plain, row.revealed_at  # before a commit expires `row`
+    if invite is not None and invite.used_at is not None:
+        if code is not None:  # a dead code: drop it now rather than at the next purge
+            db.execute(text("UPDATE invite_requests SET code_plain = NULL WHERE id = :id"), {"id": request_id})
+            db.commit()
+        return InviteRequestState(state="used")
     now = utcnow()
-    code = row.code_plain
     if code is None or invite is None or invite.expires_at <= now:
         return InviteRequestState(state="expired")
-    row.code_plain, row.revealed_at = None, now
-    db.commit()
+    if revealed_at is None:
+        # The first view only, informational. The WHERE keeps the first time when two views race.
+        db.execute(
+            text("UPDATE invite_requests SET revealed_at = :now WHERE id = :id AND revealed_at IS NULL"),
+            {"now": now, "id": request_id},
+        )
+        db.commit()
     return InviteRequestState(state="approved", code=code)
 
 
@@ -161,7 +161,7 @@ def approve_request(
     db: Session = Depends(get_db),
 ) -> InviteRequestApproved:
     """Create the invite for a pending request. The code in this response is the admin's one-time
-    backup copy; the requester sees it once through the status link. Never log it."""
+    backup copy; the requester sees it at the status link until it is used or expires. Never log it."""
     # Plain values now: enforce() commits, which expires `admin`.
     admin_id, password_hash = admin.id, admin.password_hash
     # The invite-create budget, shared: approving is creating an invite.

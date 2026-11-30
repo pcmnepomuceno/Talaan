@@ -2,7 +2,7 @@
 // component state only: never in a cache, web storage or a URL we send.
 import { request } from "./http";
 
-export type RequestState = { state: "pending" | "rejected" | "approved" | "shown" | "expired"; code?: string };
+export type RequestState = { state: "pending" | "rejected" | "approved" | "used" | "expired"; code?: string };
 
 // `website` is the honeypot: a person never fills it.
 export const createInviteRequest = (input: { contact: string; note: string; website: string }) =>

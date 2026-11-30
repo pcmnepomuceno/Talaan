@@ -13,8 +13,8 @@ const { chromiumOptions, withEnv, waitFor, FRONTEND } = require("./local-env.cjs
 
 const OUT = path.join(FRONTEND, ".screenshots/a3");
 const MOBILE = { width: 390, height: 844 };
-const SHOWN = "The code was already shown.";
-const ASK_AGAIN = "If you didn't save it, ask the person who runs Talaan for a new code.";
+const APPROVED = "This link shows your code until it is used or expires. Copy it, then create your account.";
+const USED = "This code has already been used. If that was not you, ask the person who runs Talaan for a new code.";
 
 // token_urlsafe(32) is 43 characters of this alphabet: hide any run that long, anything after
 // "request#" (a message may cut the token short), and anything shaped like an invite code.
@@ -142,15 +142,19 @@ withEnv(async ({ base, apiBase, createInvite }) => {
     check("the invite list refreshed with Request #id", true);
     await shot(admin, "after-1280-admin-approved");
 
-    // 4. The link reveals the code once, and the code signs up
+    // 4. The link shows the code, again when reopened, and the code signs up
     const second = await openLink(await newContext({ viewport: { width: 1280, height: 900 } }), link);
-    await second.page.getByText("Shown once. Copy it now, then create your account.").waitFor();
+    await second.page.getByText(APPROVED).waitFor();
     const code = ((await secretText(second.page).textContent()) ?? "").trim();
-    check("the revealed code is the one the admin saw", code === backupCode);
+    check("the shown code is the one the admin saw", code === backupCode);
     await shot(second.page, "after-1280-status-code");
     await second.page.setViewportSize(MOBILE);
     await checkLayout(second.page, "revealed code");
     await shot(second.page, "390-status-code");
+    const again = await openLink(await newContext(), link);
+    await again.page.getByText(APPROVED).waitFor();
+    const codeAgain = ((await secretText(again.page).textContent()) ?? "").trim();
+    check("reopening the link before sign-up shows the same code again", codeAgain === backupCode);
     await second.page.getByRole("link", { name: "Create your account" }).click();
     await second.page.waitForURL(/\/login$/);
     await second.page.getByText("Create account", { exact: true }).click();
@@ -160,16 +164,15 @@ withEnv(async ({ base, apiBase, createInvite }) => {
     await second.page.getByLabel("Password", { exact: true }).fill(password);
     await second.page.getByRole("button", { name: "Create account", exact: true }).click();
     await second.page.waitForURL(/\/applications/);
-    check("signing up with the revealed code succeeds", true);
+    check("signing up with the shown code succeeds", true);
 
     const third = await openLink(await newContext(), link);
-    await third.page.getByText(SHOWN).waitFor();
-    check("reopening the link says the code was already shown", (await third.page.locator("p.select-all").count()) === 0);
-    check("and says what to do if it was not saved", await third.page.getByText(ASK_AGAIN).isVisible());
-    await shot(third.page, "after-1280-status-shown");
+    await third.page.getByText(USED).waitFor();
+    check("after sign-up the link says the code was used", (await third.page.locator("p.select-all").count()) === 0);
+    await shot(third.page, "after-1280-status-used");
     await third.page.setViewportSize(MOBILE);
-    await checkLayout(third.page, "already-shown status");
-    await shot(third.page, "390-status-shown");
+    await checkLayout(third.page, "used status");
+    await shot(third.page, "390-status-used");
 
     // 5. The same at 390 px, ending in a rejection and a delete
     const phone = await newContext({ viewport: MOBILE });
