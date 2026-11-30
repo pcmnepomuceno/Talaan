@@ -42,7 +42,7 @@ Next.js app in `frontend/`, built from `docs/DESIGN.md`. Each milestone is merge
 
 - A2 (done 2026-11-26, merged in PR #47): admin-generated password reset links. A "Reset a password" section on `/admin`, the public `/reset` page, `python -m app.admin create-reset-link EMAIL`, two migrations (`f3a9c6d41b85` `password_reset_tokens`, then `a7c2e9d05b14` `created_by` CASCADE). Run the migrations against Neon before merging (docs/DEPLOY.md). No email is sent (DECISIONS.md 2026-11-26, docs/AUTH.md).
 
-- A3 (in progress, branch feature/invite-requests): invite requests. The public `/request` page with a private status link, a "Requests" section on `/admin` (approve with a password re-check, reject, delete), reveal-once codes, one migration (`b8d3f1a6c27e` `invite_requests`). Run the migration against Neon before merging (docs/DEPLOY.md). No email and no CAPTCHA (DECISIONS.md 2026-11-27, docs/AUTH.md).
+- A3 (in progress, branch feature/invite-requests): invite requests. The public `/request` page with a private status link, a "Requests" section on `/admin` (approve with a password re-check, reject, delete), codes shown on the status link until used or expired, one migration (`b8d3f1a6c27e` `invite_requests`). Run the migration against Neon before merging (docs/DEPLOY.md). No email and no CAPTCHA (DECISIONS.md 2026-11-27, docs/AUTH.md).
 
 Friend trial checklist:
 - Invite 3 to 5 people, one code each. Create invites at `/admin` (note = the friend's name, 14 days); the CLI still works: `python -m app.admin create-invite --note "<name>" --expires-in 14d`.
@@ -67,6 +67,7 @@ Talaan must be usable on desktop and mobile. The later Vercel frontend is respon
 
 ## Backlog
 
+- Signup clears code_plain when a requested code is used; today the status check and daily purge do it. Hardening PR.
 - Hardening: account delete vs login can deadlock (`app/users/router.py:60`: delete locks the user row then limiter rows; login deletes its limiter row then takes a share lock (FOR SHARE) on the user row). Fix by taking a common order. Found in PR #47 review.
 - Hardening: after a reset, `/login?reset=1` redirects into the app when the browser has another live session, so "Password changed" never shows. Found in PR #47 review.
 - A1 follow-ups (2026-11-21): no user management (list, disable or delete accounts), no audit log of who created or revoked an invite, and an unpaginated invite list (add paging if it grows). Email verification is the way to close the `ADMIN_EMAILS` limit (an address with no account yet can be claimed by anyone holding a valid invite; docs/AUTH.md).

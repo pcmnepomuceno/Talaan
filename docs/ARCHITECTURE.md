@@ -53,7 +53,7 @@ deleted admin's links die with the account and cannot pass for CLI links; indexe
 **InviteRequests** (matches model): id, contact, note, status (ENUM `invite_request_status`: pending/approved/rejected),
 status_token_hash (UNIQUE, SHA-256 hex of the status-link token; the raw token is never stored), created_at, decided_at?,
 invite_id? → InviteCodes.id (`ON DELETE SET NULL`, indexed `ix_invite_requests_invite_id`), code_plain? (the invite code, only
-from approval until it is shown once or purged; DECISIONS.md 2026-11-27), revealed_at?. No IP column. Not linked to a user.
+from approval until purge clears it once the invite is used, expires or is revoked (a status check that answers `used` clears it at once); DECISIONS.md 2026-11-27), revealed_at? (the first time the status link returned the code; informational). No IP column. Not linked to a user.
 
 **Job Applications** (matches model)
 id, company, job_name, contact_website?, contact_email?, status (ENUM),

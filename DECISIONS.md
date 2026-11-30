@@ -776,16 +776,16 @@
 
 ---
 
-# Decision: An approved invite request keeps its code in plain text until it is shown
+# Decision: An approved invite request keeps its code in plain text until the invite is used, expires or is revoked
 - **Date:** 2026-11-27
-- **Decision:** approving a request creates a normal invite (14 days, note `Request #<id>`) and also stores the code in `invite_requests.code_plain`. The requester's status link returns it once and clears it in the same transaction. The admin sees it once in the approve response as a backup.
+- **Decision:** approving a request creates a normal invite (14 days, note `Request #<id>`) and also stores the code in `invite_requests.code_plain`. The requester's status link returns it on every check while the invite is unused and unexpired; the status token already grants the code, so returning it again grants nothing new. The admin sees it once in the approve response as a backup.
 - **Why:** Talaan sends no email, and the requester is not there when the admin approves, so the code has to wait somewhere.
-- **Bound:** the code is single use and expires. Daily purge clears `code_plain` once the invite is expired or revoked, and deletes requests 30 days after creation; a request still holding a live code is kept until that code is cleared.
+- **Bound:** the code is single use and expires. Daily purge clears `code_plain` once the invite is used, expired or revoked (a status check that answers `used` clears it too), and deletes requests 30 days after creation; a request still holding a code is kept until that code is cleared.
 - **Rejected:** storing only the hash and having the admin paste the code to the requester by hand (contact is free text, so every approval would be manual work).
-- **Reveal transaction:** one transaction. It first locks the request row with its own `SELECT ... FOR UPDATE`, then reads the invite's `used_at` and `expires_at` with a second, unlocked `SELECT`, decides, and only for an approved request with a code and a live invite clears the code and commits, returning the value read under the lock. A second caller waits, then reads the cleared row.
-- **Why the lock is its own statement:** the lock order (request row first) then holds in every plan. A `FOR UPDATE` subquery inside a join is never executed if the plan reads another input first and finds it empty, and once the tables had been analyzed such a plan was chosen, so the row stayed unlocked.
-- **Why the invite is a second statement:** after waiting on an approve, a joined `SELECT` re-reads the request row but not the invite the approve inserted (an inner join returns nothing, a `LEFT JOIN` returns NULL invite columns, which would read as `expired`). The second statement takes a new `READ COMMITTED` snapshot, so a status check that overlaps an approve waits and then returns the code.
-- **Rejected:** a single `UPDATE` with `RETURNING OLD.code_plain`, which needs PostgreSQL 18.
+- **Status read:** one transaction and no row lock on the reads. It reads the request row, then the invite's `used_at` and `expires_at` with a second `SELECT`, which takes a later `READ COMMITTED` snapshot. Approve commits the request row and the invite together, so a check that overlaps an approve answers `pending` or the code, never `expired`. The first view sets `revealed_at` with `UPDATE ... WHERE revealed_at IS NULL`; it is informational only.
+- **Why approve's lock is its own statement:** the lock order (request row first) then holds in every plan. A `FOR UPDATE` subquery inside a join is never executed if the plan reads another input first and finds it empty, and once the tables had been analyzed such a plan was chosen, so the row stayed unlocked.
+- **Rejected:** reveal once (the link returned the code once and cleared it in the same transaction). A response lost after the commit destroyed the code for good, and only a new invite from the admin could fix it.
+- **Accepted:** a leaked status link exposes the code until the invite is used or expires (at most 14 days), where reveal-once exposed it only until the first view. The requester sees `used` if someone else signed up with it; the admin can revoke the invite.
 - **Invite note:** `Request #<id>`, not the contact, so the contact does not outlive the purge inside `invite_codes`.
 
 ---

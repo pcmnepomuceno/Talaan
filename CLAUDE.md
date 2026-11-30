@@ -28,7 +28,7 @@ Tables, columns and ENUMs: docs/ARCHITECTURE.md (Schema section). FKs live on th
 ## Security rules
 Auth decisions (sessions, cookies, invites, rate limits, origin check, account deletion): docs/AUTH.md. Rules that always apply:
 - Every application and interview route scopes to the caller through `get_current_user` (`created_by`; interviews via their parent application).
-- Never log or return a plaintext invite code (only the one-time CLI print, the `POST /admin/invites` response, and the invite-request approve response and one-time reveal; DECISIONS.md 2026-11-27). Admin routes return 404 to non-admins (`ADMIN_EMAILS`, docs/AUTH.md). Never use `SameSite=None`.
+- Never log or return a plaintext invite code (only the one-time CLI print, the `POST /admin/invites` response, and the invite-request approve response and status-link answer; DECISIONS.md 2026-11-27). Admin routes return 404 to non-admins (`ADMIN_EMAILS`, docs/AUTH.md). Never use `SameSite=None`.
 - The session cookie's name and attributes live only in `app/auth/cookies.py`. Tokens never go in the response body or in web storage.
 - `BCRYPT_ROUNDS` stays fixed after launch; never lower it outside tests.
 - Production refuses to start with insecure config (`production_problems()` in `app/config.py`).

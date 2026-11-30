@@ -110,16 +110,16 @@ No session needed. Body: `token` and `new_password` (the signup password rules).
 No email is sent. A requester gets a private status token; the frontend keeps it in a link, `/request#<token>`. DECISIONS.md 2026-11-27, docs/AUTH.md.
 
 ### `POST /invite-requests`
-No session needed. Body: `contact` (free text, 1 to 200 characters after stripping), `note` (1 to 1000), `website` (a honeypot that people leave empty; never validated or stored). `201 {"token"}`.
+No session needed. Body: `contact` (free text, 1 to 200 characters after stripping), `note` (1 to 1000), `website` (a honeypot that people leave empty; any JSON value, never validated or stored; missing, `null` or blank is empty). `201 {"token"}`.
 - Order: schema (`422`, including an extra field, a NUL or a lone surrogate), rate limit (`429`, 5 per IP per hour), pending cap (`409 {"detail": "Requests are closed right now."}`, 50 pending by default), honeypot (a non-empty `website` gets a `201` with a token that matches nothing), insert.
 - `503` when the limiter cannot reach the database. `403` blocked cross-site request.
 
 ### `POST /invite-requests/status`
 No session needed. Body `{"token"}` (never in the query string). `200 {"state"}`:
 - `pending`, `rejected`.
-- `approved`, with `code`: returned **once**. Later calls answer `shown`.
-- `shown`: the code was already returned, or the invite has been used.
-- `expired`: the invite expired or was revoked before the code was shown.
+- `approved`, with `code`: returned on every call while the invite is unused and unexpired.
+- `used`: the invite has been used; the stored code is cleared.
+- `expired`: the invite expired or was revoked.
 
 `400 {"detail": "Invalid or expired request link."}` for every other token: unknown, fake, deleted, non-ASCII or over 64 characters. `429` (30 per IP per hour, checked first), `422` a missing or non-string token, `503` limiter failure.
 
