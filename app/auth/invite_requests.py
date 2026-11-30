@@ -79,7 +79,7 @@ def create_request(
         raise HTTPException(status_code=409, detail="Requests are closed right now.")
     token, token_hash = password_resets.generate()
     # Honeypot, after the cap so a bot sees the same answers as a person: a token, nothing stored.
-    if body.website.strip():
+    if body.website is not None and str(body.website).strip():
         db.rollback()
         return InviteRequestCreated(token=token)
     db.add(InviteRequest(contact=body.contact, note=body.note, status=InviteRequestStatus.pending,

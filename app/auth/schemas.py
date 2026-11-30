@@ -4,7 +4,7 @@ never hold a hash or an account email. A code or token leaves the server once, i
 every status check while the invite is unused and unexpired."""
 
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import (
     AfterValidator,
@@ -84,8 +84,9 @@ class InviteRequestCreate(BaseModel):
 
     contact: str = Field(min_length=1, max_length=200)  # code points, after stripping
     note: str = Field(min_length=1, max_length=1000)
-    # Honeypot. Never stored, and never validated: a 422 would tell a bot the field is special.
-    website: str = ""
+    # Honeypot. Never stored, and never validated: any JSON value is accepted (a 422 would tell a bot
+    # the field is special). None (missing or null) counts as empty.
+    website: Any = None
 
     @field_validator("contact", "note", mode="before")
     @classmethod

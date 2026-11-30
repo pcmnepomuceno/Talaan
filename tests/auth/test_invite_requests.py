@@ -129,10 +129,18 @@ def test_honeypot_stores_nothing_and_looks_like_a_real_answer(client, db):
     assert a.status_code == 400 and a.json() == INVALID
 
 
-@pytest.mark.parametrize("website", [" ", "x" * 10_000, "a\x00b"])
+@pytest.mark.parametrize("website", [
+    " ", "x" * 10_000, "a\x00b", None, 0, 12, 1.5, True, False, {}, {"a": 1}, [], ["x"],
+])
 def test_website_is_never_validated(client, db, website):
     assert ask(client, website=website).status_code == 201
-    assert count(db) == (1 if not website.strip() else 0)
+    assert count(db) == (1 if website is None or website == " " else 0)
+
+
+def test_omitted_website_is_stored(client, db):
+    r = post_raw(client, PUBLIC, json_body({"contact": "ana@example.ph", "note": "From the meetup"}))
+    assert r.status_code == 201
+    assert count(db) == 1
 
 
 @pytest.mark.parametrize("field,value", [
