@@ -145,6 +145,8 @@ def list_requests(db: Session = Depends(get_db)) -> InviteRequestList:
     )
 
 
+# Called after the row lock, inside the route. Keep it there: a dependency would run the lookup
+# before the lock, in its own statement, and a concurrent approve or delete could change the answer.
 def _missing_or_decided(db: Session, request_id: int) -> HTTPException:
     exists = db.query(InviteRequest.id).filter(InviteRequest.id == request_id).first() is not None
     if exists:
@@ -213,6 +215,8 @@ def delete_request(request_id: int, db: Session = Depends(get_db)) -> Response:
     deleted = db.execute(
         text("DELETE FROM invite_requests WHERE id = :id RETURNING id"), {"id": request_id}
     ).first()
+    # The DELETE is the lock and the existence check in one statement; keep it in the route, since a
+    # dependency would check before the lock.
     if deleted is None:
         raise HTTPException(status_code=404, detail="Request not found.")
     db.commit()
