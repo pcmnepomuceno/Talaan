@@ -685,6 +685,7 @@ describe("requests", () => {
     await userEvent.type(requests().getByLabelText("Your password"), "Secret1!");
     await userEvent.click(requests().getByRole("button", { name: "Approve request" }));
     await requests().findByText(CODE);
+    expect(requests().getByText("Your backup copy. It stays here until your next approval or until you leave this page.")).toBeTruthy();
     expect(JSON.parse(String(calls(approvePath(7))[0][1]?.body))).toEqual({ password: "Secret1!" });
     await waitFor(() => expect(calls(LIST).length).toBe(before + 1));
     await requests().findByText(/^Approved · /);
@@ -693,6 +694,44 @@ describe("requests", () => {
     await userEvent.click(requests().getByRole("button", { name: "Copy code" }));
     expect(await screen.findByText("Code copied.")).toBeTruthy();
     expect(writeText).toHaveBeenCalledWith(CODE);
+  });
+
+  async function approveFirstThenSecond(second: () => Response | Promise<Response>) {
+    listed(ask(), ask({ id: 8, contact: "ben@example.ph" }));
+    handlers[approvePath(7)] = approved;
+    handlers[approvePath(8)] = second;
+    await loaded();
+    await requests().findByText("ben@example.ph");
+    await userEvent.click(requests().getByRole("button", { name: "Approve request from ana@example.ph" }));
+    await userEvent.type(requests().getByLabelText("Your password"), "Secret1!");
+    await userEvent.click(requests().getByRole("button", { name: "Approve request" }));
+    await requests().findByText(CODE);
+    listed(ask({ status: "approved" }), ask({ id: 8, contact: "ben@example.ph" }));
+    await userEvent.click(await requests().findByRole("button", { name: "Approve request from ben@example.ph" }));
+    await userEvent.type(requests().getByLabelText("Your password"), "Secret1!");
+    await userEvent.click(requests().getByRole("button", { name: "Approve request" }));
+  }
+
+  it.each([
+    ["a wrong password", () => json(403, { detail: "Incorrect password." }), "Incorrect password."],
+    ["a 409", () => json(409, { detail: "This request has already been decided." }), "This request has already been decided."],
+  ])("a failed second approve (%s) keeps the first code on screen", async (_, reply, message) => {
+    await approveFirstThenSecond(reply);
+    expect(await requests().findByText(message)).toBeTruthy();
+    expect(requests().getByText(CODE)).toBeTruthy();
+  });
+
+  it("a successful second approve replaces the first code and announces again", async () => {
+    const d = deferred();
+    const live = () => document.querySelector('section[aria-labelledby="requests"] p[aria-live="polite"]')!;
+    const message = "Request approved. The code is shown with the request.";
+    await approveFirstThenSecond(() => d.promise);
+    // The same text twice would change nothing in the DOM and so be silent: it must empty first.
+    await waitFor(() => expect(live().textContent).toBe(""));
+    await act(async () => d.resolve(json(201, { id: 4, code: CODE2, expires_at: "2026-12-11T10:00:00+00:00" })));
+    expect(await requests().findByText(CODE2)).toBeTruthy();
+    expect(requests().queryByText(CODE)).toBeNull();
+    expect(live().textContent).toBe(message);
   });
 
   it("a wrong password is an error on the field and clears it", async () => {

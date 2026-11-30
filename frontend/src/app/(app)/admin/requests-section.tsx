@@ -39,6 +39,8 @@ export function RequestsSection({ onApproved, onGone }: { onApproved: () => void
   const [passwordError, setPasswordError] = useState<string | undefined>();
   const [banner, setBanner] = useState<string | null>(null);
   const [made, setMade] = useState<{ requestId: number; code: string } | null>(null);
+  // Emptied at the start of every approve: the same text twice changes no DOM node and is not announced.
+  const [announcement, setAnnouncement] = useState("");
   const [deleting, setDeleting] = useState<InviteRequest | null>(null);
   const [busy, setBusy] = useState(false);
   const [focusReq, setFocusReq] = useState(0);
@@ -107,10 +109,11 @@ export function RequestsSection({ onApproved, onGone }: { onApproved: () => void
     await run(async () => {
       setBanner(null);
       setPasswordError(undefined);
-      setMade(null);
+      setAnnouncement("");
       try {
         const { code } = await approveInviteRequest(id, password);
         setMade({ requestId: id, code });
+        setAnnouncement("Request approved. The code is shown with the request.");
         setApproving(null);
         setPassword("");
         refresh();
@@ -192,7 +195,7 @@ export function RequestsSection({ onApproved, onGone }: { onApproved: () => void
         Requests
       </h2>
       <p aria-live="polite" className="sr-only">
-        {made ? "Request approved. The code is shown once, with the request." : ""}
+        {announcement}
       </p>
       {banner && <Banner title={banner} />}
       {loadFailed && (
@@ -262,7 +265,7 @@ export function RequestsSection({ onApproved, onGone }: { onApproved: () => void
                 <div className="flex flex-col items-start gap-3 pt-2">
                   <p className="max-w-full select-all text-row-title whitespace-nowrap tabular-nums text-text-primary">{made.code}</p>
                   <p className="text-caption text-text-muted">
-                    Your backup copy, shown once. They can also see it once at their status link.
+                    Your backup copy. It stays here until your next approval or until you leave this page.
                   </p>
                   <Button ref={copyButton} variant="secondary" onClick={onCopy}>
                     Copy code
