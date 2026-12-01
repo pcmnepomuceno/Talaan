@@ -195,6 +195,10 @@ INVITE_REQUEST_STATUS_IP_LIMIT = _int("INVITE_REQUEST_STATUS_IP_LIMIT", 30, mini
 INVITE_REQUEST_STATUS_IP_WINDOW_SECONDS = _int("INVITE_REQUEST_STATUS_IP_WINDOW_SECONDS", 3600, minimum=1, maximum=MAX_WINDOW_SECONDS)
 INVITE_REQUEST_PENDING_CAP = _int("INVITE_REQUEST_PENDING_CAP", 50, minimum=1)
 
+# Data export (POST /export): every attempt counts, refused (over the cap) ones too.
+EXPORT_USER_LIMIT = _int("EXPORT_USER_LIMIT", 10, minimum=1)
+EXPORT_USER_WINDOW_SECONDS = _int("EXPORT_USER_WINDOW_SECONDS", 3600, minimum=1, maximum=MAX_WINDOW_SECONDS)
+
 
 # Emails (comma-separated, case-insensitive) allowed to manage invites over HTTP. Parsed once at
 # import. Unset or blank = nobody is an admin. Not part of production_problems(): off is valid.
