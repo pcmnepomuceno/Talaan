@@ -1,7 +1,9 @@
 """Round-trip the job_url migration with a committed row. The _test guard and the stray-row
 check live in tests/conftest.py; this test commits, so it deletes its rows in `finally`."""
 
+import pytest
 from sqlalchemy import inspect, text
+from sqlalchemy.exc import IntegrityError
 
 from alembic import command
 from app.database import engine
@@ -123,3 +125,64 @@ def test_invite_requests_migration_round_trip():
         assert "ix_invite_requests_invite_id" in {i["name"] for i in inspect(engine).get_indexes("invite_requests")}
     finally:
         run_alembic(command.upgrade, "head")
+
+
+def test_api_tokens_migration_round_trip():
+    print("migration test database:", engine.url.render_as_string(hide_password=True))
+    before = "b8d3f1a6c27e"
+    email = "mig-api-token@example.com"
+    insert = (
+        "INSERT INTO api_tokens (user_id, name, token_hash, last4, scopes, created_at, expires_at)"
+        " VALUES (:u, 'n', :h, 'abcd', CAST(:s AS text[]), now(), now() + interval '1 day')"
+    )
+
+    def try_insert(uid, h, scopes_sql):
+        # scopes_sql is a SQL expression, so ARRAY[NULL]::text[] can be tested too
+        stmt = insert.replace("CAST(:s AS text[])", scopes_sql)
+        with engine.begin() as conn:
+            conn.execute(text(stmt), {"u": uid, "h": h})
+
+    try:
+        assert inspect(engine).has_table("api_tokens")
+        run_alembic(command.downgrade, before)
+        assert not inspect(engine).has_table("api_tokens")
+        run_alembic(command.upgrade, "head")
+        assert inspect(engine).has_table("api_tokens")
+
+        insp = inspect(engine)
+        assert {c["name"] for c in insp.get_columns("api_tokens")} == {
+            "id", "user_id", "name", "token_hash", "last4", "scopes", "created_at", "expires_at",
+            "last_used_at", "revoked_at",
+        }
+        fks = insp.get_foreign_keys("api_tokens")
+        assert [(f["name"], f["referred_table"], f["options"].get("ondelete")) for f in fks] == [
+            ("fk_api_tokens_user_id", "users", "CASCADE")
+        ]
+        assert "ix_api_tokens_user_id" in {i["name"] for i in insp.get_indexes("api_tokens")}
+        assert ["token_hash"] in [u["column_names"] for u in insp.get_unique_constraints("api_tokens")]
+
+        with engine.begin() as conn:
+            uid = conn.execute(
+                text("INSERT INTO users (email, password_hash, account_name) VALUES (:e, 'x', 'mig') RETURNING id"),
+                {"e": email},
+            ).scalar()
+
+        for i, bad in enumerate(("ARRAY[]::text[]", "ARRAY['bogus']::text[]", "ARRAY[NULL]::text[]")):
+            with pytest.raises(IntegrityError, match="ck_api_tokens_scopes"):
+                try_insert(uid, f"mig-bad-{i}", bad)
+        for i, good in enumerate((
+            "ARRAY['suggestions:write']::text[]",
+            "ARRAY['export:read']::text[]",
+            "ARRAY['suggestions:write','export:read']::text[]",
+        )):
+            try_insert(uid, f"mig-good-{i}", good)
+        with pytest.raises(IntegrityError, match="token_hash"):
+            try_insert(uid, "mig-good-0", "ARRAY['export:read']::text[]")
+
+        with engine.begin() as conn:
+            conn.execute(text("DELETE FROM users WHERE id = :u"), {"u": uid})
+            assert conn.execute(text("SELECT count(*) FROM api_tokens WHERE user_id = :u"), {"u": uid}).scalar() == 0
+    finally:
+        run_alembic(command.upgrade, "head")
+        with engine.begin() as conn:
+            conn.execute(text("DELETE FROM users WHERE email = :e"), {"e": email})
