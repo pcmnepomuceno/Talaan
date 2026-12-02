@@ -182,6 +182,10 @@ class ApiTokenItem(BaseModel):
     status: Literal["active", "expired", "revoked"]
 
 
+class ApiTokenList(BaseModel):
+    items: list[ApiTokenItem]
+
+
 class ApiTokenCreated(ApiTokenItem):
     """The one place a plaintext API token leaves the server."""
 

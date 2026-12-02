@@ -162,7 +162,8 @@ def test_create_list_revoke_happy_path(client, db, me, anon):
     lst = client.get(URL)
     assert lst.status_code == 200
     assert_no_secrets(lst, token)
-    (item,) = lst.json()
+    assert set(lst.json()) == {"items"}
+    (item,) = lst.json()["items"]
     assert (
         item["id"] == created["id"]
         and "token" not in item
@@ -174,7 +175,7 @@ def test_create_list_revoke_happy_path(client, db, me, anon):
     d = client.delete(f"{URL}/{created['id']}")
     assert d.status_code == 204 and d.content == b""
     assert anon.get(SELF, headers=bearer(token)).status_code == 401  # immediate effect
-    assert client.get(URL).json()[0]["status"] == "revoked"
+    assert client.get(URL).json()["items"][0]["status"] == "revoked"
 
 
 def test_default_expiry_is_90_days(client, db, me):
@@ -187,7 +188,7 @@ def test_list_is_newest_first_with_status(client, db, me):
     add_token(db, me, expires_in=timedelta(days=-1), name="old")
     add_token(db, me, expires_in=timedelta(days=-1), revoked=True, name="both")
     add_token(db, me, name="live")
-    items = client.get(URL).json()
+    items = client.get(URL).json()["items"]
     assert [i["name"] for i in items] == ["live", "both", "old"]
     assert [i["status"] for i in items] == [
         "active",
@@ -203,7 +204,7 @@ def test_list_only_shows_my_tokens(client, db, me):
     db.add(other)
     db.commit()
     add_token(db, other)
-    assert client.get(URL).json() == []
+    assert client.get(URL).json() == {"items": []}
 
 
 def test_same_name_twice_is_allowed(client, db, me):

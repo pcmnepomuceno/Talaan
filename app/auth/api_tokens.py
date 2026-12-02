@@ -23,7 +23,13 @@ from app import config
 from app.auth import rate_limit
 from app.auth.dependencies import get_current_user, user_by_id
 from app.auth.models import ApiToken
-from app.auth.schemas import ApiTokenCreate, ApiTokenCreated, ApiTokenItem, TokenSelf
+from app.auth.schemas import (
+    ApiTokenCreate,
+    ApiTokenCreated,
+    ApiTokenItem,
+    ApiTokenList,
+    TokenSelf,
+)
 from app.auth.security import hash_session_token, verify_password
 from app.database import get_db
 from app.users.models import User
@@ -219,10 +225,10 @@ def create_token(
     return result
 
 
-@router.get("/tokens", response_model=list[ApiTokenItem])
+@router.get("/tokens", response_model=ApiTokenList)
 def list_tokens(
     user: User = Depends(get_current_user), db: Session = Depends(get_db)
-) -> list[ApiTokenItem]:
+) -> ApiTokenList:
     """The caller's tokens, newest first. Never the secret or its hash."""
     # ponytail: unpaginated. At most 5 are active and purge removes old rows; add limit/offset
     # like GET /applications if the list ever gets long.
@@ -233,20 +239,22 @@ def list_tokens(
         .order_by(ApiToken.id.desc())
         .all()
     )
-    return [
-        ApiTokenItem(
-            id=t.id,
-            name=t.name,
-            last4=t.last4,
-            scopes=list(t.scopes),
-            created_at=t.created_at,
-            expires_at=t.expires_at,
-            last_used_at=t.last_used_at,
-            revoked_at=t.revoked_at,
-            status=_status(t, now),
-        )
-        for t in rows
-    ]
+    return ApiTokenList(
+        items=[
+            ApiTokenItem(
+                id=t.id,
+                name=t.name,
+                last4=t.last4,
+                scopes=list(t.scopes),
+                created_at=t.created_at,
+                expires_at=t.expires_at,
+                last_used_at=t.last_used_at,
+                revoked_at=t.revoked_at,
+                status=_status(t, now),
+            )
+            for t in rows
+        ]
+    )
 
 
 @router.delete("/tokens/{token_id}", status_code=204)
