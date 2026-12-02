@@ -236,3 +236,92 @@ describe("export section", () => {
     expect(document.querySelector("a[download]")).toBeNull();
   });
 });
+
+// Safari allows a clipboard write only inside the click, so copy hands clipboard.write a pending blob.
+describe("copy with ClipboardItem", () => {
+  class FakeItem {
+    constructor(public items: Record<string, Promise<Blob>>) {}
+  }
+  type Write = (data: FakeItem[]) => Promise<void>;
+  const consume = async ([item]: FakeItem[]) => {
+    await item.items["text/plain"];
+  };
+  const install = (write: Write) => {
+    vi.stubGlobal("ClipboardItem", FakeItem);
+    setClipboard({ write, writeText });
+  };
+  const COPIED = "Copied. Paste it into your chat.";
+
+  it("starts clipboard.write in the click, before the export resolves, and writes the markdown", async () => {
+    const write = vi.fn<Write>(consume);
+    install(write);
+    let resolve!: (r: Response) => void;
+    reply = () => new Promise<Response>((r) => (resolve = r));
+    open();
+    fireEvent.click(copy());
+    expect(write).toHaveBeenCalledTimes(1);
+    const [items] = write.mock.calls[0];
+    expect(items).toHaveLength(1);
+    expect(items[0]).toBeInstanceOf(FakeItem);
+    await act(async () => resolve(md()));
+    await items[0].items["text/plain"];
+    expect(blobs).toEqual([{ parts: [MD], type: "text/plain" }]);
+    expect(await screen.findByText(COPIED)).toBeTruthy();
+    expect(writeText).not.toHaveBeenCalled();
+    expect(fallback()).toBeNull();
+  });
+
+  it.each([
+    [429, "Too many attempts. Try again later.", { "Retry-After": "600" }, "Too many attempts. Try again in about 10 minutes."],
+    [500, "boom", {}, "Talaan isn't responding right now. Try again in a moment."],
+    [409, "Too many records to export. Email me and I'll send you a full copy.", {}, "Too many records to export. Email me and I'll send you a full copy."],
+  ])("%i shows its message, no fallback, no toast", async (status, detail, headers, message) => {
+    install(vi.fn<Write>(consume));
+    reply = () => new Response(JSON.stringify({ detail }), { status, headers: headers as Record<string, string> });
+    open();
+    fireEvent.click(copy());
+    expect(await screen.findByText(message)).toBeTruthy();
+    expect(fallback()).toBeNull();
+    expect(screen.queryByText(COPIED)).toBeNull();
+  });
+
+  it("a refused write after a good export shows the fallback without a second request", async () => {
+    install(
+      vi.fn<Write>(async ([item]) => {
+        await item.items["text/plain"];
+        throw new DOMException("denied", "NotAllowedError");
+      }),
+    );
+    open();
+    fireEvent.click(copy());
+    const area = await screen.findByRole("textbox", { name: "Your export" });
+    expect((area as HTMLTextAreaElement).value).toBe(MD);
+    expect(exportCalls()).toHaveLength(1);
+    expect(screen.queryByText(COPIED)).toBeNull();
+    // The toast region also has role="alert", so check the Banner by its text.
+    expect(screen.queryByText("Couldn't export your data. Try again.")).toBeNull();
+    expect(screen.queryByText("Talaan isn't responding right now. Try again in a moment.")).toBeNull();
+  });
+
+  it.each([
+    ["ClipboardItem missing", false, { write: vi.fn<Write>(consume), writeText }],
+    ["clipboard.write missing", true, { writeText }],
+  ])("%s: falls back to writeText", async (_, hasItem, clipboard) => {
+    if (hasItem) vi.stubGlobal("ClipboardItem", FakeItem);
+    setClipboard(clipboard);
+    open();
+    fireEvent.click(copy());
+    expect(await screen.findByText(COPIED)).toBeTruthy();
+    expect(writeText).toHaveBeenCalledWith(MD);
+    if ("write" in clipboard) expect(clipboard.write).not.toHaveBeenCalled();
+  });
+
+  it("neither write nor writeText: shows the fallback", async () => {
+    vi.stubGlobal("ClipboardItem", FakeItem);
+    setClipboard({});
+    open();
+    fireEvent.click(copy());
+    const area = await screen.findByRole("textbox", { name: "Your export" });
+    expect((area as HTMLTextAreaElement).value).toBe(MD);
+  });
+});

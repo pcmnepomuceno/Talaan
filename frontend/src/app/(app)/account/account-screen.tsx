@@ -162,6 +162,23 @@ const CHECKS: [keyof ExportOptions, string][] = [
   ["leaveOutContacts", "Leave out contact emails"],
 ];
 
+// Safari allows a clipboard write only while it is part of the click, so the write starts now and gets
+// the text as a pending result. Resolves true when copied, false when refused or unsupported; never rejects.
+async function copyWhenReady(pending: Promise<string>): Promise<boolean> {
+  try {
+    if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+      const blob = pending.then((t) => new Blob([t], { type: "text/plain" }));
+      blob.catch(() => {}); // the export error is reported by run(), not here
+      await navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]);
+    } else {
+      await navigator.clipboard.writeText(await pending); // no navigator.clipboard throws here too
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // The export text lives only in this component's state: never web storage, never logged.
 function ExportSection() {
   const toast = useToast();
@@ -197,14 +214,11 @@ function ExportSection() {
     try {
       if (action === "download") downloadJson(await exportJson(opts));
       else {
-        const text = await exportMarkdown(opts);
-        try {
-          // No navigator.clipboard (plain http, older browser) throws here too.
-          await navigator.clipboard.writeText(text);
-          toast.success("Copied. Paste it into your chat.");
-        } catch {
-          setFallback(text);
-        }
+        const pending = exportMarkdown(opts);
+        const copied = copyWhenReady(pending); // calls clipboard.write synchronously, inside the click
+        const text = await pending; // an export failure goes to the catch below (Banner), never the fallback box
+        if (await copied) toast.success("Copied. Paste it into your chat.");
+        else setFallback(text); // the write was refused after a good export: same text, no second request
       }
     } catch (err) {
       const known = err instanceof ApiError ? (err.status === 409 ? err.detail : errorMessage(err)) : null;
