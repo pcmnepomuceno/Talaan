@@ -6,6 +6,8 @@ import { AccountScreen } from "../src/app/(app)/account/account-screen";
 
 const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => "/account" }));
+// The export section toasts; no provider here, whose always-mounted alert region would clash with the banners.
+vi.mock("@/components/toast", () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }));
 
 const json = (status: number, body?: unknown, headers?: Record<string, string>) =>
   new Response(body === undefined ? null : JSON.stringify(body), { status, headers });

@@ -1,18 +1,30 @@
 # Talaan Roadmap
 
-**Current milestone:** The Chrome extension is approved and live on the Chrome Web Store (Unlisted, ID `icpdblljdbhfckncojpohbnfdkblgill`). A3 (invite requests, see Admin below) is in progress on branch feature/invite-requests. E3 (personal API tokens) comes later, after the feedback week. Deferred, not in any batch: drag to reschedule, adding an interview from a day, week or day views, application dates in the grid, subscription feed, a duration field, swipe actions, demo account, README screenshots.
+**Current milestone:** Step 1 of the Current plan (2 Dec 2026, below): export. Earlier status: The Chrome extension is approved and live on the Chrome Web Store (Unlisted, ID `icpdblljdbhfckncojpohbnfdkblgill`). A3 (invite requests, see Admin below) is in progress on branch feature/invite-requests. E3 (personal API tokens) comes later, after the feedback week. Deferred, not in any batch: drag to reschedule, adding an interview from a day, week or day views, application dates in the grid, subscription feed, a duration field, swipe actions, demo account, README screenshots.
+
+## Current plan (2 Dec 2026)
+
+1. Export: "Copy for AI chat" + JSON backup (this PR) (in progress)
+2. Personal API tokens
+3. Suggestions inbox (accept/dismiss, nothing applied automatically)
+4. Gmail Apps Script (runs in the user's own Google account, posts only extracted fields, Talaan never gets Gmail access)
+5. Discord daily digest (channel webhook + GitHub Actions cron)
+6. Job-alert email parsing (same script)
+7. README demo GIF, portfolio card, case study
+
+These replace the older queue, which is paused: documents checklist, scam check, hardening, public signup, CV tailoring.
 
 ## Roadmap
 
 Committed:
 - v1a core tracker: auth fixes + tests; domain layout move; applications CRUD with status filter + pagination; `saved` application status + nullable `date_applied` (new migration); interviews; per-user isolation; real /health with a DB check; Docker; CI.
 - v1b multi-user hardening, then DEPLOY: invite-code signup via env var behind a swappable check_signup_allowed(); rate limiting on login/signup; account deletion (sessions.user_id ON DELETE CASCADE migration + delete-account endpoint); hashed session tokens (token -> token_hash migration); SameSite=Lax and Secure via config; deploy to Render + Neon. Ship here before v1c.
-- v1c Filipino job-seeker features: interview export as .ics plus an "Add to Google Calendar" link (no OAuth); follow-up list (applied N days ago, no update; done in F10, merged in PR #29); documents checklist per application (NBI, TIN, SSS, PhilHealth, Pag-IBIG, TOR, diploma); rule-based scam red-flag check (asks for fees, personal-email domain, no company details).
-- v1.1: the Chrome extension and phone capture, in the order S0, E1, E2, E3, E4 (Chrome extension section below); scam checks on captured jobs.
+- v1c Filipino job-seeker features: interview export as .ics plus an "Add to Google Calendar" link (no OAuth); follow-up list (applied N days ago, no update; done in F10, merged in PR #29); documents checklist per application (paused; NBI, TIN, SSS, PhilHealth, Pag-IBIG, TOR, diploma); rule-based scam red-flag check (paused; asks for fees, personal-email domain, no company details).
+- v1.1: the Chrome extension and phone capture, in the order S0, E1, E2, E3, E4 (Chrome extension section below); scam checks on captured jobs (paused).
 
 Optional (decide after 3-5 friends have used it):
 - v1.2: LiteLLM provider-agnostic layer (BYO key, encrypted at rest, never logged) + paste-an-email status suggestion with approval; rule/regex baseline first.
-- v2: CV tailoring (fabrication guard, TF-IDF baseline, opt-in structured profile only, no CV files stored), then a text-only interview trainer. Build one before the other.
+- v2: CV tailoring (paused; fabrication guard, TF-IDF baseline, opt-in structured profile only, no CV files stored), then a text-only interview trainer. Build one before the other.
 - v2.5: job discovery from legitimate feeds only (ATS public APIs, Remotive with attribution); scraping optional and self-hosted only.
 - v3: Google integration: Calendar auto-sync; Gmail email-to-status for allowlisted test users only.
 
@@ -67,9 +79,11 @@ Talaan must be usable on desktop and mobile. The later Vercel frontend is respon
 
 ## Backlog
 
-- Signup clears code_plain when a requested code is used; today the status check and daily purge do it. Hardening PR.
-- Hardening: account delete vs login can deadlock (`app/users/router.py:60`: delete locks the user row then limiter rows; login deletes its limiter row then takes a share lock (FOR SHARE) on the user row). Fix by taking a common order. Found in PR #47 review.
-- Hardening: after a reset, `/login?reset=1` redirects into the app when the browser has another live session, so "Password changed" never shows. Found in PR #47 review.
+- Signup clears code_plain when a requested code is used; today the status check and daily purge do it. Hardening PR (paused).
+- Hardening (paused): account delete vs login can deadlock (`app/users/router.py:60`: delete locks the user row then limiter rows; login deletes its limiter row then takes a share lock (FOR SHARE) on the user row). Fix by taking a common order. Found in PR #47 review.
+- Hardening: the Account export buttons work before `/me` has loaded (Delete is disabled until it loads).
+- Hardening: leaving Account mid-export does not cancel it, so the copy or download still happens on the next page.
+- Hardening (paused): after a reset, `/login?reset=1` redirects into the app when the browser has another live session, so "Password changed" never shows. Found in PR #47 review.
 - A1 follow-ups (2026-11-21): no user management (list, disable or delete accounts), no audit log of who created or revoked an invite, and an unpaginated invite list (add paging if it grows). Email verification is the way to close the `ADMIN_EMAILS` limit (an address with no account yet can be claimed by anyone holding a valid invite; docs/AUTH.md).
 - NUL bytes (\x00) in free text give a 500 (found 2026-11-21): application `company`/`job_name` (`Name`, app/applications/schemas.py:20), `remarks` (`Remarks`, app/applications/schemas.py:24, also used by interviews), interview `interviewer` (app/interviews/schemas.py:20) and signup `account_name` (app/users/schemas.py:22, no constraints at all). Login `password` is not affected: measured 401 for both an existing and an unknown email. Postgres text cannot hold NUL; reject it in the schema like the invite note (422).
 - Drop the redundant `created_by` index on `job_applications` (2026-11-22), in its own migration: the composite `(created_by, job_url_key)` index covers every query on `created_by` alone.

@@ -5,12 +5,14 @@ import { useEffect, useRef, useState } from "react";
 import { AppBar } from "@/components/app-bar";
 import { Button, TextAction } from "@/components/button";
 import { Dialog } from "@/components/dialog";
-import { PasswordField, TextField } from "@/components/fields";
+import { PasswordField, Textarea, TextField } from "@/components/fields";
 import { Banner } from "@/components/banner";
 import { LedgerSkeleton } from "@/components/ledger";
 import { LoadError } from "@/components/load-error";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { useToast } from "@/components/toast";
 import { deleteAccount, getMe, logout, type User } from "@/lib/auth";
+import { downloadJson, exportJson, exportMarkdown, type ExportOptions } from "@/lib/export";
 import { ApiError, errorMessage } from "@/lib/http";
 
 const FEEDBACK_URL = "https://forms.gle/3hZLT139qzu4rYpw9";
@@ -125,6 +127,8 @@ export function AccountScreen() {
           </TextAction>
         </div>
 
+        <ExportSection />
+
         <section aria-labelledby="danger" className="mt-8 flex flex-col items-start gap-3 border-t border-border-subtle pt-6">
           <h2 id="danger" className="text-body-medium text-text-primary">
             Delete account
@@ -149,6 +153,135 @@ function Row({ label, children }: { label: string; children: string }) {
       {/* Plain text child: React escapes it, so odd characters in a name or email cannot inject HTML. */}
       <dd className="min-w-0 text-right text-body font-semibold text-text-primary [overflow-wrap:anywhere]">{children}</dd>
     </div>
+  );
+}
+
+const CHECKS: [keyof ExportOptions, string][] = [
+  ["activeOnly", "Active applications only"],
+  ["leaveOutSalary", "Leave out salary"],
+  ["leaveOutContacts", "Leave out contact emails"],
+];
+
+// Safari allows a clipboard write only while it is part of the click, so the write starts now and gets
+// the text as a pending result. Resolves true when copied, false when refused or unsupported; never rejects.
+async function copyWhenReady(pending: Promise<string>): Promise<boolean> {
+  try {
+    if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+      const blob = pending.then((t) => new Blob([t], { type: "text/plain" }));
+      blob.catch(() => {}); // the export error is reported by run(), not here
+      await navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]);
+    } else {
+      await navigator.clipboard.writeText(await pending); // no navigator.clipboard throws here too
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// The export text lives only in this component's state: never web storage, never logged.
+function ExportSection() {
+  const toast = useToast();
+  const [opts, setOpts] = useState<ExportOptions>({ activeOnly: false, leaveOutSalary: false, leaveOutContacts: false });
+  const [busy, setBusy] = useState<"copy" | "download" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [fallback, setFallback] = useState<string | null>(null);
+  const running = useRef(false);
+  const area = useRef<HTMLTextAreaElement>(null);
+
+  const selectAll = () => {
+    const el = area.current;
+    if (!el) return;
+    el.focus();
+    el.select();
+    el.setSelectionRange(0, el.value.length); // iOS Safari: select() alone can miss a read-only box
+  };
+  useEffect(() => {
+    if (fallback !== null) selectAll();
+  }, [fallback]);
+
+  // Anything shown belongs to the previous settings or attempt.
+  const clear = () => {
+    setError(null);
+    setFallback(null);
+  };
+
+  async function run(action: "copy" | "download") {
+    if (running.current) return;
+    running.current = true;
+    setBusy(action);
+    clear();
+    try {
+      if (action === "download") downloadJson(await exportJson(opts));
+      else {
+        const pending = exportMarkdown(opts);
+        const copied = copyWhenReady(pending); // calls clipboard.write synchronously, inside the click
+        const text = await pending; // an export failure goes to the catch below (Banner), never the fallback box
+        if (await copied) toast.success("Copied. Paste it into your chat.");
+        else setFallback(text); // the write was refused after a good export: same text, no second request
+      }
+    } catch (err) {
+      const known = err instanceof ApiError ? (err.status === 409 ? err.detail : errorMessage(err)) : null;
+      setError(known ?? "Couldn't export your data. Try again.");
+    }
+    running.current = false;
+    setBusy(null);
+  }
+
+  return (
+    <section aria-labelledby="export" className="mt-8 flex flex-col items-start gap-3 border-t border-border-subtle pt-6">
+      <h2 id="export" className="text-body-medium text-text-primary">
+        Export my data
+      </h2>
+      <p className="text-body text-text-secondary">
+        Copy a summary to paste into Claude or another AI chat, or download a full backup. Talaan doesn&apos;t send it anywhere; you paste
+        it yourself.
+      </p>
+      {/* Locked while an export runs, so what comes back always matches the boxes shown. */}
+      <fieldset disabled={busy !== null} className="min-w-0 border-0 p-0">
+        <legend className="sr-only">Export options</legend>
+        {CHECKS.map(([key, label]) => (
+          <label key={key} className="flex min-h-11 cursor-pointer items-center gap-3 has-disabled:cursor-not-allowed">
+            <input
+              type="checkbox"
+              checked={opts[key]}
+              onChange={(e) => {
+                setOpts({ ...opts, [key]: e.target.checked });
+                clear();
+              }}
+              className="size-5 shrink-0 accent-primary"
+            />
+            <span className="text-body text-text-primary">{label}</span>
+          </label>
+        ))}
+      </fieldset>
+      {error && <Banner title={error} />}
+      {/* aria-disabled, not disabled: the pressed button keeps keyboard focus; run() ignores the click. */}
+      <div className="flex flex-wrap gap-3">
+        <Button variant="secondary" onClick={() => run("copy")} aria-disabled={busy !== null || undefined}>
+          {busy === "copy" ? "Copying…" : "Copy for AI chat"}
+        </Button>
+        <Button variant="secondary" onClick={() => run("download")} aria-disabled={busy !== null || undefined}>
+          {busy === "download" ? "Preparing…" : "Download JSON backup"}
+        </Button>
+      </div>
+      {fallback !== null && (
+        <div className="flex flex-col items-start gap-3 self-stretch">
+          <Textarea
+            ref={area}
+            label="Your export"
+            helper="Couldn't copy automatically. Select all and copy it yourself."
+            readOnly
+            rows={10}
+            value={fallback}
+            className="self-stretch"
+          />
+          <Button variant="secondary" onClick={selectAll}>
+            Select all
+          </Button>
+        </div>
+      )}
+    </section>
   );
 }
 

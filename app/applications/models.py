@@ -36,6 +36,16 @@ class ApplicationStatus(str, enum.Enum):
     GHOSTED = "ghosted"
 
 
+# Still in the pipeline ("active only" export). A new status is not active until it is added here.
+ACTIVE_STATUSES = frozenset({
+    ApplicationStatus.SAVED,
+    ApplicationStatus.APPLIED,
+    ApplicationStatus.SCREENING,
+    ApplicationStatus.INTERVIEWING,
+    ApplicationStatus.OFFERED,
+})
+
+
 class ModeOfWork(str, enum.Enum):
     ON_SITE = "on_site"
     HYBRID = "hybrid"
