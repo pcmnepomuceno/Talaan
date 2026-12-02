@@ -811,3 +811,17 @@
 - **Decision:** at most `INVITE_REQUEST_PENDING_CAP` (50) pending requests; beyond it the form answers `409 Requests are closed right now.` Approve also shares the invite-create rate limit and the 50-unused-invite cap.
 - **Accepted:** anyone can fill the cap and close requests for everyone until the admin deletes them. Acceptable at this scale; invites can still be created by hand.
 - **Rejected:** no cap (the table could be filled without bound from many addresses).
+
+---
+
+# Decision: Export my data (POST /export)
+- **Date:** 2026-12-02
+- **Decision:** a signed-in user exports their own applications and interviews as Markdown (to paste into a chat) or JSON (a backup, `schema_version` 1, no ids). `POST /api/v1/export?format=markdown|json&active_only=&include_salary=&include_contacts=`, no body.
+- **POST, not GET:** it only reads, but it writes a rate-limit event, and the Origin check covers POST. A GET with a `SameSite=Lax` cookie would let another site spend the budget or push a download.
+- **Limit and caps:** 10 per user per hour (`EXPORT_USER_LIMIT`, `EXPORT_USER_WINDOW_SECONDS`), counted before any read; attempts over the cap count too. More than 2000 applications or 5000 interviews answers `409 "Too many records to export. Email me and I'll send you a full copy."`; the export is never truncated. Why: memory on the free-tier server.
+- **Active:** `ACTIVE_STATUSES` in `app/applications/models.py` is saved, applied, screening, interviewing, offered. It did not exist before. A status added later is not active until it is listed there.
+- **Salary and contact:** salary is `JobApplication.salary`. Contact is `JobApplication.contact_email` only; `contact_website` and the interviewer stay. A left-out field is an absent key in JSON and an absent line in Markdown. With `active_only`, the Markdown Counts list only the active statuses and say "Other statuses are not included in this export."
+- **Snapshot:** both queries run in one `REPEATABLE READ` transaction, so an interview never shows under an application the first query missed. The user id is read before the rate-limit commit, and the route raises if a transaction is already open (SQLAlchemy would only warn and ignore the level).
+- **Markdown safety:** job postings can carry text written to mislead a reader or an AI tool. Headings hold only our own words; short values are JSON string literals (U+0085, U+2028 and U+2029 escaped); remarks sit in a fence longer than any backtick run inside them, every line indented. Stored text is quoted, never altered.
+- **Frontend:** `request()` gets a `text` option (the expected media type) that returns the raw body. The JSON file is the server's text byte for byte. Another 2xx type, a missing type or a 204 is refused as an unexpected response, so a proxy page is never saved as a backup.
+- **Rejected:** backslash-escaping Markdown syntax (easy to miss a construct, and it changes how the text reads); one JOINed query (repeats application columns per interview and makes the cap count awkward); GET (above).

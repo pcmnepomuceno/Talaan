@@ -36,7 +36,7 @@ export default function PrivacyPage() {
         className="mx-auto max-w-[640px] break-words px-4 pt-6 pb-12 text-body text-text-secondary outline-none"
       >
         <h1 className="text-page-title text-text-primary">Privacy</h1>
-        <p className="mt-2">Last updated 27 November 2026</p>
+        <p className="mt-2">Last updated 2 December 2026</p>
 
         <Section title="Who runs Talaan and how to reach me">
           <p>
@@ -80,7 +80,7 @@ export default function PrivacyPage() {
             </li>
             <li>
               Attempt limits: records of attempts to sign up, log in, delete an account, create an invite, create a
-              password reset link, reset a password, request an invite or check a request. A record has a time and one
+              password reset link, reset a password, request an invite, check a request or export your data. A record has a time and one
               of these: the IP address in plain text (an IPv6 address is cut to its /64 network), a one-way hash of the
               email address, or the account number.
             </li>
@@ -212,6 +212,10 @@ export default function PrivacyPage() {
           <p>
             To ask what I hold about you, or to have it corrected or deleted, email the address above. I answer within
             30 days.
+          </p>
+          <p>
+            Signed in, you can export your own data from Account at any time. Talaan sends nothing to AI providers; if
+            you paste the export into one, that is your choice.
           </p>
         </Section>
 
