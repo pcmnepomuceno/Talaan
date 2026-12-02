@@ -220,7 +220,7 @@ function ExportSection() {
         Export my data
       </h2>
       <p className="text-body text-text-secondary">
-        Copy a summary to paste into Claude or another chat, or download a full backup. Talaan doesn&apos;t send it anywhere; you paste
+        Copy a summary to paste into Claude or another AI chat, or download a full backup. Talaan doesn&apos;t send it anywhere; you paste
         it yourself.
       </p>
       {/* Locked while an export runs, so what comes back always matches the boxes shown. */}
@@ -245,7 +245,7 @@ function ExportSection() {
       {/* aria-disabled, not disabled: the pressed button keeps keyboard focus; run() ignores the click. */}
       <div className="flex flex-wrap gap-3">
         <Button variant="secondary" onClick={() => run("copy")} aria-disabled={busy !== null || undefined}>
-          {busy === "copy" ? "Copying…" : "Copy for Claude"}
+          {busy === "copy" ? "Copying…" : "Copy for AI chat"}
         </Button>
         <Button variant="secondary" onClick={() => run("download")} aria-disabled={busy !== null || undefined}>
           {busy === "download" ? "Preparing…" : "Download JSON backup"}

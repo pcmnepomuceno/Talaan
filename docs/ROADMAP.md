@@ -4,7 +4,7 @@
 
 ## Current plan (2 Dec 2026)
 
-1. Export: "Copy for Claude" + JSON backup (this PR) (in progress)
+1. Export: "Copy for AI chat" + JSON backup (this PR) (in progress)
 2. Personal API tokens
 3. Suggestions inbox (accept/dismiss, nothing applied automatically)
 4. Gmail Apps Script (runs in the user's own Google account, posts only extracted fields, Talaan never gets Gmail access)

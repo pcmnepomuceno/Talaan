@@ -58,7 +58,7 @@ const open = () =>
       <AccountScreen />
     </ToastProvider>,
   );
-const copy = () => screen.getByRole("button", { name: /Copy for Claude|Copying/ });
+const copy = () => screen.getByRole("button", { name: /Copy for AI chat|Copying/ });
 const download = () => screen.getByRole("button", { name: /Download JSON backup|Preparing/ });
 const box = (name: string) => screen.getByRole("checkbox", { name }) as HTMLInputElement;
 const fallback = () => screen.queryByRole("textbox", { name: "Your export" }) as HTMLTextAreaElement | null;
@@ -73,7 +73,7 @@ describe("export section", () => {
     expect(heading.compareDocumentPosition(danger) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(
       screen.getByText(
-        "Copy a summary to paste into Claude or another chat, or download a full backup. Talaan doesn't send it anywhere; you paste it yourself.",
+        "Copy a summary to paste into Claude or another AI chat, or download a full backup. Talaan doesn't send it anywhere; you paste it yourself.",
       ),
     ).toBeTruthy();
     for (const n of ["Active applications only", "Leave out salary", "Leave out contact emails"]) {
