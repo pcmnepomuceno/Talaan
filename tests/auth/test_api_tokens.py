@@ -7,8 +7,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy.exc import OperationalError
 
 from app import config
-from app.auth import api_tokens, dependencies, rate_limit
-from app.auth.models import ApiToken, RateLimitEvent
+from app.auth import api_tokens, dependencies, password_resets, rate_limit
+from app.auth.models import ApiToken, PasswordResetToken, RateLimitEvent
 from app.main import app
 from app.users.models import User
 from tests.conftest import USER_PASSWORD, as_user
@@ -17,6 +17,8 @@ URL = "/api/v1/tokens"
 SELF = "/api/v1/token/self"
 GENERIC_401 = {"detail": "Invalid or missing token."}
 FAIL_KEY = "token-auth:ip:"
+RESET = "/api/v1/auth/reset-password"
+NEW_PASSWORD = "N3w!Passw0rd"
 
 
 @pytest.fixture
@@ -693,3 +695,131 @@ def test_last_used_at_is_written_at_most_once_an_hour(
     assert anon.get(SELF, headers=bearer(token)).status_code == 200
     db.refresh(row)
     assert row.last_used_at == now + timedelta(minutes=61)
+
+
+def test_last_used_at_stays_put_for_every_request_inside_the_hour(
+    client, db, me, anon, monkeypatch
+):
+    token, row = add_token(db, me)
+    now = datetime.now(timezone.utc)
+    stamps = []
+    for minutes in (0, 1, 2, 59):
+        monkeypatch.setattr(api_tokens, "utcnow", lambda m=minutes: now + timedelta(minutes=m))
+        assert anon.get(SELF, headers=bearer(token)).status_code == 200
+        db.refresh(row)
+        stamps.append(row.last_used_at)
+    assert stamps == [now] * 4  # written once, by the first request
+
+
+# --- create limits ---
+
+
+@pytest.mark.parametrize("which", ["USER", "IP"])
+def test_create_limit_is_429_with_retry_after_and_counted_before_any_work(
+    client, db, me, monkeypatch, which
+):
+    monkeypatch.setattr(config, f"TOKEN_CREATE_{which}_LIMIT", 1)
+    # a wrong password is still an attempt: both keys are recorded before bcrypt runs
+    assert client.post(URL, json=body(password="Wrong!pass1")).status_code == 403
+    keys = ["token-create:ip:unknown", f"token-create:user:{me.id}"]
+    for key in keys:
+        assert db.query(RateLimitEvent).filter_by(key=key).count() == 1
+
+    hashed = []
+    monkeypatch.setattr(api_tokens, "verify_password", lambda *a: hashed.append(a) or True)
+    r = client.post(URL, json=body())
+    assert r.status_code == 429 and int(r.headers["retry-after"]) >= 1
+    assert hashed == []  # blocked before bcrypt
+    assert db.query(ApiToken).count() == 0
+    for key in keys:  # a blocked attempt is not recorded
+        assert db.query(RateLimitEvent).filter_by(key=key).count() == 1
+
+
+# --- password reset and account delete ---
+
+
+def reset_link(db, target):
+    """A CLI-style reset link (created_by NULL) for `target`; return the plain token."""
+    token, token_hash = password_resets.generate()
+    now = password_resets.utcnow()
+    db.add(
+        PasswordResetToken(
+            user_id=target.id,
+            token_hash=token_hash,
+            created_at=now,
+            expires_at=now + timedelta(hours=1),
+        )
+    )
+    db.commit()
+    return token
+
+
+def test_reset_revokes_all_of_that_users_active_tokens_only(client, db, me, anon):
+    first, a = add_token(db, me)
+    second, b = add_token(db, me, scopes=("suggestions:write",))
+    _, old = add_token(db, me, revoked=True)
+    old.revoked_at = datetime.now(timezone.utc) - timedelta(days=5)
+    other = User(email="o@example.com", password_hash="x", account_name="o")
+    db.add(other)
+    db.commit()
+    theirs_token, theirs = add_token(db, other)
+    db.refresh(old)
+    old_revoked_at = old.revoked_at
+
+    r = anon.post(RESET, json={"token": reset_link(db, me), "new_password": NEW_PASSWORD})
+    assert r.status_code == 204
+
+    db.expire_all()
+    assert db.query(ApiToken).filter_by(user_id=me.id).count() == 3  # revoked, not deleted
+    assert a.revoked_at is not None and b.revoked_at is not None
+    assert old.revoked_at == old_revoked_at  # already revoked: untouched
+    assert theirs.revoked_at is None
+    for token in (first, second):
+        r = anon.get(SELF, headers=bearer(token))
+        assert (r.status_code, r.json()) == (401, GENERIC_401)
+    assert anon.get(SELF, headers=bearer(theirs_token)).status_code == 200
+
+
+def test_a_refused_reset_revokes_nothing(client, db, me, anon, monkeypatch):
+    """An admin-made link whose creator is no longer an admin is refused after the lock and
+    consume; the revoke must not have happened (it rolls back with the rest)."""
+    creator = User(email="adm@example.com", password_hash="x", account_name="adm")
+    db.add(creator)
+    db.commit()
+    monkeypatch.setattr(config, "ADMIN_EMAILS", frozenset({creator.email}))
+    _, row = add_token(db, me)
+    token, token_hash = password_resets.generate()
+    now = password_resets.utcnow()
+    link = PasswordResetToken(
+        user_id=me.id,
+        token_hash=token_hash,
+        created_at=now,
+        expires_at=now + timedelta(hours=1),
+        created_by=creator.id,
+    )
+    db.add(link)
+    db.commit()
+    old_hash = me.password_hash
+    monkeypatch.setattr(config, "ADMIN_EMAILS", frozenset())  # the creator lost admin
+
+    r = anon.post(RESET, json={"token": token, "new_password": NEW_PASSWORD})
+
+    assert r.status_code == 400
+    db.expire_all()
+    assert row.revoked_at is None
+    assert me.password_hash == old_hash
+    assert link.used_at is None
+
+
+def test_account_delete_removes_that_users_tokens_only(client, db, me):
+    add_token(db, me)
+    add_token(db, me, revoked=True)
+    other = User(email="o@example.com", password_hash="x", account_name="o")
+    db.add(other)
+    db.commit()
+    add_token(db, other)
+    uid, other_id = me.id, other.id
+    r = client.post("/api/v1/account/delete", json={"password": USER_PASSWORD})
+    assert r.status_code == 204
+    assert db.query(ApiToken).filter_by(user_id=uid).count() == 0
+    assert db.query(ApiToken).filter_by(user_id=other_id).count() == 1

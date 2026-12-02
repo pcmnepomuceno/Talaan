@@ -4,6 +4,8 @@ Runs against DATABASE_URL. An admin-gated HTTP endpoint (app/auth/admin_invites.
 invite logic in app/auth/invites.py. The plaintext code is printed once by create-invite; it is
 not stored, logged, or shown again.
 
+`purge` also deletes API tokens that expired or were revoked more than 30 days ago.
+
 `create-reset-link EMAIL` works for any account, admins included (the HTTP endpoint refuses them).
 It prints the link's path, token included, once.
 """
@@ -27,6 +29,7 @@ BATCH_SIZE = 1000  # rows per DELETE; tests patch it
 DEFAULT_EXPIRES_IN = "14d"
 RESET_TOKEN_RETENTION = timedelta(days=7)  # after creation, for used and expired links
 REQUEST_RETENTION = timedelta(days=30)  # invite requests, after creation
+API_TOKEN_RETENTION = timedelta(days=30)  # API tokens, after they expired or were revoked
 MAX_HOURS = 365 * 24
 
 
@@ -53,7 +56,7 @@ def build_parser() -> argparse.ArgumentParser:
     create.add_argument("--expires-in", type=parse_expires_in, default=parse_expires_in(DEFAULT_EXPIRES_IN),
                         metavar="Nd|Nh", help="lifetime, default 14d (1h to 365d)")
 
-    sub.add_parser("purge", help="delete old rate-limit events, expired sessions, old reset links and invite requests")
+    sub.add_parser("purge", help="delete old rate-limit events, expired sessions, old reset links, invite requests and API tokens")
 
     sub.add_parser("list-invites", help="list invites (never shows codes or hashes)")
 
@@ -88,8 +91,10 @@ def _delete_in_batches(db: Session, table: str, condition: str, params: dict) ->
             return total
 
 
-def purge(db: Session) -> tuple[int, int, int, int]:
-    """(events deleted, sessions deleted, reset tokens deleted, invite requests deleted). First,
+def purge(db: Session) -> tuple[int, int, int, int, int]:
+    """(events, sessions, reset tokens, invite requests, API tokens deleted). API tokens go once they
+    expired or were revoked at least API_TOKEN_RETENTION ago (so a token revoked long ago but with a far
+    expiry goes too, and a recently revoked one stays). First,
     invite requests lose their plaintext code once the invite is used, expired or revoked; then requests
     created at least REQUEST_RETENTION ago go, unless they still hold a code (the invite is still
     unused and valid: a later run takes them). Reset tokens go when used or
@@ -123,7 +128,11 @@ def purge(db: Session) -> tuple[int, int, int, int]:
         db, "password_reset_tokens", "(used_at IS NOT NULL OR expires_at <= :now) AND created_at <= :cutoff",
         {"now": now, "cutoff": now - RESET_TOKEN_RETENTION},
     )
-    return events, sessions, resets, requests
+    tokens = _delete_in_batches(
+        db, "api_tokens", "expires_at <= :cutoff OR revoked_at <= :cutoff",
+        {"cutoff": now - API_TOKEN_RETENTION},
+    )
+    return events, sessions, resets, requests, tokens
 
 
 def run(db: Session, argv: list[str]) -> int:
@@ -137,9 +146,9 @@ def run(db: Session, argv: list[str]) -> int:
         return 0
 
     if args.command == "purge":
-        events, sessions, resets, requests = purge(db)
+        events, sessions, resets, requests, tokens = purge(db)
         print(f"Purged {events} rate_limit_events, {sessions} sessions, {resets} password_reset_tokens, "
-              f"{requests} invite_requests")
+              f"{requests} invite_requests, {tokens} api_tokens")
         return 0
 
     if args.command == "create-reset-link":

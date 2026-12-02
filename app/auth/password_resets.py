@@ -5,9 +5,11 @@ SHA-256 of the token is stored. Never log a token: it leaves the server once, in
 response (or the one CLI print).
 
 Lock order, shared with account delete: a create takes the creator's row (FOR KEY SHARE), then the
-target's row, then the token rows. Account delete takes the user row, then the account's limiter
-rows, then the rows that cascade from it, so an admin deleting their own account cannot deadlock
-with a create. No path takes a target row and then a creator row (a reset reads the creator
+target's row, then the token rows. A reset takes the user row, then the reset-token row, then the
+account's API token rows (it revokes them); creating an API token takes the user row FOR UPDATE and
+then inserts the token, so the two queue on the user row and cannot deadlock. Account delete takes
+the user row, then the account's limiter rows, then the rows that cascade from it, so an admin
+deleting their own account cannot deadlock with a create. No path takes a target row and then a creator row (a reset reads the creator
 without a lock; creators are admins and targets are not). A reset never waits on a limiter row
 while it holds the user row (login holds a limiter row, then wants the user row), so the login
 lockout is cleared after the commit, best effort.
@@ -179,6 +181,11 @@ def reset_password(body: PasswordReset, request: Request, db: Session = Depends(
             raise invalid()
     db.execute(text("UPDATE users SET password_hash = :p WHERE id = :id"), {"p": password_hash, "id": user_id})
     db.query(SessionModel).filter(SessionModel.user_id == user_id).delete(synchronize_session=False)
+    # Same transaction, user row already held: a token made with the old password dies with it.
+    db.execute(
+        text("UPDATE api_tokens SET revoked_at = :now WHERE user_id = :id AND revoked_at IS NULL"),
+        {"now": utcnow(), "id": user_id},
+    )
     db.commit()
 
     # A friend locked out by failed logins can log in right away. Separate transaction, no user row
