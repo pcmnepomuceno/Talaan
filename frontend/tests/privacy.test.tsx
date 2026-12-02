@@ -53,6 +53,9 @@ describe("privacy page", () => {
       "A cleanup scheduled to run daily deletes attempt limit records older than 7 days, expired sessions, and used or expired password reset links created more than 7 days ago.",
     );
     expect(items).toContain(
+      "What stays: the invite code record, still marked as used, with my note but no longer linked to your account; and attempt limit records not removed above, such as those with an IP address or an account number (export attempts are recorded under the account number and are not removed when the account is deleted). The daily cleanup removes them after 7 days. Entries in server and host logs also remain until they are discarded.",
+    );
+    expect(items).toContain(
       "To delete your account, go to Account and choose Delete account. This permanently removes your account, applications, interviews, sessions and password reset links, and the attempt limit records for your email address and your account deletion attempts.",
     );
     expect(

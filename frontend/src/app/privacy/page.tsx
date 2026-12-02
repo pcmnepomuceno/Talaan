@@ -189,8 +189,9 @@ export default function PrivacyPage() {
             </li>
             <li>
               What stays: the invite code record, still marked as used, with my note but no longer linked to your
-              account; and attempt limit records not removed above, such as those with an IP address, until the cleanup.
-              Entries in server and host logs also remain until they are discarded.
+              account; and attempt limit records not removed above, such as those with an IP address or an account
+              number (export attempts are recorded under the account number and are not removed when the account is
+              deleted). The daily cleanup removes them after 7 days. Entries in server and host logs also remain until they are discarded.
             </li>
             <li>
               A cleanup scheduled to run daily deletes attempt limit records older than 7 days, expired sessions, and

@@ -81,6 +81,8 @@ Talaan must be usable on desktop and mobile. The later Vercel frontend is respon
 
 - Signup clears code_plain when a requested code is used; today the status check and daily purge do it. Hardening PR (paused).
 - Hardening (paused): account delete vs login can deadlock (`app/users/router.py:60`: delete locks the user row then limiter rows; login deletes its limiter row then takes a share lock (FOR SHARE) on the user row). Fix by taking a common order. Found in PR #47 review.
+- Hardening: the Account export buttons work before `/me` has loaded (Delete is disabled until it loads).
+- Hardening: leaving Account mid-export does not cancel it, so the copy or download still happens on the next page.
 - Hardening (paused): after a reset, `/login?reset=1` redirects into the app when the browser has another live session, so "Password changed" never shows. Found in PR #47 review.
 - A1 follow-ups (2026-11-21): no user management (list, disable or delete accounts), no audit log of who created or revoked an invite, and an unpaginated invite list (add paging if it grows). Email verification is the way to close the `ADMIN_EMAILS` limit (an address with no account yet can be claimed by anyone holding a valid invite; docs/AUTH.md).
 - NUL bytes (\x00) in free text give a 500 (found 2026-11-21): application `company`/`job_name` (`Name`, app/applications/schemas.py:20), `remarks` (`Remarks`, app/applications/schemas.py:24, also used by interviews), interview `interviewer` (app/interviews/schemas.py:20) and signup `account_name` (app/users/schemas.py:22, no constraints at all). Login `password` is not affected: measured 401 for both an existing and an unknown email. Postgres text cannot hold NUL; reject it in the schema like the invite note (422).
