@@ -199,6 +199,18 @@ INVITE_REQUEST_PENDING_CAP = _int("INVITE_REQUEST_PENDING_CAP", 50, minimum=1)
 EXPORT_USER_LIMIT = _int("EXPORT_USER_LIMIT", 10, minimum=1)
 EXPORT_USER_WINDOW_SECONDS = _int("EXPORT_USER_WINDOW_SECONDS", 3600, minimum=1, maximum=MAX_WINDOW_SECONDS)
 
+# Personal API tokens (app/auth/api_tokens.py). Creating one: every attempt counts, per user and per
+# IP. Using one: requests per token. Failed attempts are limited per IP; successes never use the
+# bucket, because the IP may be shared on the direct API path.
+TOKEN_CREATE_USER_LIMIT = _int("TOKEN_CREATE_USER_LIMIT", 10, minimum=1)
+TOKEN_CREATE_USER_WINDOW_SECONDS = _int("TOKEN_CREATE_USER_WINDOW_SECONDS", 3600, minimum=1, maximum=MAX_WINDOW_SECONDS)
+TOKEN_CREATE_IP_LIMIT = _int("TOKEN_CREATE_IP_LIMIT", 10, minimum=1)
+TOKEN_CREATE_IP_WINDOW_SECONDS = _int("TOKEN_CREATE_IP_WINDOW_SECONDS", 3600, minimum=1, maximum=MAX_WINDOW_SECONDS)
+TOKEN_REQUEST_LIMIT = _int("TOKEN_REQUEST_LIMIT", 300, minimum=1)
+TOKEN_REQUEST_WINDOW_SECONDS = _int("TOKEN_REQUEST_WINDOW_SECONDS", 3600, minimum=1, maximum=MAX_WINDOW_SECONDS)
+TOKEN_AUTH_IP_LIMIT = _int("TOKEN_AUTH_IP_LIMIT", 20, minimum=1)
+TOKEN_AUTH_IP_WINDOW_SECONDS = _int("TOKEN_AUTH_IP_WINDOW_SECONDS", 900, minimum=1, maximum=MAX_WINDOW_SECONDS)
+
 
 # Emails (comma-separated, case-insensitive) allowed to manage invites over HTTP. Parsed once at
 # import. Unset or blank = nobody is an admin. Not part of production_problems(): off is valid.
