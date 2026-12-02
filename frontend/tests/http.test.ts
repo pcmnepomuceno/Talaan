@@ -37,6 +37,26 @@ describe("request", () => {
     expect((init.headers as Record<string, string>)["Content-Type"]).toBe("application/json");
   });
 
+  it("text: the expected media type resolves to the raw 2xx body; errors still parse the detail", async () => {
+    const raw = '{ "a" : 1.0 }\n';
+    reply(200, raw, { "Content-Type": "Application/JSON; charset=utf-8" });
+    expect(await request("/api/v1/export", { method: "POST", text: "application/json" })).toBe(raw);
+    vi.restoreAllMocks();
+    reply(409, { detail: "Too many records." });
+    const e = await request("/api/v1/export", { method: "POST", text: "application/json" }).catch((err) => err);
+    expect([e.status, e.detail]).toEqual([409, "Too many records."]);
+  });
+
+  it.each([
+    [200, "<html>proxy</html>", { "Content-Type": "text/html" }],
+    [204, undefined, {}],
+  ])("text: a %i of another type is a status 0 error", async (status, body, headers) => {
+    reply(status, body, headers as Record<string, string>);
+    const e = await request("/api/v1/export", { method: "POST", text: "text/markdown" }).catch((err) => err);
+    expect(e).toBeInstanceOf(ApiError);
+    expect([e.status, e.detail]).toEqual([0, "Unexpected response"]);
+  });
+
   it("204 resolves to undefined", async () => {
     reply(204);
     expect(await request("/api/v1/logout", { method: "POST" })).toBeUndefined();

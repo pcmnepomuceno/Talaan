@@ -6,7 +6,7 @@ export type FieldErrors = Record<string, string>;
 
 export class ApiError extends Error {
   constructor(
-    readonly status: number, // 0 = no usable response (network failure, or a 2xx that is not JSON)
+    readonly status: number, // 0 = no usable response (network failure, or a 2xx that is not what was expected)
     readonly detail: string,
     readonly fieldErrors: FieldErrors = {},
     readonly retryAfterSeconds: number | null = null,
@@ -25,6 +25,7 @@ type Options = {
   // logout and the login page's own /me probe turn this off (a 401 there is an answer, not expiry).
   redirectOn401?: boolean;
   signal?: AbortSignal; // an abort (a timeout included) is a network error: ApiError(0)
+  text?: string; // expected media type: a 2xx of that type resolves to the raw body string (the export)
 };
 
 export const FALLBACK_NEXT = "/applications";
@@ -66,7 +67,7 @@ function fieldErrorsFrom(detail: unknown): FieldErrors {
 }
 
 export async function request<T = void>(path: string, opts: Options = {}): Promise<T> {
-  const { method = "GET", body, redirectOn401 = true, signal } = opts;
+  const { method = "GET", body, redirectOn401 = true, signal, text } = opts;
   let res: Response;
   try {
     res = await fetch(path, {
@@ -81,11 +82,16 @@ export async function request<T = void>(path: string, opts: Options = {}): Promi
   }
 
   if (res.ok) {
-    if (res.status === 204) return undefined as T;
-    // A 2xx that is not JSON is not our API (wrong BACKEND_URL, a proxy page): never hand callers
-    // `undefined` as data. Status 0 gives the retryable "isn't responding" message.
+    if (res.status === 204 && !text) return undefined as T;
+    // A 2xx that is not JSON (with `text`: not that media type) is not our API (wrong BACKEND_URL, a
+    // proxy page): never hand callers `undefined` or that page as data. Status 0 gives the retryable
+    // "isn't responding" message.
+    // Media type only: parameters (charset) and case do not matter.
+    if (text && res.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== text) {
+      throw new ApiError(0, "Unexpected response");
+    }
     try {
-      return (await res.json()) as T;
+      return (await (text ? res.text() : res.json())) as T;
     } catch (e) {
       const name = (e as { name?: unknown } | null)?.name; // a DOMException is not always an Error (jsdom)
       const aborted = name === "AbortError" || name === "TimeoutError";
