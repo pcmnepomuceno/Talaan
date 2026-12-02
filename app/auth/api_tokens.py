@@ -56,7 +56,7 @@ def generate() -> tuple[str, str, str]:
 
 @dataclass
 class TokenAuth:
-    user: User
+    user_id: int
     name: str
     scopes: list[str]
     expires_at: datetime
@@ -101,13 +101,13 @@ def token_auth(request: Request, db: Session, scope: str | None) -> TokenAuth:
     now = utcnow()
     if token is None or token.revoked_at is not None or token.expires_at <= now:
         raise _fail(request, db)
-    user = user_by_id(db, token.user_id)
-    if user is None:
+    if user_by_id(db, token.user_id) is None:
         raise _fail(request, db)
 
     # Plain values now: enforce() commits, which expires the ORM objects.
-    token_id, name, scopes, expires_at = (
+    token_id, user_id, name, scopes, expires_at = (
         token.id,
+        token.user_id,
         token.name,
         list(token.scopes),
         token.expires_at,
@@ -131,7 +131,16 @@ def token_auth(request: Request, db: Session, scope: str | None) -> TokenAuth:
         {"now": now, "id": token_id},
     )
     db.commit()
-    return TokenAuth(user=user, name=name, scopes=scopes, expires_at=expires_at)
+    return TokenAuth(user_id=user_id, name=name, scopes=scopes, expires_at=expires_at)
+
+
+def export_user_id(request: Request, db: Session = Depends(get_db)) -> int:
+    """Who is calling POST /export: a plain user id (token_auth commits, which expires any ORM user).
+    Any Authorization header at all, even an empty or doubled one, means token auth only and the
+    session cookie is never read; with none, the cookie path is get_current_user, unchanged."""
+    if request.headers.getlist("authorization"):
+        return token_auth(request, db, "export:read").user_id
+    return get_current_user(request, db).id  # no commit has happened yet
 
 
 def _status(token: ApiToken, now: datetime) -> str:
