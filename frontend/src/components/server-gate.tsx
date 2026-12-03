@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ApiError, request } from "@/lib/http";
+import { ApiError, request } from "../lib/http";
 
 // The free-tier API and DB sleep when idle. Before an API-backed page mounts, one health check:
 // a warm server shows the page at once; a check still pending at FIRST_MS (or one that failed
@@ -87,6 +87,19 @@ export function ServerGate({ children }: { children: React.ReactNode }) {
     return stop;
   }, [round, up]);
 
+  // The live region mounts empty and gets its text after mount, so screen readers announce it.
+  const [said, setSaid] = useState(false);
+  useEffect(() => {
+    if (!waking) return;
+    let live = true;
+    queueMicrotask(() => {
+      if (live) setSaid(true);
+    });
+    return () => {
+      live = false;
+    };
+  }, [waking]);
+
   const showing = waking && !up;
   useEffect(() => {
     if (!showing) return;
@@ -112,7 +125,7 @@ export function ServerGate({ children }: { children: React.ReactNode }) {
         ))}
       </div>
       <p ref={status} tabIndex={-1} role="status" aria-live="polite" className="mt-6 max-w-sm outline-none">
-        {slow ? SLOW : offline ? OFFLINE : ASLEEP}
+        {said ? (slow ? SLOW : offline ? OFFLINE : ASLEEP) : ""}
       </p>
       {slow && (
         <div className="mt-4 flex gap-3">

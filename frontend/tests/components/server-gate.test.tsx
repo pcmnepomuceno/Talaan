@@ -11,7 +11,7 @@ const APP = "App content";
 const HEADING = "Waking up Talaan...";
 const ASLEEP = "The server was asleep. The first visit can take up to a minute.";
 
-// Only setTimeout is faked (see waking-up-screen.test.tsx): Response bodies still read on real I/O.
+// Only setTimeout is faked (see tests/waking-up-screen.test.tsx): Response bodies still read on real I/O.
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   vi.resetModules(); // fresh module: the in-memory `ready` flag starts false
@@ -204,6 +204,22 @@ it("dots stop for reduced motion, the line is a polite status, and the title say
   release(ok());
   await tick(0);
   expect(document.title).toBe("Log in · Talaan");
+});
+
+it("the status line is inserted empty and gets its text after mount", async () => {
+  const records: MutationRecord[] = [];
+  const observer = new MutationObserver((r) => records.push(...r));
+  observer.observe(document.body, { childList: true, subtree: true });
+  mount();
+  await tick(gate.FIRST_MS);
+  records.push(...observer.takeRecords());
+  observer.disconnect();
+  const status = screen.getByRole("status");
+  const texted = records.some(
+    (r) => r.target === status && [...r.addedNodes].some((n) => n.nodeType === Node.TEXT_NODE),
+  );
+  expect(texted).toBe(true);
+  expect(status.textContent).toBe(ASLEEP);
 });
 
 it("restores the title on unmount", async () => {
