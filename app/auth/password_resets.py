@@ -181,9 +181,13 @@ def reset_password(body: PasswordReset, request: Request, db: Session = Depends(
             raise invalid()
     db.execute(text("UPDATE users SET password_hash = :p WHERE id = :id"), {"p": password_hash, "id": user_id})
     db.query(SessionModel).filter(SessionModel.user_id == user_id).delete(synchronize_session=False)
-    # Same transaction, user row already held: a token made with the old password dies with it.
+    # Same transaction, user row already held: an active token made with the old password dies
+    # with it. Expired tokens stay expired (revoked_at NULL), so the list shows them as such.
     db.execute(
-        text("UPDATE api_tokens SET revoked_at = :now WHERE user_id = :id AND revoked_at IS NULL"),
+        text(
+            "UPDATE api_tokens SET revoked_at = :now"
+            " WHERE user_id = :id AND revoked_at IS NULL AND expires_at > :now"
+        ),
         {"now": utcnow(), "id": user_id},
     )
     db.commit()

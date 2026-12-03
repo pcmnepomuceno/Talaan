@@ -780,6 +780,21 @@ def test_reset_revokes_all_of_that_users_active_tokens_only(client, db, me, anon
     assert anon.get(SELF, headers=bearer(theirs_token)).status_code == 200
 
 
+def test_reset_leaves_expired_tokens_expired(client, db, me, anon):
+    _, active = add_token(db, me)
+    _, expired = add_token(db, me, expires_in=timedelta(days=-1))
+
+    r = anon.post(RESET, json={"token": reset_link(db, me), "new_password": NEW_PASSWORD})
+    assert r.status_code == 204
+
+    db.expire_all()
+    now = datetime.now(timezone.utc)
+    assert expired.revoked_at is None
+    assert active.revoked_at is not None
+    assert api_tokens._status(expired, now) == "expired"
+    assert api_tokens._status(active, now) == "revoked"
+
+
 def test_a_refused_reset_revokes_nothing(client, db, me, anon, monkeypatch):
     """An admin-made link whose creator is no longer an admin is refused after the lock and
     consume; the revoke must not have happened (it rolls back with the rest)."""

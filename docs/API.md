@@ -200,7 +200,7 @@ Cookie session and the Origin check. `204`, also when the token is already revok
 ### `GET /token/self`
 Bearer token only, any scope. `200 {"name", "scopes", "expires_at"}`. Errors: token auth errors above.
 
-Changing a password with a reset link (`POST /auth/reset-password`) revokes all of the account's tokens; there is no change-password route. The daily purge deletes tokens that expired or were revoked more than 30 days ago.
+Changing a password with a reset link (`POST /auth/reset-password`) revokes the account's active tokens (expired ones stay expired); there is no change-password route. The daily purge deletes tokens that expired or were revoked more than 30 days ago.
 
 ## Export
 `POST /export?format=markdown|json&active_only=false&include_salary=true&include_contacts=true`, no body. Needs a session cookie, or a Bearer token with the `export:read` scope (see API tokens); `401` otherwise. It returns only the caller's own applications, each with its interviews, never another user's. POST although it only reads: it writes a rate-limit event, and the Origin check covers POST, so another site cannot spend the budget or push a download (a GET with a `SameSite=Lax` cookie would allow both).
