@@ -157,17 +157,20 @@ def test_success_keeps_another_connections_failure(monkeypatch):
             other.close()
         return real_verify(password, hashed)
 
-    monkeypatch.setattr(router, "verify_password", spy)
-    cleanup(ip_key)
     try:
+        monkeypatch.setattr(router, "verify_password", spy)
+        cleanup(ip_key)
         with TestClient(app) as c:
             r = c.post("/api/v1/login", json={"email": email, "password": password})
         assert r.status_code == 200
         assert count(em_key) == 1  # the other connection's failure
         assert count(ip_key) == 1  # this attempt's IP row stays
     finally:
-        cleanup(ip_key, em_key)
-        db.query(SessionModel).filter_by(user_id=user.id).delete()
-        db.delete(user)
-        db.commit()
-        db.close()
+        try:
+            cleanup(ip_key, em_key)
+        finally:  # the user goes even if the rate-limit cleanup raised
+            db.rollback()
+            db.query(SessionModel).filter_by(user_id=user.id).delete()
+            db.delete(user)
+            db.commit()
+            db.close()

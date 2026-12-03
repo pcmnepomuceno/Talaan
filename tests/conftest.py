@@ -109,10 +109,13 @@ def _migrated():
 _LEAK_TABLES = ("users", "sessions", "job_applications", "interviews", "invite_codes", "invite_requests", "rate_limit_events")
 
 
+_LEAK_SQL = " UNION ALL ".join(f"SELECT '{t}', count(*) FROM {t}" for t in _LEAK_TABLES)  # one round trip
+_TRUNCATE = "TRUNCATE users, invite_codes, invite_requests, rate_limit_events RESTART IDENTITY CASCADE"
+
+
 def _stray_rows() -> dict:
     with engine.connect() as conn:
-        counts = {t: conn.execute(text(f"SELECT count(*) FROM {t}")).scalar() for t in _LEAK_TABLES}
-    return {t: n for t, n in counts.items() if n}
+        return {t: n for t, n in conn.execute(text(_LEAK_SQL)) if n}
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -125,7 +128,7 @@ def _no_stray_rows(_migrated):
         docker compose exec db psql -U talaan talaan_test -c \\
           "TRUNCATE users, invite_codes, invite_requests, rate_limit_events RESTART IDENTITY CASCADE"
     """
-    fix = "clear with: TRUNCATE users, invite_codes, invite_requests, rate_limit_events RESTART IDENTITY CASCADE (see _no_stray_rows)"
+    fix = f"clear with: {_TRUNCATE} (see _no_stray_rows)"
     before = _stray_rows()
     if before:
         pytest.exit(f"Refusing to run: stray rows in the test database {before}; {fix}", 2)
@@ -133,6 +136,25 @@ def _no_stray_rows(_migrated):
     after = _stray_rows()
     if after:
         raise RuntimeError(f"A test left committed rows behind {after}; {fix}")
+
+
+@pytest.fixture(autouse=True)
+def _no_leak_after_test(request):
+    """After each test, fail it if it left committed rows behind, and remove them so later tests
+    are not poisoned (a leaked rate_limit_events row once broke eight unrelated tests). Autouse
+    fixtures are set up before the ones a test asks for, so this teardown runs after theirs (the
+    cleanup of the real-thread tests). Tests on the rolled-back `db` fixture never trigger it.
+    pytest reports a failing teardown as an error on that test."""
+    yield
+    stray = _stray_rows()
+    if stray:
+        with engine.begin() as conn:
+            conn.execute(text(_TRUNCATE))
+        pytest.fail(
+            f"{request.node.nodeid} left committed rows behind {stray}; removed them so later tests "
+            "are not affected (make its fixture or finally clean up)",
+            pytrace=False,
+        )
 
 
 @pytest.fixture

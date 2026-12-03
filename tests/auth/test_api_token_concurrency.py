@@ -65,7 +65,8 @@ def account(monkeypatch):
             "DELETE FROM users WHERE id = :id",
             {"id": user_id},
         ),  # sessions and tokens cascade
-        ("DELETE FROM rate_limit_events WHERE key LIKE 'token-%'", {}),
+        # both key families: token-create:* / token-auth:* and the per-token token:<id>
+        ("DELETE FROM rate_limit_events WHERE key LIKE 'token-%' OR key LIKE 'token:%'", {}),
         (
             "DELETE FROM rate_limit_events WHERE key = ANY(:keys)",
             {

@@ -244,6 +244,22 @@ def test_purge_ignores_the_env_windows(db, clock, monkeypatch):
     assert event_ages(db) == [7201]
 
 
+def test_purge_removes_old_events_of_every_token_key_family_and_keeps_recent_ones(db, clock, capsys):
+    # The purge goes by age only, never by key prefix: token keys need no purge code of their own.
+    def families(n):
+        return [f"token-create:user:{n}", f"token-create:ip:203.0.113.{n}", f"token:{n}", f"token-auth:ip:203.0.113.{n}"]
+
+    old, recent = timedelta(seconds=LONGEST + 1), timedelta(days=6)
+    db.add_all(
+        [RateLimitEvent(key=k, created_at=NOW - old) for k in families(1)]
+        + [RateLimitEvent(key=k, created_at=NOW - recent) for k in families(2)]
+    )
+    db.commit()
+    assert admin.run(db, ["purge"]) == 0
+    assert "Purged 4 rate_limit_events" in capsys.readouterr().out
+    assert sorted(r.key for r in db.query(RateLimitEvent)) == sorted(families(2))
+
+
 def test_purge_removes_expired_sessions_only(db, clock, user, capsys):
     for token, delta in [("live", timedelta(days=1)), ("edge", timedelta(0)),
                          ("dead-1", timedelta(seconds=-1)), ("dead-2", timedelta(days=-30))]:
