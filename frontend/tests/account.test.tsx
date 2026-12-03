@@ -15,6 +15,7 @@ type Handler = () => Response | Promise<Response>;
 const ME = "/api/v1/me";
 const DELETE = "/api/v1/account/delete";
 const LOGOUT = "/api/v1/logout";
+const TOKENS = "/api/v1/tokens";
 const user = { id: 1, email: "ana@example.ph", account_name: "Ana Cruz", is_admin: false };
 
 let handlers: Record<string, Handler>;
@@ -31,7 +32,7 @@ beforeEach(() => {
   router.refresh.mockClear();
   locationReplace.mockClear();
   vi.stubGlobal("location", { pathname: "/account", search: "", replace: locationReplace });
-  handlers = { [ME]: () => json(200, user) };
+  handlers = { [ME]: () => json(200, user), [TOKENS]: () => json(200, { items: [] }) };
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
     const h = handlers[String(input)];
     if (!h) throw new Error(`unexpected fetch ${String(input)}`);
@@ -190,6 +191,7 @@ describe("delete account dialog", () => {
       "all applications",
       "all interviews",
       "all sign-in sessions",
+      "all access tokens",
     ]);
     expect(d.getByText("This cannot be undone.")).toBeTruthy();
     expect(d.getByRole("button", { name: "Continue" })).toBeTruthy();

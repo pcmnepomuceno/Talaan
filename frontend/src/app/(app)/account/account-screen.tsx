@@ -14,6 +14,7 @@ import { useToast } from "@/components/toast";
 import { deleteAccount, getMe, logout, type User } from "@/lib/auth";
 import { downloadJson, exportJson, exportMarkdown, type ExportOptions } from "@/lib/export";
 import { ApiError, errorMessage } from "@/lib/http";
+import { TokensSection } from "./tokens-section";
 
 const FEEDBACK_URL = "https://forms.gle/3hZLT139qzu4rYpw9";
 const STORE_URL = "https://chromewebstore.google.com/detail/talaan/icpdblljdbhfckncojpohbnfdkblgill";
@@ -126,6 +127,8 @@ export function AccountScreen() {
             Send feedback
           </TextAction>
         </div>
+
+        <TokensSection />
 
         <ExportSection />
 
@@ -369,6 +372,7 @@ function DeleteAccountDialog({ email, open, onClose }: { email: string; open: bo
             <li>all applications</li>
             <li>all interviews</li>
             <li>all sign-in sessions</li>
+            <li>all access tokens</li>
           </ul>
           <p className="mt-3 text-body-medium text-text-primary">This cannot be undone.</p>
           <div className="mt-6 flex flex-col gap-3">

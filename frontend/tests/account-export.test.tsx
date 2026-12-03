@@ -30,7 +30,11 @@ beforeEach(() => {
   setClipboard({ writeText });
   reply = () => (String(vi.mocked(globalThis.fetch).mock.lastCall![0]).includes("format=json") ? backup() : md());
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
-    String(input) === "/api/v1/me" ? new Response(JSON.stringify(user), { status: 200 }) : reply(),
+    String(input) === "/api/v1/me"
+      ? new Response(JSON.stringify(user), { status: 200 })
+      : String(input) === "/api/v1/tokens"
+        ? new Response(JSON.stringify({ items: [] }), { status: 200 })
+        : reply(),
   );
   vi.stubGlobal(
     "Blob",

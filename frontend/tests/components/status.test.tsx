@@ -25,6 +25,8 @@ const labels = {
   bad: "Bad",
   unused: "Unused",
   used: "Used",
+  active: "Active",
+  revoked: "Revoked",
   expired: "Expired",
 } as const;
 
