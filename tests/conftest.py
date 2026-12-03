@@ -148,11 +148,16 @@ def _no_leak_after_test(request):
     yield
     stray = _stray_rows()
     if stray:
-        with engine.begin() as conn:
-            conn.execute(text(_TRUNCATE))
+        # The leak is reported even if the cleanup itself fails (a lock timeout, say).
+        try:
+            with engine.begin() as conn:
+                conn.execute(text(_TRUNCATE))
+            outcome = "removed them so later tests are not affected"
+        except Exception as e:  # noqa: BLE001 - reported in the message below
+            outcome = f"could NOT remove them ({type(e).__name__}: {str(e).splitlines()[0]}); later tests may fail"
         pytest.fail(
-            f"{request.node.nodeid} left committed rows behind {stray}; removed them so later tests "
-            "are not affected (make its fixture or finally clean up)",
+            f"{request.node.nodeid} left committed rows behind {stray}; {outcome} "
+            "(make its fixture or finally clean up)",
             pytrace=False,
         )
 

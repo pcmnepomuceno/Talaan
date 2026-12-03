@@ -48,7 +48,10 @@ beforeEach(() => {
     return h(init);
   });
 });
+let stopFocusLog = () => {}; // removes the focusin listener of a test that fails before it finishes
 afterEach(() => {
+  stopFocusLog();
+  stopFocusLog = () => {};
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   localStorage.clear();
@@ -429,12 +432,13 @@ describe("revoke", () => {
     const seen: string[] = [];
     const onFocusIn = (e: Event) => seen.push((e.target as HTMLElement).getAttribute("aria-label") ?? (e.target as HTMLElement).textContent ?? "");
     document.addEventListener("focusin", onFocusIn);
+    stopFocusLog = () => document.removeEventListener("focusin", onFocusIn);
     await userEvent.click(within(dialog()).getByRole("button", { name: "Revoke token" }));
     await waitFor(() => expect(calls(LIST)).toHaveLength(2));
     await waitFor(() => expect(screen.queryByText("Revoke this token?")).toBeNull());
     const finish = async () => {
       await act(async () => release(json(200, { items: [tok({ id: 7, name: "Digest", status: "revoked" })] })));
-      document.removeEventListener("focusin", onFocusIn);
+      stopFocusLog();
     };
     return { seen, finish };
   };
