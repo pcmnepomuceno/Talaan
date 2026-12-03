@@ -130,7 +130,11 @@ export default function PrivacyPage() {
 
         <Section title="Where your data goes">
           <List>
-            <li>Vercel hosts the website and passes requests, with your IP address, to my server.</li>
+            <li>
+              Vercel hosts the website and passes requests, with your IP address, to my server. Scripts and tools that
+              use an access token call my server directly, not through Vercel, and the IP address recorded is the one my
+              server sees on that connection.
+            </li>
             <li>Render runs my server, in Singapore.</li>
             <li>Neon hosts my database, in Singapore.</li>
             <li>GitHub Actions runs the scheduled cleanup against the database.</li>
@@ -199,6 +203,10 @@ export default function PrivacyPage() {
             <li>
               A cleanup scheduled to run daily deletes attempt limit records older than 7 days, expired sessions, and
               used or expired password reset links created more than 7 days ago.
+            </li>
+            <li>
+              The same cleanup deletes access tokens 30 days after they expired or were revoked. Attempt limit records
+              from using or creating tokens are removed with the others after 7 days.
             </li>
             <li>
               The same cleanup deletes invite requests created more than 30 days ago. The one exception is a request

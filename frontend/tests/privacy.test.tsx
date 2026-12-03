@@ -107,4 +107,19 @@ describe("privacy page", () => {
       ),
     ).toBeTruthy();
   });
+
+  it("says token clients skip Vercel and which IP address is recorded for them", () => {
+    render(<PrivacyPage />);
+    const items = screen.getAllByRole("listitem").map((li) => li.textContent);
+    expect(items).toContain(
+      "Vercel hosts the website and passes requests, with your IP address, to my server. Scripts and tools that use an access token call my server directly, not through Vercel, and the IP address recorded is the one my server sees on that connection.",
+    );
+  });
+
+  it("says the daily cleanup removes access tokens and their attempt limit records", () => {
+    render(<PrivacyPage />);
+    expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toContain(
+      "The same cleanup deletes access tokens 30 days after they expired or were revoked. Attempt limit records from using or creating tokens are removed with the others after 7 days.",
+    );
+  });
 });
