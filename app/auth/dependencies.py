@@ -11,6 +11,12 @@ from app.database import get_db
 from app.users.models import User
 
 
+def user_by_id(db: DBSession, user_id: int) -> User | None:
+	"""The one user lookup for cookie and token auth. A user who may authenticate is one whose row
+	exists; any future eligibility condition (disabled, unverified) goes here, for both paths."""
+	return db.query(User).filter(User.id == user_id).first()
+
+
 def get_current_user(
 	request: Request,
 	db: DBSession = Depends(get_db),
@@ -38,7 +44,7 @@ def get_current_user(
 			detail="Session expired",
 		)
 
-	user = db.query(User).filter(User.id == session.user_id).first()
+	user = user_by_id(db, session.user_id)
 	if user is None:
 		raise HTTPException(
 			status_code=status.HTTP_401_UNAUTHORIZED,

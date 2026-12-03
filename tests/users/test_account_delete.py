@@ -414,3 +414,24 @@ def test_delete_waiting_on_a_concurrent_delete_gets_401_not_204(real_user):
     assert result[0].json() == {"detail": "Not authenticated"}
     set_cookie = result[0].headers["set-cookie"].lower()  # the loser's cookie is cleared too
     assert set_cookie.startswith("session_token=") and "max-age=0" in set_cookie
+
+
+def test_delete_keeps_token_and_export_rate_rows_but_removes_own_keys(real_user):
+    """Only the account-delete user key and the email key go with the account. Token and export
+    rows are keyed by the account or token number and are left for the daily purge."""
+    uid, email = real_user
+    keep = [f"token-create:user:{uid}", "token:987654", f"export:user:{uid}"]
+    gone = [f"account-delete:user:{uid}", rate_limit.email_key(email)]
+    db = SessionLocal()
+    try:
+        now = datetime.now(timezone.utc)
+        db.add_all([RateLimitEvent(key=k, created_at=now) for k in keep + gone])
+        db.commit()
+        with real_client() as c:
+            c.cookies.set("session_token", "race-a")
+            assert c.post(URL, json={"password": USER_PASSWORD}).status_code == 204
+        db.expire_all()
+        assert sorted(r.key for r in db.query(RateLimitEvent).filter(RateLimitEvent.key.in_(keep + gone))) == sorted(keep)
+    finally:
+        db.close()
+        purge(("DELETE FROM rate_limit_events WHERE key IN (:a, :b, :c)", {"a": keep[0], "b": keep[1], "c": keep[2]}))

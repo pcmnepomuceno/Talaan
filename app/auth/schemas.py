@@ -138,3 +138,61 @@ class InviteRequestApproved(BaseModel):
     id: int  # the invite
     code: str = Field(repr=False)
     expires_at: datetime
+
+
+Scope = Literal["suggestions:write", "export:read"]
+
+
+class ApiTokenCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=100)  # code points, after stripping
+    scopes: list[Scope] = Field(min_length=1)
+    expires_in_days: Literal[30, 90, 365] = 90
+    # Same rule as AccountDelete: verify-only.
+    password: Annotated[str, Field(max_length=1024), AfterValidator(text.check_encodable)]
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def clean_name(cls, value):
+        if isinstance(value, str):
+            text.check(value)  # before the strip and the length limit
+            return value.strip()
+        return value
+
+    @field_validator("scopes")
+    @classmethod
+    def no_duplicate_scopes(cls, value):
+        if len(set(value)) != len(value):
+            raise ValueError("Scopes must not repeat.")
+        return value
+
+
+class ApiTokenItem(BaseModel):
+    """A token as listed: never the secret or its hash."""
+
+    id: int
+    name: str
+    last4: str
+    scopes: list[str]
+    created_at: datetime
+    expires_at: datetime
+    last_used_at: datetime | None
+    revoked_at: datetime | None
+    status: Literal["active", "expired", "revoked"]
+
+
+class ApiTokenList(BaseModel):
+    items: list[ApiTokenItem]
+
+
+class ApiTokenCreated(ApiTokenItem):
+    """The one place a plaintext API token leaves the server."""
+
+    token: str = Field(repr=False)
+
+
+class TokenSelf(BaseModel):
+    name: str
+    scopes: list[str]
+    expires_at: datetime

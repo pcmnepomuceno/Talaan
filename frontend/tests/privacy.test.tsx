@@ -15,7 +15,7 @@ describe("privacy page", () => {
       "mailto:pcmnepomuceno@gmail.com",
     );
     expect(document.body.textContent).toContain("Prince Czedrick Nepomuceno");
-    expect(screen.getByText("Last updated 2 December 2026")).toBeTruthy();
+    expect(screen.getByText("Last updated 3 December 2026")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Back to Talaan" }).getAttribute("href")).toBe("/");
   });
 
@@ -47,23 +47,23 @@ describe("privacy page", () => {
       "Password reset links: a hash of the link's token, which account it is for and which admin made it, and when it was created, expires and was used.",
     );
     expect(items).toContain(
-      "Attempt limits: records of attempts to sign up, log in, delete an account, create an invite, create a password reset link, reset a password, request an invite, check a request or export your data. A record has a time and one of these: the IP address in plain text (an IPv6 address is cut to its /64 network), a one-way hash of the email address, or the account number.",
+      "Attempt limits: records of attempts to sign up, log in, delete an account, create an invite, create a password reset link, reset a password, request an invite, check a request, export your data, create an access token or use one. A record has a time and one of these: the IP address in plain text (an IPv6 address is cut to its /64 network), a one-way hash of the email address, the account number, or the token number.",
     );
     expect(items).toContain(
       "A cleanup scheduled to run daily deletes attempt limit records older than 7 days, expired sessions, and used or expired password reset links created more than 7 days ago.",
     );
     expect(items).toContain(
-      "What stays: the invite code record, still marked as used, with my note but no longer linked to your account; and attempt limit records not removed above, such as those with an IP address or an account number (export attempts are recorded under the account number and are not removed when the account is deleted). The daily cleanup removes them after 7 days. Entries in server and host logs also remain until they are discarded.",
+      "What stays: the invite code record, still marked as used, with my note but no longer linked to your account; and attempt limit records not removed above, such as those with an IP address, an account number or a token number. These include records of exporting your data, creating an access token and using one. Failed token use and token creation are also recorded by IP address. Deleting your account does not remove them. The daily cleanup removes them after 7 days. Entries in server and host logs also remain until they are discarded.",
     );
     expect(items).toContain(
-      "To delete your account, go to Account and choose Delete account. This permanently removes your account, applications, interviews, sessions and password reset links, and the attempt limit records for your email address and your account deletion attempts.",
+      "To delete your account, go to Account and choose Delete account. This permanently removes your account, applications, interviews, sessions, password reset links and access tokens, and the attempt limit records for your email address and your account deletion attempts.",
     );
     expect(
       screen.getByText(
         "I can create a password reset link for any account. I only do this when the account's owner asks me to. Using a link changes the password and signs the account out of every device. I cannot see your password. An unused link has no effect on your account.",
       ),
     ).toBeTruthy();
-    expect(screen.getByText("Last updated 2 December 2026")).toBeTruthy();
+    expect(screen.getByText("Last updated 3 December 2026")).toBeTruthy();
   });
 
   it("describes invite requests: what is stored, who sees it, for how long, and that no email is sent", () => {
@@ -96,6 +96,30 @@ describe("privacy page", () => {
     expect(screen.getByText(DISCLOSURE)).toBeTruthy();
     expect(document.body.textContent).toContain(
       "It signs in with your existing Talaan session cookie and stores nothing of its own.",
+    );
+  });
+
+  it("describes access tokens: stored as a hash, what is recorded, and when they are removed", () => {
+    render(<PrivacyPage />);
+    expect(
+      screen.getByText(
+        "You can create access tokens in Account so a script of yours can use Talaan without your password. The token itself is never stored. What is stored is a hash of it, its last 4 characters, its name, what it can do, and when it was created, expires, was last used and was revoked. Tokens are removed with your account, and the daily cleanup deletes a token 30 days after it expired or was revoked.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("says token clients can skip Vercel and which IP address is recorded for them", () => {
+    render(<PrivacyPage />);
+    const items = screen.getAllByRole("listitem").map((li) => li.textContent);
+    expect(items).toContain(
+      "Vercel hosts the website and passes requests, with your IP address, to my server. A request made with an access token can go straight to my server without passing through Vercel; the IP address recorded is then the one my server sees on that connection.",
+    );
+  });
+
+  it("says the daily cleanup removes access tokens and their attempt limit records", () => {
+    render(<PrivacyPage />);
+    expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toContain(
+      "The same cleanup deletes access tokens 30 days after they expired or were revoked. Attempt limit records from using or creating tokens are removed with the others after 7 days.",
     );
   });
 });

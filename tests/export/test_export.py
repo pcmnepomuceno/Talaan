@@ -16,13 +16,16 @@ from sqlalchemy import event, text
 
 from app import config
 from app.applications.models import JobApplication
+from app.auth import api_tokens, rate_limit
 from app.auth.models import (
+    ApiToken,
     InviteCode,
     InviteRequest,
     InviteRequestStatus,
     PasswordResetToken,
     RateLimitEvent,
 )
+from app.auth.models import Session as SessionModel
 from app.auth.security import hash_session_token
 from app.database import SessionLocal, engine
 from app.interviews.models import Interview
@@ -655,3 +658,163 @@ def test_default_budget_is_ten_per_hour():
         check=False,
     )
     assert r.stdout.split() == ["10", "3600"], r.stderr
+
+
+# --- personal API tokens: Bearer on POST /export (docs/AUTH.md) ---
+
+TOKEN_401 = {"detail": "Invalid or missing token."}
+
+
+@pytest.fixture
+def anon(db):
+    """A client with no cookies, for Bearer calls."""
+    with TestClient(app) as c:
+        yield c
+
+
+def add_token(db, owner, scopes=("export:read",)):
+    token, token_hash, last4 = api_tokens.generate()
+    now = datetime.now(timezone.utc)
+    db.add(
+        ApiToken(
+            user_id=owner.id,
+            name="t",
+            token_hash=token_hash,
+            last4=last4,
+            scopes=list(scopes),
+            created_at=now,
+            expires_at=now + timedelta(days=30),
+        )
+    )
+    db.commit()
+    return token
+
+
+def bearer(token):
+    return {"Authorization": f"Bearer {token}"}
+
+
+def token_export(client, token, fmt, **params):
+    r = client.post(URL, params={"format": fmt, **params}, headers=bearer(token))
+    assert r.status_code == 200, r.text
+    return r
+
+
+def seed_two_users(db, users):
+    mine = add_app(db, users[0], company="Mine Co")
+    add_interview(db, mine, interviewer="My interviewer")
+    theirs = add_app(db, users[1], company="Theirs Co", remarks="theirs remarks")
+    add_interview(db, theirs, interviewer="Their interviewer")
+
+
+@pytest.mark.parametrize("fmt", FORMATS)
+def test_token_exports_only_its_owners_data(anon, db, users, fmt):
+    seed_two_users(db, users)
+    body = token_export(anon, add_token(db, users[0]), fmt).text
+    assert "Mine Co" in body and "My interviewer" in body
+    for secret in ("Theirs", "Their ", "theirs", users[1].email):
+        assert secret not in body
+    body = token_export(anon, add_token(db, users[1]), fmt).text
+    assert "Theirs Co" in body and "Mine Co" not in body
+
+
+def test_token_without_export_scope_is_403(anon, db, users):
+    token = add_token(db, users[0], scopes=("suggestions:write",))
+    r = anon.post(URL, params={"format": "json"}, headers=bearer(token))
+    assert r.status_code == 403
+    assert r.json() == {"detail": "This token can't do that."}
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {"Authorization": "Bearer tlk_" + "z" * 43},
+        {"Authorization": ""},
+        [("Authorization", "Bearer x"), ("Authorization", "Bearer y")],
+    ],
+    ids=["invalid-bearer", "empty-header", "two-headers"],
+)
+def test_any_authorization_header_makes_the_cookie_irrelevant(client, db, me, headers):
+    add_app(db, me)
+    r = client.post(URL, params={"format": "json"}, headers=headers)
+    assert r.status_code == 401
+    assert r.json() == TOKEN_401
+
+
+def test_valid_cookie_with_another_users_token_exports_the_token_owners_data(
+    client, db, users, me
+):
+    seed_two_users(db, users)
+    # the cookie is users[0]
+    body = token_export(client, add_token(db, users[1]), "json").text
+    assert "Theirs Co" in body and "Mine Co" not in body
+
+
+def test_valid_cookie_with_two_valid_authorization_headers_is_401(
+    client, db, users, me
+):
+    token = add_token(db, users[0])
+    r = client.post(
+        URL,
+        params={"format": "json"},
+        headers=[("Authorization", f"Bearer {token}")] * 2,
+    )
+    assert r.status_code == 401
+
+
+def test_cookie_without_authorization_header_works_as_before(client, db, me):
+    add_app(db, me)
+    assert "Acme" in export(client, "json").text
+
+
+def test_token_works_after_the_cookie_session_is_gone(anon, db, users):
+    add_app(db, users[0])
+    token = add_token(db, users[0])
+    db.query(SessionModel).delete()
+    db.commit()
+    assert "Acme" in token_export(anon, token, "json").text
+
+
+def test_token_export_still_reads_in_repeatable_read_and_counts_by_int_user_id(
+    anon, db, users, seen_isolation, monkeypatch
+):
+    add_interview(db, add_app(db, users[0]))
+    token = add_token(db, users[0])
+    seen_isolation.clear()
+    real = rate_limit.enforce
+    keys = []
+
+    def spy(db, *limits):
+        keys.extend(key for key, _, _ in limits)
+        return real(db, *limits)
+
+    monkeypatch.setattr("app.auth.rate_limit.enforce", spy)
+    token_export(anon, token, "json")  # also: no "open transaction" error
+    assert [level for _, level in seen_isolation] == ["repeatable read"] * 2
+    assert keys[-1] == f"export:user:{users[0].id}"
+    assert keys[:-1] == [f"token:{db.query(ApiToken).one().id}"]
+
+
+def test_token_export_is_rate_limited_per_user(anon, db, users, monkeypatch):
+    monkeypatch.setattr(config, "EXPORT_USER_LIMIT", 1)
+    token = add_token(db, users[0])
+    token_export(anon, token, "json")
+    r = anon.post(URL, params={"format": "json"}, headers=bearer(token))
+    assert r.status_code == 429
+    assert int(r.headers["retry-after"]) > 0
+
+
+def test_bearer_post_without_origin_is_allowed(anon, db, users):
+    token_export(anon, add_token(db, users[0]), "json")
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [{"Origin": "https://evil.example"}, {"Sec-Fetch-Site": "cross-site"}],
+    ids=["foreign-origin", "cross-site"],
+)
+def test_bearer_post_with_a_foreign_origin_is_still_blocked(anon, db, users, headers):
+    token = add_token(db, users[0])
+    r = anon.post(URL, params={"format": "json"}, headers={**bearer(token), **headers})
+    assert r.status_code == 403
+    assert r.json() == {"detail": "Cross-site request blocked."}

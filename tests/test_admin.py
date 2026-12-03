@@ -186,6 +186,7 @@ from sqlalchemy import text
 from app import config
 from app.auth import rate_limit
 from app.auth.models import (
+    ApiToken,
     InviteRequest,
     InviteRequestStatus,
     PasswordResetToken,
@@ -215,7 +216,9 @@ def event_ages(db):
 
 def test_purge_on_empty_tables(db, clock, capsys):
     assert admin.run(db, ["purge"]) == 0
-    assert capsys.readouterr().out.strip() == "Purged 0 rate_limit_events, 0 sessions, 0 password_reset_tokens, 0 invite_requests"
+    assert capsys.readouterr().out.strip() == (
+        "Purged 0 rate_limit_events, 0 sessions, 0 password_reset_tokens, 0 invite_requests, 0 api_tokens"
+    )
 
 
 def test_purge_removes_events_older_than_the_longest_window_only(db, clock, capsys):
@@ -239,6 +242,23 @@ def test_purge_ignores_the_env_windows(db, clock, monkeypatch):
     add_events(db, 7201)
     admin.run(db, ["purge"])
     assert event_ages(db) == [7201]
+
+
+def test_purge_removes_old_events_of_every_token_key_family_and_keeps_recent_ones(db, clock, capsys):
+    # The purge goes by age only, never by key prefix: token keys need no purge code of their own.
+    def families(n):
+        return [f"token-create:user:{n}", f"token-create:ip:203.0.113.{n}", f"token:{n}", f"token-auth:ip:203.0.113.{n}",
+                f"export:user:{n}"]
+
+    old, recent = timedelta(seconds=LONGEST + 1), timedelta(days=6)
+    db.add_all(
+        [RateLimitEvent(key=k, created_at=NOW - old) for k in families(1)]
+        + [RateLimitEvent(key=k, created_at=NOW - recent) for k in families(2)]
+    )
+    db.commit()
+    assert admin.run(db, ["purge"]) == 0
+    assert "Purged 5 rate_limit_events" in capsys.readouterr().out
+    assert sorted(r.key for r in db.query(RateLimitEvent)) == sorted(families(2))
 
 
 def test_purge_removes_expired_sessions_only(db, clock, user, capsys):
@@ -319,7 +339,7 @@ def test_purge_runs_as_a_real_process():
             [sys.executable, "-m", "app.admin", "purge"], capture_output=True, text=True, env={**os.environ}, check=False,
         )
         assert out.returncode == 0, out.stderr
-        assert re.fullmatch(r"Purged \d+ rate_limit_events, \d+ sessions, \d+ password_reset_tokens, \d+ invite_requests", out.stdout.strip()), out.stdout
+        assert re.fullmatch(r"Purged \d+ rate_limit_events, \d+ sessions, \d+ password_reset_tokens, \d+ invite_requests, \d+ api_tokens", out.stdout.strip()), out.stdout
         assert cleanup.query(RateLimitEvent).filter_by(key="purge-proc-test").count() == 0
     finally:
         cleanup.rollback()
@@ -451,10 +471,47 @@ def test_purge_clears_dead_codes_and_deletes_requests_older_than_thirty_days(db,
     add_request(db, "used-old", month, status="approved", code="c", expires_in=day, used=True)  # cleared, then deleted
     add_request(db, "used-recent", day, status="approved", code="c", expires_in=day, used=True)  # kept, code cleared
     assert admin.run(db, ["purge"]) == 0
-    assert capsys.readouterr().out.strip().endswith("0 password_reset_tokens, 6 invite_requests")
+    assert capsys.readouterr().out.strip().endswith("0 password_reset_tokens, 6 invite_requests, 0 api_tokens")
     left = {r.contact: r.code_plain is not None for r in db.query(InviteRequest)}
     assert left == {
         "pending-recent": False, "live-old": True,
         "expired-recent": False, "revoked-recent": False, "live-recent": True, "used-recent": False,
     }
     assert db.query(InviteCode).filter(InviteCode.code_hash == "hash-expired-old").count() == 1
+
+
+# --- purge: api tokens ---
+
+def add_api_token(db, user_id, name, *, expired_ago=None, revoked_ago=None, expires_in=timedelta(days=60)):
+    """`expired_ago` / `revoked_ago` are ages from NOW; otherwise the token expires in `expires_in`."""
+    expires = NOW - expired_ago if expired_ago is not None else NOW + expires_in
+    db.add(ApiToken(user_id=user_id, name=name, token_hash=f"hash-{name}", last4="abcd",
+                    scopes=["export:read"], created_at=NOW - timedelta(days=400), expires_at=expires,
+                    revoked_at=NOW - revoked_ago if revoked_ago is not None else None))
+    db.commit()
+
+
+def test_purge_removes_api_tokens_expired_or_revoked_over_thirty_days_ago(db, clock, user, capsys):
+    month, second, day = timedelta(days=30), timedelta(seconds=1), timedelta(days=1)
+    add_api_token(db, user.id, "expired-old", expired_ago=month)  # exactly 30 days: <= cutoff, deleted
+    add_api_token(db, user.id, "expired-older", expired_ago=month + day)
+    add_api_token(db, user.id, "revoked-old", revoked_ago=month)
+    add_api_token(db, user.id, "revoked-older-far-expiry", revoked_ago=month + second, expires_in=timedelta(days=300))
+    add_api_token(db, user.id, "expired-recent", expired_ago=month - second)
+    add_api_token(db, user.id, "revoked-recent", revoked_ago=month - second)
+    add_api_token(db, user.id, "revoked-29-days-far-expiry", revoked_ago=day * 29, expires_in=timedelta(days=300))
+    add_api_token(db, user.id, "active")
+    assert admin.run(db, ["purge"]) == 0
+    assert capsys.readouterr().out.strip().endswith("0 invite_requests, 4 api_tokens")
+    assert {r.name for r in db.query(ApiToken)} == {
+        "expired-recent", "revoked-recent", "revoked-29-days-far-expiry", "active",
+    }
+
+
+def test_purge_api_tokens_larger_than_one_batch(db, clock, user, monkeypatch, capsys):
+    monkeypatch.setattr(admin, "BATCH_SIZE", 2)
+    for i in range(5):
+        add_api_token(db, user.id, f"old-{i}", expired_ago=timedelta(days=40))
+    assert admin.run(db, ["purge"]) == 0
+    assert capsys.readouterr().out.strip().endswith("5 api_tokens")
+    assert db.query(ApiToken).count() == 0

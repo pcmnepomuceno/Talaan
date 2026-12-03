@@ -14,12 +14,11 @@ from sqlalchemy.orm import Session as DBSession
 from app import config
 from app.applications.models import ACTIVE_STATUSES, JobApplication
 from app.auth import rate_limit
-from app.auth.dependencies import get_current_user
+from app.auth.api_tokens import export_user_id
 from app.config import MANILA
 from app.database import get_db
 from app.export import render
 from app.interviews.models import Interview
-from app.users.models import User
 
 router = APIRouter(tags=["export"])
 
@@ -49,12 +48,11 @@ def export(
     active_only: bool = False,
     include_salary: bool = True,
     include_contacts: bool = True,
-    user: User = Depends(get_current_user),
+    user_id: int = Depends(export_user_id),
     db: DBSession = Depends(get_db),
 ):
-    # read before enforce(): it commits, which expires `user`, and reloading it would open the
-    # transaction before its isolation level is set
-    user_id = user.id
+    # user_id is a plain int: enforce() commits, which would expire an ORM user, and reloading it
+    # would open the transaction before its isolation level is set
     rate_limit.enforce(
         db,
         (

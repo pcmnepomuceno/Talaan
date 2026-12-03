@@ -9,6 +9,7 @@ import enum
 
 from sqlalchemy import (
     BigInteger,
+    CheckConstraint,
     Column,
     DateTime,
     Enum,
@@ -18,6 +19,7 @@ from sqlalchemy import (
     String,
     Text,
 )
+from sqlalchemy.dialects.postgresql import ARRAY
 
 from app.database import Base
 
@@ -111,6 +113,32 @@ class InviteRequest(Base):
     )
     code_plain = Column(Text, nullable=True)
     revealed_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class ApiToken(Base):
+    """A personal API token. Only the SHA-256 of the token is stored; `last4` is for display.
+    `scopes` is a non-empty subset of the two known scopes (CHECK; a NULL element fails it too)."""
+
+    __tablename__ = "api_tokens"
+    __table_args__ = (
+        Index("ix_api_tokens_user_id", "user_id"),
+        CheckConstraint(
+            "cardinality(scopes) > 0 AND scopes <@ ARRAY['suggestions:write','export:read']::text[]",
+            name="ck_api_tokens_scopes",
+        ),
+    )
+    id = Column(Integer, primary_key=True)
+    user_id = Column(
+        Integer, ForeignKey("users.id", name="fk_api_tokens_user_id", ondelete="CASCADE"), nullable=False
+    )
+    name = Column(Text, nullable=False)
+    token_hash = Column(Text, unique=True, nullable=False)
+    last4 = Column(Text, nullable=False)
+    scopes = Column(ARRAY(Text), nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    last_used_at = Column(DateTime(timezone=True), nullable=True)
+    revoked_at = Column(DateTime(timezone=True), nullable=True)
 
 
 class RateLimitEvent(Base):

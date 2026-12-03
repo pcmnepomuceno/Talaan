@@ -1,11 +1,11 @@
 # Talaan Roadmap
 
-**Current milestone:** Step 1 of the Current plan (2 Dec 2026, below): export. Earlier status: The Chrome extension is approved and live on the Chrome Web Store (Unlisted, ID `icpdblljdbhfckncojpohbnfdkblgill`). A3 (invite requests, see Admin below) is in progress on branch feature/invite-requests. E3 (personal API tokens) comes later, after the feedback week. Deferred, not in any batch: drag to reschedule, adding an interview from a day, week or day views, application dates in the grid, subscription feed, a duration field, swipe actions, demo account, README screenshots.
+**Current milestone:** Steps 1 and 2 of the Current plan (2 Dec 2026, below): export, and personal API tokens (step 2 in progress on branch feat/api-tokens). Earlier status: The Chrome extension is approved and live on the Chrome Web Store (Unlisted, ID `icpdblljdbhfckncojpohbnfdkblgill`). A3 (invite requests, see Admin below) is in progress on branch feature/invite-requests. E3 (personal API tokens) is now step 2 of the Current plan. Deferred, not in any batch: drag to reschedule, adding an interview from a day, week or day views, application dates in the grid, subscription feed, a duration field, swipe actions, demo account, README screenshots.
 
 ## Current plan (2 Dec 2026)
 
 1. Export: "Copy for AI chat" + JSON backup (this PR) (in progress)
-2. Personal API tokens
+2. Personal API tokens (in progress, branch feat/api-tokens): create, list and revoke in Account; Bearer tokens on `GET /token/self` and `POST /export` only (docs/AUTH.md)
 3. Suggestions inbox (accept/dismiss, nothing applied automatically)
 4. Gmail Apps Script (runs in the user's own Google account, posts only extracted fields, Talaan never gets Gmail access)
 5. Discord daily digest (channel webhook + GitHub Actions cron)
@@ -83,6 +83,8 @@ Talaan must be usable on desktop and mobile. The later Vercel frontend is respon
 - Hardening (paused): account delete vs login can deadlock (`app/users/router.py:60`: delete locks the user row then limiter rows; login deletes its limiter row then takes a share lock (FOR SHARE) on the user row). Fix by taking a common order. Found in PR #47 review.
 - Hardening: the Account export buttons work before `/me` has loaded (Delete is disabled until it loads).
 - Hardening: leaving Account mid-export does not cancel it, so the copy or download still happens on the next page.
+- Hardening: GET /tokens limit: if added, always list active tokens first, then the newest others; a plain 'N most recent' limit could hide an old active token.
+- If the extension ever uses an access token (the old E3 idea), it must call the API host directly, not the website; that means changing its host_permissions and going through Chrome Web Store review again. Today it uses the session cookie through the website, which is unaffected.
 - Hardening (paused): after a reset, `/login?reset=1` redirects into the app when the browser has another live session, so "Password changed" never shows. Found in PR #47 review.
 - A1 follow-ups (2026-11-21): no user management (list, disable or delete accounts), no audit log of who created or revoked an invite, and an unpaginated invite list (add paging if it grows). Email verification is the way to close the `ADMIN_EMAILS` limit (an address with no account yet can be claimed by anyone holding a valid invite; docs/AUTH.md).
 - NUL bytes (\x00) in free text give a 500 (found 2026-11-21): application `company`/`job_name` (`Name`, app/applications/schemas.py:20), `remarks` (`Remarks`, app/applications/schemas.py:24, also used by interviews), interview `interviewer` (app/interviews/schemas.py:20) and signup `account_name` (app/users/schemas.py:22, no constraints at all). Login `password` is not affected: measured 401 for both an existing and an unknown email. Postgres text cannot hold NUL; reject it in the schema like the invite note (422).

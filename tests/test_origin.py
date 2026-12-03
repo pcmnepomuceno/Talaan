@@ -81,6 +81,13 @@ def test_other_unsafe_methods_checked(client, method):
     assert r.status_code == 403
 
 
+def test_cookie_export_post_with_a_foreign_origin_is_blocked(client, users):
+    as_user(client, "tok-a")
+    r = client.post("/api/v1/export?format=json", headers={"Origin": EVIL})
+    assert r.status_code == 403
+    assert r.json() == {"detail": "Cross-site request blocked."}
+
+
 def test_logout_is_checked(client):
     assert client.post("/api/v1/logout", headers={"Origin": EVIL}).status_code == 403
 

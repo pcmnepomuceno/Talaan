@@ -21,6 +21,9 @@ export type Outcome = (typeof OUTCOMES)[number];
 // Invite status as the admin API sends it (app/auth/invites.py status()); not an application status.
 export type InviteStatus = "unused" | "used" | "expired";
 
+// Access-token status as the API sends it (app/auth/schemas.py ApiTokenItem.status).
+export type TokenStatus = "active" | "expired" | "revoked";
+
 // Field names match the API exactly (app/applications/schemas.py ApplicationRead,
 // app/interviews/schemas.py InterviewRead). DESIGN.md says "job title" and "notes";
 // the API says job_name and remarks.
