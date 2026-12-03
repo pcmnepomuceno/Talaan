@@ -53,7 +53,7 @@ describe("privacy page", () => {
       "A cleanup scheduled to run daily deletes attempt limit records older than 7 days, expired sessions, and used or expired password reset links created more than 7 days ago.",
     );
     expect(items).toContain(
-      "What stays: the invite code record, still marked as used, with my note but no longer linked to your account; and attempt limit records not removed above, such as those with an IP address, an account number or a token number (export and token attempts are recorded under the account number or the token number, failed token use and token creation are also recorded by IP address, and none of these are removed when the account is deleted). The daily cleanup removes them after 7 days. Entries in server and host logs also remain until they are discarded.",
+      "What stays: the invite code record, still marked as used, with my note but no longer linked to your account; and attempt limit records not removed above, such as those with an IP address, an account number or a token number. These include records of exporting your data, creating an access token and using one. Failed token use and token creation are also recorded by IP address. Deleting your account does not remove them. The daily cleanup removes them after 7 days. Entries in server and host logs also remain until they are discarded.",
     );
     expect(items).toContain(
       "To delete your account, go to Account and choose Delete account. This permanently removes your account, applications, interviews, sessions, password reset links and access tokens, and the attempt limit records for your email address and your account deletion attempts.",
@@ -108,11 +108,11 @@ describe("privacy page", () => {
     ).toBeTruthy();
   });
 
-  it("says token clients skip Vercel and which IP address is recorded for them", () => {
+  it("says token clients can skip Vercel and which IP address is recorded for them", () => {
     render(<PrivacyPage />);
     const items = screen.getAllByRole("listitem").map((li) => li.textContent);
     expect(items).toContain(
-      "Vercel hosts the website and passes requests, with your IP address, to my server. Scripts and tools that use an access token call my server directly, not through Vercel, and the IP address recorded is the one my server sees on that connection.",
+      "Vercel hosts the website and passes requests, with your IP address, to my server. A request made with an access token can go straight to my server without passing through Vercel; the IP address recorded is then the one my server sees on that connection.",
     );
   });
 

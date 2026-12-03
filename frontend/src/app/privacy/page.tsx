@@ -131,9 +131,9 @@ export default function PrivacyPage() {
         <Section title="Where your data goes">
           <List>
             <li>
-              Vercel hosts the website and passes requests, with your IP address, to my server. Scripts and tools that
-              use an access token call my server directly, not through Vercel, and the IP address recorded is the one my
-              server sees on that connection.
+              Vercel hosts the website and passes requests, with your IP address, to my server. A request made with an
+              access token can go straight to my server without passing through Vercel; the IP address recorded is then
+              the one my server sees on that connection.
             </li>
             <li>Render runs my server, in Singapore.</li>
             <li>Neon hosts my database, in Singapore.</li>
@@ -197,8 +197,10 @@ export default function PrivacyPage() {
             <li>
               What stays: the invite code record, still marked as used, with my note but no longer linked to your
               account; and attempt limit records not removed above, such as those with an IP address, an account
-              number or a token number (export and token attempts are recorded under the account number or the token number,
-              failed token use and token creation are also recorded by IP address, and none of these are removed when the account is deleted). The daily cleanup removes them after 7 days. Entries in server and host logs also remain until they are discarded.
+              number or a token number. These include records of exporting your data, creating an access token and
+              using one. Failed token use and token creation are also recorded by IP address. Deleting your account
+              does not remove them. The daily cleanup removes them after 7 days. Entries in server and host logs also
+              remain until they are discarded.
             </li>
             <li>
               A cleanup scheduled to run daily deletes attempt limit records older than 7 days, expired sessions, and
