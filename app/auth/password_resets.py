@@ -9,10 +9,10 @@ target's row, then the token rows. A reset takes the user row, then the reset-to
 account's API token rows (it revokes them); creating an API token takes the user row FOR UPDATE and
 then inserts the token, so the two queue on the user row and cannot deadlock. Account delete takes
 the user row, then the account's limiter rows, then the rows that cascade from it, so an admin
-deleting their own account cannot deadlock with a create. No path takes a target row and then a creator row (a reset reads the creator
-without a lock; creators are admins and targets are not). A reset never waits on a limiter row
-while it holds the user row (login holds a limiter row, then wants the user row), so the login
-lockout is cleared after the commit, best effort.
+deleting their own account cannot deadlock with a create. No path takes a target row and then a
+creator row (a reset reads the creator without a lock; creators are admins and targets are not).
+A reset never waits on a limiter row while it holds the user row (login holds a limiter row, then
+wants the user row), so the login lockout is cleared after the commit, best effort.
 """
 
 import logging

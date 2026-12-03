@@ -1,11 +1,11 @@
 # Talaan Roadmap
 
-**Current milestone:** Step 1 of the Current plan (2 Dec 2026, below): export. Earlier status: The Chrome extension is approved and live on the Chrome Web Store (Unlisted, ID `icpdblljdbhfckncojpohbnfdkblgill`). A3 (invite requests, see Admin below) is in progress on branch feature/invite-requests. E3 (personal API tokens) comes later, after the feedback week. Deferred, not in any batch: drag to reschedule, adding an interview from a day, week or day views, application dates in the grid, subscription feed, a duration field, swipe actions, demo account, README screenshots.
+**Current milestone:** Steps 1 and 2 of the Current plan (2 Dec 2026, below): export, and personal API tokens (step 2 in progress on branch feat/api-tokens). Earlier status: The Chrome extension is approved and live on the Chrome Web Store (Unlisted, ID `icpdblljdbhfckncojpohbnfdkblgill`). A3 (invite requests, see Admin below) is in progress on branch feature/invite-requests. E3 (personal API tokens) is now step 2 of the Current plan. Deferred, not in any batch: drag to reschedule, adding an interview from a day, week or day views, application dates in the grid, subscription feed, a duration field, swipe actions, demo account, README screenshots.
 
 ## Current plan (2 Dec 2026)
 
 1. Export: "Copy for AI chat" + JSON backup (this PR) (in progress)
-2. Personal API tokens
+2. Personal API tokens (in progress, branch feat/api-tokens): create, list and revoke in Account; Bearer tokens on `GET /token/self` and `POST /export` only (docs/AUTH.md)
 3. Suggestions inbox (accept/dismiss, nothing applied automatically)
 4. Gmail Apps Script (runs in the user's own Google account, posts only extracted fields, Talaan never gets Gmail access)
 5. Discord daily digest (channel webhook + GitHub Actions cron)

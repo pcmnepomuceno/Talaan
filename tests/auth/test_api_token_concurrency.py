@@ -66,17 +66,13 @@ def account(monkeypatch):
             {"id": user_id},
         ),  # sessions and tokens cascade
         # both key families: token-create:* / token-auth:* and the per-token token:<id>
-        ("DELETE FROM rate_limit_events WHERE key LIKE 'token-%' OR key LIKE 'token:%'", {}),
+        (
+            "DELETE FROM rate_limit_events WHERE key LIKE 'token-%' OR key LIKE 'token:%'",
+            {},
+        ),
         (
             "DELETE FROM rate_limit_events WHERE key = ANY(:keys)",
-            {
-                "keys": [
-                    "token-create:ip:unknown",
-                    "reset-password:ip:unknown",
-                    "token-auth:ip:unknown",
-                    f"token-create:user:{user_id}",
-                ]
-            },
+            {"keys": ["reset-password:ip:unknown"]},
         ),
     )
 

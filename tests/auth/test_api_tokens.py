@@ -786,7 +786,6 @@ def test_a_refused_reset_revokes_nothing(client, db, me, anon, monkeypatch):
     creator = User(email="adm@example.com", password_hash="x", account_name="adm")
     db.add(creator)
     db.commit()
-    monkeypatch.setattr(config, "ADMIN_EMAILS", frozenset({creator.email}))
     _, row = add_token(db, me)
     token, token_hash = password_resets.generate()
     now = password_resets.utcnow()

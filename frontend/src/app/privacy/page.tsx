@@ -36,7 +36,7 @@ export default function PrivacyPage() {
         className="mx-auto max-w-[640px] break-words px-4 pt-6 pb-12 text-body text-text-secondary outline-none"
       >
         <h1 className="text-page-title text-text-primary">Privacy</h1>
-        <p className="mt-2">Last updated 2 December 2026</p>
+        <p className="mt-2">Last updated 3 December 2026</p>
 
         <Section title="Who runs Talaan and how to reach me">
           <p>
@@ -80,9 +80,9 @@ export default function PrivacyPage() {
             </li>
             <li>
               Attempt limits: records of attempts to sign up, log in, delete an account, create an invite, create a
-              password reset link, reset a password, request an invite, check a request or export your data. A record has a time and one
-              of these: the IP address in plain text (an IPv6 address is cut to its /64 network), a one-way hash of the
-              email address, or the account number.
+              password reset link, reset a password, request an invite, check a request, export your data, create an access token or use
+              one. A record has a time and one of these: the IP address in plain text (an IPv6 address is cut to its /64
+              network), a one-way hash of the email address, the account number, or the token number.
             </li>
             <li>
               Invite requests: the contact details you typed (an email, a social handle or anything else), why you want
@@ -93,6 +93,9 @@ export default function PrivacyPage() {
           </List>
           <p>
             If you request an invite, I see your request on my admin page. Talaan sends no email, so you check the answer with your status link.
+          </p>
+          <p>
+            You can create access tokens in Account so a script of yours can use Talaan without your password. The token itself is never stored. What is stored is a hash of it, its last 4 characters, its name, what it can do, and when it was created, expires, was last used and was revoked. Tokens are removed with your account, and the daily cleanup deletes a token 30 days after it expired or was revoked.
           </p>
           <p>
             Apart from the rate-limit records already described on this page, nothing is stored about visitors who do not submit.
@@ -184,14 +187,14 @@ export default function PrivacyPage() {
             </li>
             <li>
               To delete your account, go to Account and choose Delete account. This permanently removes your account,
-              applications, interviews, sessions and password reset links, and the attempt limit records for your email
+              applications, interviews, sessions, password reset links and access tokens, and the attempt limit records for your email
               address and your account deletion attempts.
             </li>
             <li>
               What stays: the invite code record, still marked as used, with my note but no longer linked to your
-              account; and attempt limit records not removed above, such as those with an IP address or an account
-              number (export attempts are recorded under the account number and are not removed when the account is
-              deleted). The daily cleanup removes them after 7 days. Entries in server and host logs also remain until they are discarded.
+              account; and attempt limit records not removed above, such as those with an IP address, an account
+              number or a token number (export and token attempts are recorded under the account number or the token number,
+              failed token use and token creation are also recorded by IP address, and none of these are removed when the account is deleted). The daily cleanup removes them after 7 days. Entries in server and host logs also remain until they are discarded.
             </li>
             <li>
               A cleanup scheduled to run daily deletes attempt limit records older than 7 days, expired sessions, and

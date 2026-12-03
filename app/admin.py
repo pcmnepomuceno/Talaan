@@ -93,12 +93,12 @@ def _delete_in_batches(db: Session, table: str, condition: str, params: dict) ->
 
 def purge(db: Session) -> tuple[int, int, int, int, int]:
     """(events, sessions, reset tokens, invite requests, API tokens deleted). API tokens go once they
-    expired or were revoked at least API_TOKEN_RETENTION ago (so a token revoked long ago but with a far
-    expiry goes too, and a recently revoked one stays). First,
-    invite requests lose their plaintext code once the invite is used, expired or revoked; then requests
-    created at least REQUEST_RETENTION ago go, unless they still hold a code (the invite is still
-    unused and valid: a later run takes them). Reset tokens go when used or
-    expired and created at least RESET_TOKEN_RETENTION ago. Events older than config.MAX_WINDOW_SECONDS (7 days) are
+    expired or were revoked at least API_TOKEN_RETENTION ago (so a token revoked long ago but with a
+    far expiry goes too, and a recently revoked one stays). First, invite requests lose their
+    plaintext code once the invite is used, expired or revoked; then requests created at least
+    REQUEST_RETENTION ago go, unless they still hold a code (the invite is still unused and valid: a
+    later run takes them). Reset tokens go when used or expired and created at least
+    RESET_TOKEN_RETENTION ago. Events older than config.MAX_WINDOW_SECONDS (7 days) are
     outside every key's window (config refuses any longer window), so removing them cannot change
     any limiter count. The cutoff is that fixed ceiling, not the API's own *_WINDOW_SECONDS: this
     runs from GitHub Actions with only DATABASE_URL and never sees the API's env. Sessions use the same

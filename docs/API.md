@@ -4,7 +4,7 @@ Contract first. Applications (milestone 3) and interviews (milestone 4) CRUD are
 
 ## Auth
 - Browsers: session cookie (30 days), see Cookie below.
-- Non-browser clients must not depend on cookies alone. v1.1 adds hashed personal API tokens sent as `Authorization: Bearer <token>`; every protected route accepts either.
+- Non-browser clients must not depend on cookies alone. Personal API tokens (see API tokens below) are sent as `Authorization: Bearer <token>`, but only two routes accept one: `GET /token/self` and `POST /export`. Every other route that needs a login needs the session cookie and answers 401 to a token alone. Public routes (`/login`, `/signup`, `/logout`, `/auth/reset-password`, `/invite-requests`, `/invite-requests/status`, `/health`, `/ping`) are unaffected.
 - Every `/api/v1` response, errors included, carries `Cache-Control: no-store` (one middleware).
 
 ## Routes
@@ -36,14 +36,18 @@ Contract first. Applications (milestone 3) and interviews (milestone 4) CRUD are
 | GET | `/interviews` | agenda: the caller's interviews across all applications; `?when=upcoming\|past` (required), paginated |
 | GET | `/interviews/calendar` | month grid: the caller's interviews in a PHT date range; `?from=&to=` (YYYY-MM-DD, both required), not paginated, capped at 200 |
 | GET/PATCH/DELETE | `/interviews/{id}` | ownership via parent application |
-| POST | `/export` | the caller's own data as Markdown or JSON; `?format=markdown\|json` (required), `active_only`, `include_salary`, `include_contacts`; no body; see Export |
+| POST | `/export` | cookie session or a Bearer token with `export:read`; the caller's own data as Markdown or JSON; `?format=markdown\|json` (required), `active_only`, `include_salary`, `include_contacts`; no body; see Export |
+| POST | `/tokens` | cookie session; body `{name, scopes, expires_in_days?, password}`; 201 with the token, shown once; see API tokens |
+| GET | `/tokens` | cookie session; `{"items": [...]}`, newest first, never the secret or its hash |
+| DELETE | `/tokens/{id}` | cookie session; 204; idempotent; 404 for another user's or a missing id |
+| GET | `/token/self` | Bearer token only (any scope); `{name, scopes, expires_at}` |
 | GET | `/health` | root (unversioned); DB check (`SELECT 1`); 503 on DB failure |
 | GET | `/ping` | root (unversioned); no DB; for uptime pinger |
 
 `/health` and `/ping` are unauthenticated and unversioned so pingers and Render checks survive version bumps (DECISIONS.md, 2026-10-20).
 
 ## Status codes
-200 OK, 201 Created, 204 No Content (delete, logout), 401 not logged in or bad credentials, 404 not found **or not yours** (and every `/admin/invites`, `/admin/invite-requests` and `/admin/password-resets` route for a logged-in non-admin), 409 duplicate email, or on `POST /export` more records than the cap, or on `/admin/invites` a used invite that cannot be revoked and the 50-unused cap, 422 validation, 429 rate limited, 403 wrong password on `/account/delete`, `POST /admin/invites` or `POST /admin/password-resets`, or a blocked cross-site request, 400 invalid invite code on `/signup`, invalid reset link on `/auth/reset-password` or a refused reset target, the invite request routes add 400 (invalid request link), 403 (wrong password on approve) and 409 (requests closed, request already decided, unused-invite cap), 503 `/health` when the database is unreachable, or `/invite-requests`, `/invite-requests/status`, approve, `/login`, `/signup`, `/account/delete`, `POST /admin/invites`, `POST /admin/password-resets`, `POST /auth/reset-password` and `POST /export` when the rate limiter cannot reach it (fail closed).
+200 OK, 201 Created, 204 No Content (delete, logout), 401 not logged in or bad credentials, 404 not found **or not yours** (and every `/admin/invites`, `/admin/invite-requests` and `/admin/password-resets` route for a logged-in non-admin), 409 duplicate email, or on `POST /export` more records than the cap, or on `POST /tokens` 5 tokens already active, or on `/admin/invites` a used invite that cannot be revoked and the 50-unused cap, 422 validation, 429 rate limited, 403 wrong password on `/account/delete`, `POST /admin/invites` or `POST /admin/password-resets`, or a blocked cross-site request, 400 invalid invite code on `/signup`, invalid reset link on `/auth/reset-password` or a refused reset target, the invite request routes add 400 (invalid request link), 403 (wrong password on approve) and 409 (requests closed, request already decided, unused-invite cap), 503 `/health` when the database is unreachable, or `/invite-requests`, `/invite-requests/status`, approve, `/login`, `/signup`, `/account/delete`, `POST /admin/invites`, `POST /admin/password-resets`, `POST /auth/reset-password`, `POST /tokens`, `GET /token/self` and `POST /export` (a good cookie, or any token, good or bad) when the rate limiter cannot reach it (fail closed). On the token routes, 401 also means a missing, malformed, unknown, expired or revoked token, and 403 a token without the needed scope (or a wrong password on `POST /tokens`).
 
 ## Errors
 FastAPI default: `{"detail": "message"}`. Validation errors (422) use FastAPI's `detail` list. Clients branch on status code, not on message text.
@@ -137,9 +141,9 @@ Same gate as Admin invites (401, then 404).
 Unknown, expired, already used, malformed and over-length codes all return the same `400 {"detail": "Invalid or expired invite code."}`. The code is checked before the email, so `400 {"detail": "Email already exists."}` is only seen with a valid code. Any failed signup (duplicate email, 422, 429) leaves the code unused. Failed attempts count against the signup per-IP limit.
 
 ## Rate limits
-`POST /login`: 10 attempts per IP and 5 failed attempts per email, per 15 minutes (a successful login removes only its own attempt from the email count; earlier failures stay counted). `POST /signup`: 5 attempts per IP per hour. Over a limit: `429 {"detail": "Too many attempts. Try again later."}` with a `Retry-After` header in seconds. The body is the same for every limit. Blocked attempts are not counted. Defaults come from env (`LOGIN_IP_LIMIT`, `LOGIN_EMAIL_LIMIT`, `SIGNUP_IP_LIMIT` and the `*_WINDOW_SECONDS` pair for each). `POST /admin/invites` allows 10 attempts per user and 10 per IP per hour (`ADMIN_INVITE_USER_*`, `ADMIN_INVITE_IP_*`), every attempt counted, successful ones too. `POST /admin/password-resets` (10 per user and 10 per IP per hour) and `POST /auth/reset-password` (10 per IP per hour) count the same way (see Password reset). `POST /invite-requests` allows 5 per IP per hour (`INVITE_REQUEST_IP_*`) and `POST /invite-requests/status` 30 per IP per hour (`INVITE_REQUEST_STATUS_IP_*`), every attempt counted; request approve uses the `ADMIN_INVITE_*` keys. `POST /export` allows 10 attempts per user per hour (`EXPORT_USER_LIMIT`, `EXPORT_USER_WINDOW_SECONDS`), every attempt counted, refused ones too (see Export).
+`POST /login`: 10 attempts per IP and 5 failed attempts per email, per 15 minutes (a successful login removes only its own attempt from the email count; earlier failures stay counted). `POST /signup`: 5 attempts per IP per hour. Over a limit: `429 {"detail": "Too many attempts. Try again later."}` with a `Retry-After` header in seconds. The body is the same for every limit. Blocked attempts are not counted. Defaults come from env (`LOGIN_IP_LIMIT`, `LOGIN_EMAIL_LIMIT`, `SIGNUP_IP_LIMIT` and the `*_WINDOW_SECONDS` pair for each). `POST /admin/invites` allows 10 attempts per user and 10 per IP per hour (`ADMIN_INVITE_USER_*`, `ADMIN_INVITE_IP_*`), every attempt counted, successful ones too. `POST /admin/password-resets` (10 per user and 10 per IP per hour) and `POST /auth/reset-password` (10 per IP per hour) count the same way (see Password reset). `POST /invite-requests` allows 5 per IP per hour (`INVITE_REQUEST_IP_*`) and `POST /invite-requests/status` 30 per IP per hour (`INVITE_REQUEST_STATUS_IP_*`), every attempt counted; request approve uses the `ADMIN_INVITE_*` keys. `POST /export` allows 10 attempts per user per hour (`EXPORT_USER_LIMIT`, `EXPORT_USER_WINDOW_SECONDS`), every attempt counted, refused ones too (see Export). `POST /tokens` allows 10 per user and 10 per IP per hour (`TOKEN_CREATE_USER_*`, `TOKEN_CREATE_IP_*`), every attempt counted before the password check. A token allows 300 requests per hour (`TOKEN_REQUEST_*`), and failed token authentication is limited to 20 per IP per 15 minutes (`TOKEN_AUTH_IP_*`); see API tokens.
 
-The client IP is, in order: the `X-Talaan-Client-IP` header, but only when `PROXY_SECRET` is configured and the request carries exactly that value in `X-Talaan-Proxy-Secret` (constant-time compare; the Next proxy sends both, see DECISIONS.md 2026-11-09); else, with `TRUST_PROXY=true` (only behind a proxy you control), the right-most `X-Forwarded-For` value; else the socket peer. A wrong or missing secret, or an unusable IP value, silently falls back to the next source (never an error). With `ENVIRONMENT=production` the API serves no `/docs`, `/redoc` or `/openapi.json`. Among authenticated endpoints only `/account/delete`, `POST /admin/invites`, `POST /admin/invite-requests/{id}/approve`, `POST /admin/password-resets` and `POST /export` are rate limited. `/login` returns the same 401 for an unknown email and a wrong password, including passwords over 72 bytes.
+The client IP is, in order: the `X-Talaan-Client-IP` header, but only when `PROXY_SECRET` is configured and the request carries exactly that value in `X-Talaan-Proxy-Secret` (constant-time compare; the Next proxy sends both, see DECISIONS.md 2026-11-09); else, with `TRUST_PROXY=true` (only behind a proxy you control), the right-most `X-Forwarded-For` value; else the socket peer. A wrong or missing secret, or an unusable IP value, silently falls back to the next source (never an error). With `ENVIRONMENT=production` the API serves no `/docs`, `/redoc` or `/openapi.json`. Among authenticated endpoints only `/account/delete`, `POST /admin/invites`, `POST /admin/invite-requests/{id}/approve`, `POST /admin/password-resets`, `POST /tokens`, the token routes (below) and `POST /export` are rate limited. `/login` returns the same 401 for an unknown email and a wrong password, including passwords over 72 bytes.
 
 Limits are exact under concurrency (one advisory lock per key; DECISIONS.md). To check by hand, send 20 parallel logins for a fresh email. The result must be exactly 5x 401 and 15x 429:
 
@@ -157,8 +161,49 @@ Inside Docker Compose (`docker compose up -d`), every request from the host reac
 
 Your IP must also have fewer than 5 login attempts in the last 15 minutes, or the per-IP limit (10) answers first (for example 20x 429). For a fresh IP every run, start the server with `TRUST_PROXY=true` and add `-H "X-Forwarded-For: 198.51.100.$((RANDOM % 250 + 1))"`. The same burst with 20 different emails from one IP must give exactly 10x 401 and 10x 429. Restart the server after pulling, because without `--reload` it keeps running the old code.
 
+## API tokens
+A personal token lets a script of the user's own call two routes without a cookie. Tokens are created in Account (the web page calls `POST /tokens`); rules and reasons: docs/AUTH.md, DECISIONS.md 2026-12-02.
+
+**Scripts call the API directly**, not the Vercel site: base URL `https://talaan-0rhm.onrender.com/api/v1`. Send the token only in the `Authorization` header; nothing sends it in a URL or a query string. Placeholder only, never a real token:
+
+```bash
+curl -s -H "Authorization: Bearer tlk_<your-token>" https://talaan-0rhm.onrender.com/api/v1/token/self
+curl -s -X POST -H "Authorization: Bearer tlk_<your-token>" "https://talaan-0rhm.onrender.com/api/v1/export?format=json" -o talaan-export.json
+```
+
+- Scopes, exactly two: `suggestions:write` (no route uses it yet) and `export:read`. Format `tlk_` + 43 URL-safe characters. Only its SHA-256 is stored.
+- Tokens work **only** on `GET /token/self` and `POST /export`. Every other route that needs a login, every `/admin/*` route even for an admin's token, answers 401 to a token alone; public routes are unaffected. The management routes below need the cookie session and the Origin check and are never token-accessible. `POST /logout` with only a token is a `204` that does nothing.
+- On `POST /export`, any `Authorization` header at all (even empty or doubled) means the token path only: the session cookie is never read. With no `Authorization` header the cookie path is unchanged. `GET /token/self` never reads the cookie.
+- The Origin check is unchanged: a Bearer request with no `Origin` passes; a foreign `Origin` or `Sec-Fetch-Site: cross-site` on a POST is `403 {"detail": "Cross-site request blocked."}`. There is no CORS.
+
+### Token auth errors
+- `401 {"detail": "Invalid or missing token."}` with `WWW-Authenticate: Bearer`, the same for a missing header, a malformed one (wrong prefix, extra spaces, lowercase `bearer`, two headers, over-long), an unknown, expired (`expires_at <= now`) or revoked token, and a deleted user.
+- `403 {"detail": "This token can't do that."}`: a valid token without the scope the route needs.
+- `429` with `Retry-After`: failed attempts from this IP are over 20 per 15 minutes, or this token is over 300 requests per hour. Failed attempts are limited per IP; successes never use the IP bucket, because the IP may be shared on the direct API path. A full bucket does not stop guessing (a wrong token gets 429, a right one gets 200); 256-bit tokens make guessing infeasible.
+- `503` when the limiter cannot reach the database (fail closed), for a good token too.
+
+### `POST /tokens`
+Cookie session and the Origin check. Body (unknown fields are 422): `name` (1 to 100 characters after stripping; the same name twice is allowed), `scopes` (non-empty list of `suggestions:write` and `export:read`, no repeats), `expires_in_days` (`30`, `90` or `365`, default `90`; there is no "never"), `password` (the caller's own, at most 1024 characters).
+
+`201 {"id", "name", "last4", "scopes", "created_at", "expires_at", "last_used_at", "revoked_at", "status", "token"}`. `token` is in this response only. Errors (`401` no session and `422` validation first; then, in this order):
+- `429` rate limited (10 per user and 10 per IP per hour, every attempt counted before bcrypt). `503` limiter failure.
+- `403 {"detail": "Incorrect password."}` (counted; not 401, so the client does not treat it as an expired session).
+- `401` if a password reset landed between the password check and the lock (the password hash changed).
+- `409 {"detail": "You already have 5 active tokens. Revoke one first."}` when 5 tokens are active (not revoked and not expired).
+
+### `GET /tokens`
+Cookie session. `200 {"items": [{"id", "name", "last4", "scopes", "created_at", "expires_at", "last_used_at", "revoked_at", "status"}]}`, newest first (`id` descending), `status` is `active`, `expired` or `revoked`. Not paginated (at most 5 are active and purge removes old rows). Never the token or its hash.
+
+### `DELETE /tokens/{id}`
+Cookie session and the Origin check. `204`, also when the token is already revoked (idempotent; the first `revoked_at` is kept). `404 {"detail": "Token not found."}` for another user's id and a missing one alike.
+
+### `GET /token/self`
+Bearer token only, any scope. `200 {"name", "scopes", "expires_at"}`. Errors: token auth errors above.
+
+Changing a password with a reset link (`POST /auth/reset-password`) revokes all of the account's tokens; there is no change-password route. The daily purge deletes tokens that expired or were revoked more than 30 days ago.
+
 ## Export
-`POST /export?format=markdown|json&active_only=false&include_salary=true&include_contacts=true`, no body. Needs a session (`401` otherwise). It returns only the caller's own applications, each with its interviews, never another user's. POST although it only reads: it writes a rate-limit event, and the Origin check covers POST, so another site cannot spend the budget or push a download (a GET with a `SameSite=Lax` cookie would allow both).
+`POST /export?format=markdown|json&active_only=false&include_salary=true&include_contacts=true`, no body. Needs a session cookie, or a Bearer token with the `export:read` scope (see API tokens); `401` otherwise. It returns only the caller's own applications, each with its interviews, never another user's. POST although it only reads: it writes a rate-limit event, and the Origin check covers POST, so another site cannot spend the budget or push a download (a GET with a `SameSite=Lax` cookie would allow both).
 - `format` is required: missing or any other value is `422`, and the error does not echo the input. `active_only`, `include_salary` and `include_contacts` are booleans (defaults `false`, `true`, `true`).
 - Active means `saved`, `applied`, `screening`, `interviewing` or `offered` (`ACTIVE_STATUSES` in `app/applications/models.py`); a status added later is not active until it is listed there. Salary means `JobApplication.salary`. Contact means `JobApplication.contact_email` only: `contact_website` and `Interview.interviewer` stay in.
 - Order: rate limit (`429` with `Retry-After`, 10 per user per hour, committed before any read, so an attempt refused for size counts too), then one `REPEATABLE READ` snapshot for both queries (applications, then interviews of those applications), so an interview never appears under an application the first query missed. Applications are ordered by `created_at, id`, interviews by `scheduled_at, id`.
