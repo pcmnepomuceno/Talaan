@@ -15,7 +15,6 @@ const LIST = "GET /api/v1/tokens";
 const CREATE = "POST /api/v1/tokens";
 const revokePath = (id: number) => `DELETE /api/v1/tokens/${id}`;
 const SECRET = `tlk_${"Ab3-".repeat(10)}Zq9`; // fake; 43 characters like the real thing
-const SECRET2 = `tlk_${"Cd4_".repeat(10)}Yp8`;
 const user = { id: 1, email: "ana@example.ph", account_name: "Ana Cruz", is_admin: false };
 
 const tok = (over: Partial<Record<string, unknown>> = {}) => ({
@@ -238,11 +237,6 @@ describe("create", () => {
     expect(tokenField()!.value).toBe(SECRET);
     await waitFor(() => expect(calls(LIST)).toHaveLength(2));
     expect(await within(tokenList()).findByText("…Zq9x")).toBeTruthy();
-    // The form is reset and the password is gone.
-    expect(nameBox().value).toBe("");
-    expect(passwordBox().value).toBe("");
-    expect(suggestionsBox().checked).toBe(false);
-    expect(expiry().value).toBe("90");
   });
 
   it("ignores a second submit while the first is in flight", async () => {
@@ -257,14 +251,33 @@ describe("create", () => {
     expect(calls(CREATE)).toHaveLength(1);
   });
 
-  it("creating another token replaces the shown one", async () => {
+  it("hides the create form while the show-once panel is open", async () => {
     await open();
-    await make(SECRET);
-    handlers[CREATE] = () => json(201, created(SECRET2, { id: 2 }));
-    await fill({ name: "Second" });
+    await make();
+    expect(tokenField()!.value).toBe(SECRET);
+    expect(screen.queryByLabelText("Name")).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: "Read my export" })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: "Add suggestions to my inbox" })).toBeNull();
+    expect(screen.queryByLabelText("Expires in")).toBeNull();
+    expect(screen.queryByLabelText("Your password")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Create token|Creating/ })).toBeNull();
+  });
+
+  it("brings the form back empty after Done, with focus on the heading", async () => {
+    await open();
+    await fill({ scopes: ["suggestions:write", "export:read"], days: "365" });
+    handlers[CREATE] = () => json(201, created());
     await userEvent.click(submit());
-    await waitFor(() => expect(tokenField()?.value).toBe(SECRET2));
+    await screen.findByRole("heading", { name: "New token, shown once" });
+    await userEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(nameBox().value).toBe("");
+    expect(passwordBox().value).toBe("");
+    expect(suggestionsBox().checked).toBe(false);
+    expect(exportBox().checked).toBe(false);
+    expect(expiry().value).toBe("90");
+    expect(tokenField()).toBeNull();
     expect(document.body.innerHTML).not.toContain(SECRET);
+    expect(document.activeElement).toBe(sectionHeading());
   });
 });
 
@@ -278,7 +291,10 @@ describe("show-once panel", () => {
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Copy token" }));
     const live = document.querySelector("[aria-live='polite']")!;
     expect(live.textContent).toMatch(/created/i);
+    expect(live.textContent).toMatch(/shown once/i);
+    expect(live.textContent).not.toMatch(/below the form/i);
     expect(live.textContent).not.toContain("tlk_");
+    expect(live.textContent).not.toContain(SECRET);
   });
 
   it("selects the whole token when the field is focused", async () => {

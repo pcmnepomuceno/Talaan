@@ -19,7 +19,7 @@ const NAME_MAX = 100;
 const NAME_TYPING_CAP = 200;
 const DAYS = [30, 90, 365] as const;
 const DEFAULT_DAYS = "90";
-const ANNOUNCEMENT = "Token created. It is shown once, below the form.";
+const ANNOUNCEMENT = "Token created. It is shown once, in the panel above the list.";
 const COPY_FAILED = "Couldn't copy. Select it and copy it yourself.";
 const SCOPES: [TokenScope, string][] = [
   ["suggestions:write", "Add suggestions to my inbox"],
@@ -147,7 +147,6 @@ export function TokensSection() {
     }
     submitting.current = true;
     setPending(true);
-    setCreated(null); // a shown token is cleared as soon as another create starts, so two secrets are never on screen
     setCopyFailed(false);
     try {
       const made = await createToken({ name: trimmed, scopes, expires_in_days: Number(days) as 30 | 90 | 365, password });
@@ -235,84 +234,87 @@ export function TokensSection() {
         {created ? ANNOUNCEMENT : ""}
       </p>
 
-      <form noValidate onSubmit={onSubmit} aria-busy={pending || undefined} className="mt-2 flex flex-col gap-5">
-        <h3 className="text-body-medium text-text-primary">Create a token</h3>
-        {banner && <Banner title={banner} />}
-        <TextField
-          ref={nameInput}
-          label="Name"
-          name="name"
-          autoComplete="off"
-          maxLength={NAME_TYPING_CAP}
-          value={name}
-          error={errors.name}
-          onChange={(e) => {
-            setName(e.target.value);
-            clearError("name");
-          }}
-        />
-        <fieldset
-          aria-describedby={errors.scopes ? "scopes-error" : undefined}
-          aria-invalid={errors.scopes ? true : undefined}
-          className="flex min-w-0 flex-col border-0 p-0"
-        >
-          <legend className="mb-1 text-caption-bold text-text-primary">What it can do</legend>
-          {SCOPES.map(([scope, label], n) => (
-            <label key={scope} className="flex min-h-11 cursor-pointer items-center gap-3">
-              <input
-                ref={n === 0 ? scopeInput : undefined}
-                type="checkbox"
-                checked={ticked[scope]}
-                onChange={(e) => {
-                  setTicked({ ...ticked, [scope]: e.target.checked });
-                  clearError("scopes");
-                }}
-                className="size-5 shrink-0 accent-primary"
-              />
-              <span className="text-body text-text-primary">{label}</span>
-            </label>
-          ))}
-          {errors.scopes && (
-            <p id="scopes-error" className="mt-1 flex gap-1 text-caption text-error-text">
-              <Icon name="error" size={20} />
-              <span className="min-w-0">{errors.scopes}</span>
-            </p>
-          )}
-        </fieldset>
-        <Select
-          ref={daysInput}
-          label="Expires in"
-          name="expires_in_days"
-          value={days}
-          error={errors.expires}
-          onChange={(e) => {
-            setDays(e.target.value);
-            clearError("expires");
-          }}
-        >
-          {DAYS.map((d) => (
-            <option key={d} value={String(d)}>
-              {d} days
-            </option>
-          ))}
-        </Select>
-        <PasswordField
-          ref={passwordInput}
-          label="Your password"
-          name="password"
-          autoComplete="current-password"
-          required
-          value={password}
-          error={errors.password}
-          onChange={(e) => {
-            setPassword(e.target.value);
-            clearError("password");
-          }}
-        />
-        <Button type="submit" disabled={pending} className="w-full sm:w-auto sm:self-start">
-          {pending ? "Creating…" : "Create token"}
-        </Button>
-      </form>
+      {/* Not rendered while the token is shown, so a second create cannot replace an uncopied one. */}
+      {!created && (
+        <form noValidate onSubmit={onSubmit} aria-busy={pending || undefined} className="mt-2 flex flex-col gap-5">
+          <h3 className="text-body-medium text-text-primary">Create a token</h3>
+          {banner && <Banner title={banner} />}
+          <TextField
+            ref={nameInput}
+            label="Name"
+            name="name"
+            autoComplete="off"
+            maxLength={NAME_TYPING_CAP}
+            value={name}
+            error={errors.name}
+            onChange={(e) => {
+              setName(e.target.value);
+              clearError("name");
+            }}
+          />
+          <fieldset
+            aria-describedby={errors.scopes ? "scopes-error" : undefined}
+            aria-invalid={errors.scopes ? true : undefined}
+            className="flex min-w-0 flex-col border-0 p-0"
+          >
+            <legend className="mb-1 text-caption-bold text-text-primary">What it can do</legend>
+            {SCOPES.map(([scope, label], n) => (
+              <label key={scope} className="flex min-h-11 cursor-pointer items-center gap-3">
+                <input
+                  ref={n === 0 ? scopeInput : undefined}
+                  type="checkbox"
+                  checked={ticked[scope]}
+                  onChange={(e) => {
+                    setTicked({ ...ticked, [scope]: e.target.checked });
+                    clearError("scopes");
+                  }}
+                  className="size-5 shrink-0 accent-primary"
+                />
+                <span className="text-body text-text-primary">{label}</span>
+              </label>
+            ))}
+            {errors.scopes && (
+              <p id="scopes-error" className="mt-1 flex gap-1 text-caption text-error-text">
+                <Icon name="error" size={20} />
+                <span className="min-w-0">{errors.scopes}</span>
+              </p>
+            )}
+          </fieldset>
+          <Select
+            ref={daysInput}
+            label="Expires in"
+            name="expires_in_days"
+            value={days}
+            error={errors.expires}
+            onChange={(e) => {
+              setDays(e.target.value);
+              clearError("expires");
+            }}
+          >
+            {DAYS.map((d) => (
+              <option key={d} value={String(d)}>
+                {d} days
+              </option>
+            ))}
+          </Select>
+          <PasswordField
+            ref={passwordInput}
+            label="Your password"
+            name="password"
+            autoComplete="current-password"
+            required
+            value={password}
+            error={errors.password}
+            onChange={(e) => {
+              setPassword(e.target.value);
+              clearError("password");
+            }}
+          />
+          <Button type="submit" disabled={pending} className="w-full sm:w-auto sm:self-start">
+            {pending ? "Creating…" : "Create token"}
+          </Button>
+        </form>
+      )}
 
       {created && (
         <div className="mt-2 flex flex-col gap-3">
