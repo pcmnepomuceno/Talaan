@@ -239,8 +239,9 @@ def list_tokens(
     user: User = Depends(get_current_user), db: Session = Depends(get_db)
 ) -> ApiTokenList:
     """The caller's tokens, newest first. Never the secret or its hash."""
-    # ponytail: unpaginated. At most 5 are active and purge removes old rows; add limit/offset
-    # like GET /applications if the list ever gets long.
+    # ponytail: unpaginated. Returns every token the user still has; revoked and expired ones are
+    # kept for 30 days (purge), so the list is not bounded by the 5-active cap. See the ROADMAP
+    # backlog before adding a limit.
     now = utcnow()
     rows = (
         db.query(ApiToken)
