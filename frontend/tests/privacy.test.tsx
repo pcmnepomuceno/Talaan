@@ -1,12 +1,23 @@
 // @vitest-environment jsdom
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import PrivacyPage, { metadata } from "../src/app/privacy/page";
 
 const DISCLOSURE =
   "Reads this page's link, title and job details when you open Talaan, and sends the link to your Talaan account to check for duplicates. Nothing is saved until you press Save.";
 
 describe("privacy page", () => {
+  it("makes no request, so it loads while the API sleeps (no server gate)", () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      render(<PrivacyPage />);
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("names who runs Talaan, how to reach them and when it was last updated", () => {
     render(<PrivacyPage />);
     expect(metadata.title).toBe("Privacy");

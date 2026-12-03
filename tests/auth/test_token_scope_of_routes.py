@@ -1,7 +1,7 @@
 """A valid API token opens exactly GET /token/self and POST /export (docs/AUTH.md). Every other
 /api/v1 route that needs a login reads only the session cookie, so a token alone is a 401, an
-admin's token included. Routes that need no login (login, signup, logout, reset, invite requests)
-are listed by name and left out."""
+admin's token included. Routes that need no login (login, signup, logout, reset, invite requests,
+health) are listed by name and left out."""
 
 import re
 from datetime import datetime, timedelta, timezone
@@ -68,6 +68,7 @@ NO_LOGIN_ROUTES = {
     ("POST", f"{PREFIX}/auth/reset-password"),
     ("POST", f"{PREFIX}/invite-requests"),
     ("POST", f"{PREFIX}/invite-requests/status"),
+    ("GET", f"{PREFIX}/health"),
 }
 KNOWN_ADMIN_ROUTES = {
     ("GET", f"{PREFIX}/admin/invites"),

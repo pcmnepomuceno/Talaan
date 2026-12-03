@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ServerGate } from "@/components/server-gate";
 import { ToastProvider } from "@/components/toast";
 import { RequestScreen } from "./request-screen";
 
@@ -7,8 +8,10 @@ export const metadata: Metadata = { title: "Request an invite", referrer: "no-re
 
 export default function RequestPage() {
   return (
-    <ToastProvider>
-      <RequestScreen />
-    </ToastProvider>
+    <ServerGate>
+      <ToastProvider>
+        <RequestScreen />
+      </ToastProvider>
+    </ServerGate>
   );
 }

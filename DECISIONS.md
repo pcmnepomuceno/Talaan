@@ -847,3 +847,14 @@
 - **Purge:** the daily purge also deletes tokens that expired or were revoked more than 30 days ago. Token limiter rows go with the 7-day cleanup; account deletion does not remove them.
 - **Accepted:** a request that passed token auth before a revoke may still finish. Re-checking at the last UPDATE would close only part of the gap, since the export runs after it. Revoke is documented as stopping new requests.
 - **Rejected:** a Bearer exemption in the Origin check; a token that falls back to the cookie; tokens that never expire; an advisory lock for the create count.
+
+---
+
+# Decision: Full-page waking screen and /api/v1/health
+- **Date:** 2026-12-03
+- **Decision:** the health check is also served at `GET /api/v1/health` (the same handler as `/health`), and the frontend's `ServerGate` calls it before an API-backed page mounts. The 2026-10-20 decision kept `/health` and `/ping` at the unversioned root; this adds an alias and moves neither. Why: the Vercel proxy forwards only `/api/*`. Rules: docs/API.md, docs/FRONTEND.md.
+- **Option A, hold the page:** the gate shows nothing until the check answers, so a warm server pays one extra health round trip per full page load (roughly 50 to 200 ms from Vercel to Render, about 10 ms locally) before the page's own requests start. Accepted because mounting the app at once behind an overlay (option B) would run its requests against a sleeping server and leave 502 or timeout error states visible when the screen lifts. Client navigation pays nothing afterwards.
+- **Fast failure:** a first attempt that fails before 1.5 s shows the screen at once instead of waiting.
+- **Never trap users:** any 4xx except 408 means the backend is awake and lets the page in; a 408 (a timeout), status 0, a wrong body and any 5xx keep the screen. Why: in a deploy gap Vercel can be live before Render, so `/api/v1/health` returns 404 from the old backend; a Render rollback or a wrong `BACKEND_URL` does the same, and before this the gate held every gated page, `/login` included, with no way through. After 90 s the screen also offers Continue anyway, which sets the in-memory ready flag.
+- **Accepted:** on `/reset` and `/request` the fragment token is stripped only after the gate passes, so on a cold server it stays in the address bar and history while the server wakes. It is still never sent (a fragment, and `Referrer-Policy: no-referrer`), and the token is single-use and expires.
+- **Rejected:** rewriting `/health` in `proxy.ts`; a keep-alive pinger or cron; any storage of the ready state (memory only, once per page load).
