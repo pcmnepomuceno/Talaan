@@ -219,6 +219,47 @@ describe("list", () => {
   });
 });
 
+describe("row date line", () => {
+  const line = (name: string) => within(tokenList()).getByText(name).closest("li")!.textContent!;
+  it("says Revoked with revoked_at on a revoked row, never Expires", async () => {
+    handlers[LIST] = () =>
+      json(200, { items: [tok({ name: "Gone", status: "revoked", revoked_at: "2026-11-22T10:00:00+00:00" })] });
+    await open();
+    await screen.findByText("Gone");
+    expect(line("Gone")).toContain("Revoked Nov 22, 2026");
+    expect(line("Gone")).not.toContain("Expires");
+    expect(line("Gone")).not.toContain("Feb 19, 2027");
+  });
+
+  it("a revoked row past its expiry still says Revoked, not Expired", async () => {
+    handlers[LIST] = () =>
+      json(200, {
+        items: [tok({ name: "Gone", status: "revoked", revoked_at: "2026-11-22T10:00:00+00:00", expires_at: "2026-01-10T10:00:00+00:00" })],
+      });
+    await open();
+    await screen.findByText("Gone");
+    expect(line("Gone")).toContain("Revoked Nov 22, 2026");
+    expect(line("Gone")).not.toContain("Expired ");
+    expect(line("Gone")).not.toContain("Jan 10, 2026");
+  });
+
+  it("says Expired with expires_at on an expired row, no Revoked line", async () => {
+    handlers[LIST] = () => json(200, { items: [tok({ name: "Old", status: "expired" })] });
+    await open();
+    await screen.findByText("Old");
+    expect(line("Old")).toContain("Expired Feb 19, 2027");
+    expect(line("Old")).not.toContain("Revoked ");
+  });
+
+  it("says Expires on an active row", async () => {
+    handlers[LIST] = () => json(200, { items: [tok({ name: "Live" })] });
+    await open();
+    await screen.findByText("Live");
+    expect(line("Live")).toContain("Expires Feb 19, 2027");
+    expect(line("Live")).not.toContain("Revoked ");
+  });
+});
+
 describe("create", () => {
   it("sends exactly name, scopes, expires_in_days (a number) and password, shows the token and refreshes the list", async () => {
     await open();

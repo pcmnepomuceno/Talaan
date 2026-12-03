@@ -390,7 +390,10 @@ export function TokensSection() {
 
 function TokenRow({ token: t, onRevoke }: { token: ApiToken; onRevoke: () => void }) {
   const created = formatDate(t.created_at) ?? "date unavailable";
-  const expires = formatDate(t.expires_at) ?? "date unavailable";
+  // Status wins: a revoked token past its expiry is still a revoked row.
+  const [endLabel, endAt] =
+    t.status === "revoked" ? ["Revoked", t.revoked_at] : t.status === "expired" ? ["Expired", t.expires_at] : ["Expires", t.expires_at];
+  const end = (endAt && formatDate(endAt)) || "date unavailable";
   const lastUsed = t.last_used_at ? (formatDate(t.last_used_at) ?? "date unavailable") : null;
   return (
     <li className="flex flex-col gap-1 p-4">
@@ -402,7 +405,7 @@ function TokenRow({ token: t, onRevoke }: { token: ApiToken; onRevoke: () => voi
       <p className="text-caption tabular-nums text-text-muted">{`…${t.last4}`}</p>
       <p className="text-caption text-text-muted">{t.scopes.map((s) => SCOPE_WORDS[s] ?? s).join(", ")}</p>
       <p className="text-caption tabular-nums text-text-muted">
-        {`Created ${created} · ${t.status === "expired" ? "Expired" : "Expires"} ${expires} · ${lastUsed ? `Last used ${lastUsed}` : "Never used"}`}
+        {`Created ${created} · ${endLabel} ${end} · ${lastUsed ? `Last used ${lastUsed}` : "Never used"}`}
       </p>
       {t.status === "active" && (
         <div className="-mx-2 -mb-2 flex">
