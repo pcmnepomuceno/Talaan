@@ -56,6 +56,7 @@ withEnv(async ({ base, createInvite }) => {
     check("signed out: privacy heading shown", await page.getByRole("heading", { level: 1, name: "Privacy" }).isVisible());
     await shoot(page, "privacy");
     await page.goto(`${base}/login?next=%2Fapplications`);
+    await page.getByLabel("Email").waitFor(); // past the server gate, never a shot of it
     await shoot(page, "login");
     await page.getByRole("link", { name: "Privacy" }).click();
     await page.waitForURL(/\/privacy$/);
