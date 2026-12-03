@@ -164,7 +164,7 @@ Your IP must also have fewer than 5 login attempts in the last 15 minutes, or th
 ## API tokens
 A personal token lets a script of the user's own call two routes without a cookie. Tokens are created in Account (the web page calls `POST /tokens`); rules and reasons: docs/AUTH.md, DECISIONS.md 2026-12-02.
 
-**Scripts call the API directly**, not the Vercel site: base URL `https://talaan-0rhm.onrender.com/api/v1`. Send the token only in the `Authorization` header; nothing sends it in a URL or a query string. Placeholder only, never a real token:
+**Scripts call the API directly**, not the Vercel site: base URL `https://talaan-0rhm.onrender.com/api/v1`. Send the token only in the `Authorization` header; nothing sends it in a URL or a query string. A token sent to the website (the Vercel host) is dropped by the site's proxy and gets a 401, so always call the API URL directly. Placeholder only, never a real token:
 
 ```bash
 curl -s -H "Authorization: Bearer tlk_<your-token>" https://talaan-0rhm.onrender.com/api/v1/token/self
