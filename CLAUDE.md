@@ -78,7 +78,7 @@ Domain packages (`app/`). Applications and interviews have CRUD. A middleware in
     tests/             mirrors app/
 
 Routers mount under `/api/v1` (`/api/v1/signup`, `/login`, `/logout`, `/me`, `/export`, `/tokens`, `/token/self`).
-`/health` (SELECT 1, 503 on DB failure) and `/ping` (no DB) are unversioned at the root.
+`/health` (SELECT 1, 503 on DB failure) and `/ping` (no DB) are unversioned at the root (`/health` also at `/api/v1/health` for the frontend gate).
 `alembic/env.py` imports each domain's `models` module; add new domains there.
 
 ## Frontend

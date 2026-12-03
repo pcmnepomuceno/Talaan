@@ -97,7 +97,7 @@ Deliberate deviations:
 - App uses the Neon **pooled** URL; migrations use the **direct** URL. `pool_pre_ping=True` survives dropped connections.
 - Container entrypoint runs `alembic upgrade head`, then `exec uvicorn ... --proxy-headers` (so signals reach uvicorn and client IPs are right behind Render's proxy).
 - `.dockerignore` excludes `.env`; secrets are Render env vars.
-- Cold starts: free instances sleep. A cheap `/ping` (no DB) lets a free uptime pinger keep it warm. The frontend must show a loading state while the API wakes.
+- Cold starts: free instances sleep. A cheap `/ping` (no DB) lets a free uptime pinger keep it warm. The frontend's `ServerGate` polls `/api/v1/health` (which also wakes Neon) and shows a full-page waking-up screen until it answers.
 
 ## Future frontend
 Vercel hosts the PWA. `vercel.json` rewrites `/api/*` to Render, so the browser sees one origin and cookies stay first-party.
