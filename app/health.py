@@ -1,4 +1,7 @@
-"""Health routes: /ping (no DB) and /health (SELECT 1). Unversioned, at the root."""
+"""Health routes: /ping (no DB) and /health (SELECT 1). Unversioned, at the root.
+
+/health is also served at /api/v1/health for the browser readiness gate, which can only reach
+/api/* through the Next proxy."""
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import text
@@ -16,6 +19,7 @@ def ping():
 
 
 @router.get("/health")
+@router.get("/api/v1/health")
 def health(db: Session = Depends(get_db)):
     try:
         db.execute(text("SELECT 1"))

@@ -92,7 +92,7 @@ def test_logout_is_checked(client):
     assert client.post("/api/v1/logout", headers={"Origin": EVIL}).status_code == 403
 
 
-@pytest.mark.parametrize("path", ["/api/v1/me", "/api/v1/applications", "/health", "/ping"])
+@pytest.mark.parametrize("path", ["/api/v1/me", "/api/v1/applications", "/api/v1/health", "/health", "/ping"])
 def test_safe_methods_never_checked(client, path):
     r = client.get(path, headers={"Origin": EVIL, "Sec-Fetch-Site": "cross-site"})
     assert r.status_code != 403
