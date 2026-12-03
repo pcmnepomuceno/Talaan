@@ -70,7 +70,9 @@ export function TokensSection() {
   const settled = () => {
     if (!focusAfterLoad.current) return;
     focusAfterLoad.current = false;
-    setHeadingReq((n) => n + 1);
+    // Only if focus is still in the section or nowhere (the removed Revoke button); not if the person moved on during a slow load.
+    const at = document.activeElement;
+    if (at === document.body || heading.current?.parentElement?.contains(at ?? null)) setHeadingReq((n) => n + 1);
   };
   // A 401 redirects inside `request` and never settles.
   useEffect(() => {
@@ -216,6 +218,7 @@ export function TokensSection() {
     }
     revokeSending.current = false;
     setRevokeBusy(false);
+    returnFocus.current = null; // that Revoke button is about to go; the refresh moves focus to the heading
     setRevoking(null);
     focusAfterLoad.current = true;
     refresh();

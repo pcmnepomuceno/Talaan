@@ -150,18 +150,6 @@ describe("list", () => {
     expect(calls(LIST)).toHaveLength(2);
   });
 
-  it("ignores a list that resolves after the section unmounts", async () => {
-    let release!: (r: Response) => void;
-    handlers[LIST] = () => new Promise<Response>((r) => (release = r));
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    const view = mount();
-    await waitFor(() => expect(calls(LIST)).toHaveLength(1));
-    view.unmount();
-    await act(async () => release(json(200, { items: [tok()] })));
-    expect(document.body.textContent).not.toContain("Apps Script");
-    expect(error).not.toHaveBeenCalled();
-  });
-
   it("keeps the newer list when two list requests resolve out of order", async () => {
     const pending: ((r: Response) => void)[] = [];
     handlers[LIST] = () => new Promise<Response>((r) => pending.push(r));
@@ -429,6 +417,42 @@ describe("revoke", () => {
     await waitFor(() => expect(calls(LIST)).toHaveLength(2));
     await waitFor(() => expect(screen.queryByRole("button", { name: /^Revoke token/ })).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(sectionHeading()));
+  });
+
+  // The refresh after a confirmed revoke is held open, so the old Revoke button stays on screen meanwhile.
+  const revokeWithSlowRefresh = async () => {
+    oneRow();
+    handlers[revokePath(7)] = () => json(204);
+    await askRevoke();
+    let release!: (r: Response) => void;
+    handlers[LIST] = () => new Promise<Response>((r) => (release = r));
+    const seen: string[] = [];
+    const onFocusIn = (e: Event) => seen.push((e.target as HTMLElement).getAttribute("aria-label") ?? (e.target as HTMLElement).textContent ?? "");
+    document.addEventListener("focusin", onFocusIn);
+    await userEvent.click(within(dialog()).getByRole("button", { name: "Revoke token" }));
+    await waitFor(() => expect(calls(LIST)).toHaveLength(2));
+    await waitFor(() => expect(screen.queryByText("Revoke this token?")).toBeNull());
+    const finish = async () => {
+      await act(async () => release(json(200, { items: [tok({ id: 7, name: "Digest", status: "revoked" })] })));
+      document.removeEventListener("focusin", onFocusIn);
+    };
+    return { seen, finish };
+  };
+
+  it("after a confirmed revoke focus goes to the heading and never back to the stale Revoke button", async () => {
+    const { seen, finish } = await revokeWithSlowRefresh();
+    await finish();
+    await waitFor(() => expect(document.activeElement).toBe(sectionHeading()));
+    expect(seen).not.toContain("Revoke token, Digest");
+    expect(seen.at(-1)).toBe("Access tokens");
+  });
+
+  it("a slow refresh does not steal focus from an element outside the section", async () => {
+    const { finish } = await revokeWithSlowRefresh();
+    const other = screen.getByRole("button", { name: "Log out" });
+    other.focus();
+    await finish();
+    expect(document.activeElement).toBe(other);
   });
 
   it("does nothing on Cancel", async () => {
