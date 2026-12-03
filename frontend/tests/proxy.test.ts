@@ -148,6 +148,22 @@ describe("api forwarding", () => {
     expect(upstream(res, PROOF)).toBeNull();
   });
 
+  it.each([["set", true], ["unset", false]])(
+    "drops Authorization so a browser request never takes the token path, with the secret %s",
+    (_label, withSecret) => {
+      vi.stubEnv("PROXY_SECRET", withSecret ? SECRET : "");
+      const res = api({
+        authorization: "Basic dXNlcjpwYXNz",
+        cookie: "session_token=abc",
+        origin: "http://localhost:3000",
+        ...(withSecret ? { "x-real-ip": "198.51.100.7" } : {}),
+      }, "/api/v1/export?format=json");
+      expect(upstream(res, "authorization")).toBeNull();
+      expect(upstream(res, "cookie")).toBe("session_token=abc");
+      expect(upstream(res, "origin")).toBe("http://localhost:3000");
+    },
+  );
+
   it("sends the secret without an IP header when x-real-ip is missing (so the API warns)", () => {
     vi.stubEnv("PROXY_SECRET", SECRET);
     const res = api({ [CLIENT]: "6.6.6.6" });

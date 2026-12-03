@@ -46,6 +46,9 @@ function forwardToApi(request: NextRequest) {
   const headers = new Headers(request.headers);
   headers.delete(CLIENT_IP_HEADER);
   headers.delete(PROXY_SECRET_HEADER);
+  // The web UI never sends one, and on /export any Authorization header means the token path only (a
+  // site-level Basic auth gate would otherwise get a 401 and send the user to /login).
+  headers.delete("authorization");
   const secret = process.env.PROXY_SECRET?.trim();
   const ip = request.headers.get("x-real-ip")?.trim();
   const target = new URL(`${backend}${pathname}${search}`);
