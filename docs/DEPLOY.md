@@ -121,6 +121,8 @@ Startup errors are the check: a wrong production config exits with `Refusing to 
 6. Add the GitHub repo secret `DATABASE_URL` (direct string).
 7. First invite code: see "Creating an invite code against production" above (the code prints once).
 
+Deploy order for later releases: when a release adds a backend route the frontend calls, deploy the backend (Render) before the frontend (Vercel). `ServerGate` tolerates the gap (a 404 from `/api/v1/health` counts as awake), but the new route still returns 404 until Render is live.
+
 ## 4. Smoke test (record results here)
 
 - [x] `https://<service>.onrender.com/health` 200. (`/ping` not recorded.)

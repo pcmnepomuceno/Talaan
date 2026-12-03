@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { request } from "@/lib/http";
+import { ApiError, request } from "@/lib/http";
 
 // The free-tier API and DB sleep when idle. Before an API-backed page mounts, one health check:
 // a warm server shows the page at once; a check still pending at FIRST_MS (or one that failed
 // sooner) shows a full-screen "Waking up" page that polls until the server answers. Memory only.
 export const FIRST_MS = 1500;
 export const TIMEOUT_MS = 8000; // per attempt
-export const GIVE_UP_MS = 90_000; // stop polling and offer Retry
+export const GIVE_UP_MS = 90_000; // stop polling and offer Retry or Continue anyway
 export const DELAYS = [2000, 2500, 3000]; // between failed attempts, then the last one each time
 
 const ASLEEP = "The server was asleep. The first visit can take up to a minute.";
@@ -33,8 +33,11 @@ async function check(signal: AbortSignal): Promise<boolean> {
   try {
     const body = await request<{ status?: unknown } | null>("/api/v1/health", { redirectOn401: false, signal });
     return body?.status === "ok";
-  } catch {
-    return false; // 5xx, network error, an HTML page (ApiError 0), timeout: not ready
+  } catch (e) {
+    // Any 4xx means a backend answered, so let the page in: during a deploy gap (Vercel live before
+    // Render), a rollback or a wrong BACKEND_URL, /api/v1/health 404s and would trap every page.
+    // 408 is a timeout, so it stays not ready, like 5xx, status 0 (network, timeout, non-JSON 200).
+    return e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408;
   }
 }
 
@@ -112,17 +115,26 @@ export function ServerGate({ children }: { children: React.ReactNode }) {
         {slow ? SLOW : offline ? OFFLINE : ASLEEP}
       </p>
       {slow && (
-        <button
-          type="button"
-          onClick={() => {
-            setSlow(false);
-            setRound((r) => r + 1);
-            status.current?.focus(); // the button goes away: keep focus off <body>
-          }}
-          className="mt-4 min-h-11 min-w-11 rounded-sm border border-bar-text px-4 text-body-medium focus-visible:outline-bar-text"
-        >
-          Retry
-        </button>
+        <div className="mt-4 flex gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              setSlow(false);
+              setRound((r) => r + 1);
+              status.current?.focus(); // the button goes away: keep focus off <body>
+            }}
+            className="min-h-11 min-w-11 rounded-sm border border-bar-text px-4 text-body-medium focus-visible:outline-bar-text"
+          >
+            Retry
+          </button>
+          <button
+            type="button"
+            onClick={markReady}
+            className="min-h-11 min-w-11 rounded-sm border border-bar-text px-4 text-body-medium focus-visible:outline-bar-text"
+          >
+            Continue anyway
+          </button>
+        </div>
       )}
     </div>
   );

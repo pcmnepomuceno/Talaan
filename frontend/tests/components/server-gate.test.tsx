@@ -91,9 +91,11 @@ it("a slow first answer shows the screen at 1.5 s, then swaps to the app and sto
 
 describe("not ready answers keep the screen and lead to another try", () => {
   const cases: [string, (url: string, init?: RequestInit) => Promise<Response>][] = [
+    ["500", after(10, () => json(500, { detail: "Server error" }))],
     ["502", after(10, () => json(502, { detail: "Bad gateway" }))],
     ["503", after(10, () => json(503, { detail: "Database unavailable" }))],
     ["504", after(10, () => json(504, { detail: "Gateway timeout" }))],
+    ["408", after(10, () => json(408, { detail: "Request timeout" }))],
     [
       "a rejected fetch",
       after(10, () => {
@@ -113,6 +115,26 @@ describe("not ready answers keep the screen and lead to another try", () => {
     expect(fetchMock.mock.calls.length).toBeGreaterThanOrEqual(2);
     expect(heading()).toBeTruthy();
     expect(screen.queryByText(APP)).toBeNull();
+  });
+});
+
+describe("a 4xx means the backend is awake", () => {
+  const html404 = () => new Response("<html>Not found</html>", { status: 404, headers: { "Content-Type": "text/html" } });
+  it.each([
+    ["404", () => json(404, { detail: "Not Found" })],
+    ["404 with an HTML body", html404],
+    ["401", () => json(401, { detail: "Not authenticated" })],
+    ["403", () => json(403, { detail: "Forbidden" })],
+    ["405", () => json(405, { detail: "Method Not Allowed" })],
+    ["429", () => json(429, { detail: "Too many requests" })],
+  ])("%s", async (_name, make) => {
+    fetchMock.mockImplementationOnce(after(10, make));
+    mount();
+    await tick(10);
+    expect(screen.getByText(APP)).toBeTruthy();
+    expect(heading()).toBeNull();
+    await tick(10_000);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -149,6 +171,19 @@ it("gives up at 90 s with a Retry button; Retry polls again and a 200 shows the 
   await tick(10);
   expect(screen.getByText(APP)).toBeTruthy();
   expect(heading()).toBeNull();
+});
+
+it("after 90 s, Retry and Continue anyway both show; Continue anyway renders the app and stops polling", async () => {
+  fetchMock.mockImplementation(after(10, () => json(503, {})));
+  mount();
+  await tick(gate.GIVE_UP_MS);
+  expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Continue anyway" })));
+  expect(screen.getByText(APP)).toBeTruthy();
+  expect(heading()).toBeNull();
+  const calls = fetchMock.mock.calls.length;
+  await tick(30_000);
+  expect(fetchMock).toHaveBeenCalledTimes(calls);
 });
 
 it("dots stop for reduced motion, the line is a polite status, and the title says waking", async () => {
