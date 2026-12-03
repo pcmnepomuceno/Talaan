@@ -845,4 +845,5 @@
 - **Create lock:** the user row `FOR UPDATE`, then the count and the insert, not an advisory lock. The user row is the thing a password reset and an account delete already lock first, so a create queues behind or ahead of them in one order with no new lock family; an advisory lock would serialize creates but not order them against a reset.
 - **List shape:** `GET /tokens` returns `{"items": [...]}` like the other lists, newest first, with no secret and no hash.
 - **Purge:** the daily purge also deletes tokens that expired or were revoked more than 30 days ago. Token limiter rows go with the 7-day cleanup; account deletion does not remove them.
+- **Accepted:** a request that passed token auth before a revoke may still finish. Re-checking at the last UPDATE would close only part of the gap, since the export runs after it. Revoke is documented as stopping new requests.
 - **Rejected:** a Bearer exemption in the Origin check; a token that falls back to the cookie; tokens that never expire; an advisory lock for the create count.

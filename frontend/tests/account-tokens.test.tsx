@@ -405,6 +405,16 @@ describe("revoke", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Revoke token, Digest" }));
   };
 
+  it("says a revoked token stops working for new requests, not for requests in progress", async () => {
+    handlers[LIST] = () => json(200, { items: [tok({ id: 7, name: "Digest", last4: "ab12" })] });
+    await askRevoke();
+    expect(
+      within(dialog()).getByText(
+        "The token Digest (…ab12) stops working for new requests right away. A request already in progress may still finish. This cannot be undone.",
+      ),
+    ).toBeTruthy();
+  });
+
   it("asks first, names the token, and sends DELETE only after confirming", async () => {
     oneRow();
     handlers[revokePath(7)] = () => json(204);

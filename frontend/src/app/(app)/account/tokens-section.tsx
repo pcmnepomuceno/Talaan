@@ -382,7 +382,7 @@ export function TokensSection() {
           onCancel={() => !revokeBusy && setRevoking(null)}
           onConfirm={onRevoke}
           title="Revoke this token?"
-          message={`The token ${revoking.name} (…${revoking.last4}) will stop working right away. This cannot be undone.`}
+          message={`The token ${revoking.name} (…${revoking.last4}) stops working for new requests right away. A request already in progress may still finish. This cannot be undone.`}
           confirmLabel="Revoke token"
           busy={revokeBusy}
         />

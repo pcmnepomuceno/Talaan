@@ -195,7 +195,7 @@ Cookie session and the Origin check. Body (unknown fields are 422): `name` (1 to
 Cookie session. `200 {"items": [{"id", "name", "last4", "scopes", "created_at", "expires_at", "last_used_at", "revoked_at", "status"}]}`, newest first (`id` descending), `status` is `active`, `expired` or `revoked`. Not paginated (at most 5 are active and purge removes old rows). Never the token or its hash.
 
 ### `DELETE /tokens/{id}`
-Cookie session and the Origin check. `204`, also when the token is already revoked (idempotent; the first `revoked_at` is kept). `404 {"detail": "Token not found."}` for another user's id and a missing one alike.
+Cookie session and the Origin check. `204`, also when the token is already revoked (idempotent; the first `revoked_at` is kept). `404 {"detail": "Token not found."}` for another user's id and a missing one alike. A revoke applies to new requests; a request that has already passed token auth may still finish.
 
 ### `GET /token/self`
 Bearer token only, any scope. `200 {"name", "scopes", "expires_at"}`. Errors: token auth errors above.
