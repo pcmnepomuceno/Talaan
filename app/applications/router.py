@@ -97,15 +97,29 @@ def _to_columns(data: dict) -> dict:
     return data
 
 
+def create_row(db: DBSession, user_id: int, body: ApplicationCreate) -> JobApplication:
+    """Shared with the suggestions accept path; adds and flushes, the caller commits."""
+    row = JobApplication(**_to_columns(body.model_dump()), created_by=user_id)
+    _fill_date(row)
+    db.add(row)
+    db.flush()
+    return row
+
+
+def apply_update(row: JobApplication, body: ApplicationUpdate) -> None:
+    """Shared with the suggestions accept path; the caller commits."""
+    for field, value in _to_columns(body.model_dump(exclude_unset=True)).items():
+        setattr(row, field, value)
+    _fill_date(row)
+
+
 @router.post("", response_model=ApplicationRead, status_code=status.HTTP_201_CREATED)
 def create_application(
     body: ApplicationCreate,
     user: User = Depends(get_current_user),
     db: DBSession = Depends(get_db),
 ):
-    row = JobApplication(**_to_columns(body.model_dump()), created_by=user.id)
-    _fill_date(row)
-    db.add(row)
+    row = create_row(db, user.id, body)
     db.commit()
     db.refresh(row)
     return row
@@ -189,9 +203,7 @@ def update_application(
     row: JobApplication = Depends(get_owned_application),
     db: DBSession = Depends(get_db),
 ):
-    for field, value in _to_columns(body.model_dump(exclude_unset=True)).items():
-        setattr(row, field, value)
-    _fill_date(row)
+    apply_update(row, body)
     db.commit()
     db.refresh(row)
     return row
