@@ -31,6 +31,7 @@
 //     moves, and changeStatus brackets the PATCH with beginMove()/endMove() (see listFresh).
 // Each of these sets the new state before notifying listeners, in one synchronous call, so no
 // caller has to win a race against React's next render.
+import { setInboxCount } from "./inbox-count";
 import { type AgendaInterview, type Application, FOLLOW_UP, type Interview, type ListRow } from "./types";
 
 // nextOffset = the server offset of the next page: offset + rows the server sent, which can be more
@@ -139,8 +140,10 @@ export const listsSettled = () => (moving === 0 ? Promise.resolve() : new Promis
  * A status PATCH answered 401 never settles (request() leaves the page for /login), so its endMove()
  * never runs; this is what ends it. Plain clearCaches() leaves the window alone: another status
  * PATCH may still be in flight, and its list pages must still be refused.
+ * Also forgets the inbox badge count, so the next user never sees the last one's.
  */
 export function resetCaches() {
+  setInboxCount(null);
   moving = 0;
   releaseWaiters();
   clearCaches();
