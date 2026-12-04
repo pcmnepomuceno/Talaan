@@ -34,7 +34,7 @@ Columns are abridged; the full schema is in the Schema section below.
 ## Schema
 
 Relationships: Users 1—N Job Applications 1—N Interviews; Users 1—N Sessions; Users 1—N PasswordResetTokens;
-InviteCodes 1—N InviteRequests (nullable).
+InviteCodes 1—N InviteRequests (nullable); Users 1—N Suggestions; Job Applications 1—N Suggestions (nullable).
 FKs live on the "many" side only (query `created_by`, never store lists on Users).
 
 **Users** (matches model): id, email (UNIQUE), password_hash, account_name
@@ -71,6 +71,20 @@ mode (ENUM: on_site/online/async), outcome (ENUM: good/bad/pending), remarks,
 created_at, updated_at
 - `interviewer` and `remarks` nullable. mode = on_site/online/async;
   outcome = pending/good/bad (default pending).
+
+**Suggestions** (matches model; `alembic/versions/2026-12-04_suggestions.py`)
+id, user_id → Users.id (`ON DELETE CASCADE`), type (ENUM `suggestion_type`), status (ENUM `suggestion_status`, default pending),
+company, job_title, proposed_status? (the existing `application_status` ENUM), event_date? (`Date`), job_url?, job_url_key?
+(SHA-256 hex of the normalized job URL, as on Job Applications), source, source_key (SHA-256 hex of the client's key; the raw
+key is never stored), rule_label?, from_domain? (lowercased), application_id? → Job Applications.id (`ON DELETE SET NULL`),
+accepted_application_id? → Job Applications.id (`ON DELETE SET NULL`), created_at, decided_at?
+- ENUMs: suggestion_type = new_application/status_change/discovered_job; suggestion_status = pending/accepted/dismissed.
+- CHECKs: `ck_suggestions_source` (source IN gmail_script/job_alert/discord/api), `ck_suggestions_rule_label_length`
+  (`char_length(rule_label) <= 60`), `ck_suggestions_from_domain_length` (`char_length(from_domain) <= 100`).
+- UNIQUE `uq_suggestions_user_source_key` (user_id, source_key): a repeat from the same client is dropped.
+- Index `ix_suggestions_user_status_created` (user_id, status, created_at).
+- Never stores an email's subject, body or sender address. Purge: dismissed 90 days and accepted 30 days after decided_at,
+  pending 60 days after created_at (`app/admin.py`; DECISIONS.md 2026-12-04).
 
 ENUM value lists and column choices are logged in DECISIONS.md (2026-10-20).
 

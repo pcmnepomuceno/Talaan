@@ -36,7 +36,7 @@ export default function PrivacyPage() {
         className="mx-auto max-w-[640px] break-words px-4 pt-6 pb-12 text-body text-text-secondary outline-none"
       >
         <h1 className="text-page-title text-text-primary">Privacy</h1>
-        <p className="mt-2">Last updated 3 December 2026</p>
+        <p className="mt-2">Last updated 4 December 2026</p>
 
         <Section title="Who runs Talaan and how to reach me">
           <p>
@@ -96,6 +96,16 @@ export default function PrivacyPage() {
           </p>
           <p>
             You can create access tokens in Account so a script of yours can use Talaan without your password. The token itself is never stored. What is stored is a hash of it, its last 4 characters, its name, what it can do, and when it was created, expires, was last used and was revoked. Tokens are removed with your account, and the daily cleanup deletes a token 30 days after it expired or was revoked.
+          </p>
+          <p>
+            If your own email script or bot sends suggestions to your Inbox, each one stores only the company, job
+            title, proposed status, date, job link (and a hash of it), source, a short rule label and the sender&apos;s
+            domain, plus a hash of the script&apos;s key for the message (so a repeat is dropped), the type and state,
+            which of your applications it matches, and when it arrived and was accepted or dismissed. It never stores
+            the email&apos;s subject, body or sender address. Talaan itself never reads your email. The daily cleanup
+            deletes pending suggestions 60 days after they arrive, accepted ones 30 days after you accept them, and
+            dismissed ones 90 days after you dismiss them (kept that long so the same one doesn&apos;t come back).
+            Suggestions are removed with your account.
           </p>
           <p>
             Apart from the rate-limit records already described on this page, nothing is stored about visitors who do not submit.
@@ -191,7 +201,7 @@ export default function PrivacyPage() {
             </li>
             <li>
               To delete your account, go to Account and choose Delete account. This permanently removes your account,
-              applications, interviews, sessions, password reset links and access tokens, and the attempt limit records for your email
+              applications, interviews, sessions, password reset links, access tokens and suggestions, and the attempt limit records for your email
               address and your account deletion attempts.
             </li>
             <li>
@@ -209,6 +219,10 @@ export default function PrivacyPage() {
             <li>
               The same cleanup deletes access tokens 30 days after they expired or were revoked. Attempt limit records
               from using or creating tokens are removed with the others after 7 days.
+            </li>
+            <li>
+              The same cleanup deletes pending suggestions 60 days after they arrive, accepted ones 30 days after you
+              accept them, and dismissed ones 90 days after you dismiss them.
             </li>
             <li>
               The same cleanup deletes invite requests created more than 30 days ago. The one exception is a request

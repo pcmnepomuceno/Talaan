@@ -26,7 +26,7 @@ describe("privacy page", () => {
       "mailto:pcmnepomuceno@gmail.com",
     );
     expect(document.body.textContent).toContain("Prince Czedrick Nepomuceno");
-    expect(screen.getByText("Last updated 3 December 2026")).toBeTruthy();
+    expect(screen.getByText("Last updated 4 December 2026")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Back to Talaan" }).getAttribute("href")).toBe("/");
   });
 
@@ -67,14 +67,14 @@ describe("privacy page", () => {
       "What stays: the invite code record, still marked as used, with my note but no longer linked to your account; and attempt limit records not removed above, such as those with an IP address, an account number or a token number. These include records of exporting your data, creating an access token and using one. Failed token use and token creation are also recorded by IP address. Deleting your account does not remove them. The daily cleanup removes them after 7 days. Entries in server and host logs also remain until they are discarded.",
     );
     expect(items).toContain(
-      "To delete your account, go to Account and choose Delete account. This permanently removes your account, applications, interviews, sessions, password reset links and access tokens, and the attempt limit records for your email address and your account deletion attempts.",
+      "To delete your account, go to Account and choose Delete account. This permanently removes your account, applications, interviews, sessions, password reset links, access tokens and suggestions, and the attempt limit records for your email address and your account deletion attempts.",
     );
     expect(
       screen.getByText(
         "I can create a password reset link for any account. I only do this when the account's owner asks me to. Using a link changes the password and signs the account out of every device. I cannot see your password. An unused link has no effect on your account.",
       ),
     ).toBeTruthy();
-    expect(screen.getByText("Last updated 3 December 2026")).toBeTruthy();
+    expect(screen.getByText("Last updated 4 December 2026")).toBeTruthy();
   });
 
   it("describes invite requests: what is stored, who sees it, for how long, and that no email is sent", () => {
@@ -127,10 +127,23 @@ describe("privacy page", () => {
     );
   });
 
-  it("says the daily cleanup removes access tokens and their attempt limit records", () => {
+  it("says the daily cleanup removes access tokens, their attempt limit records and suggestions", () => {
     render(<PrivacyPage />);
-    expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toContain(
+    const items = screen.getAllByRole("listitem").map((li) => li.textContent);
+    expect(items).toContain(
       "The same cleanup deletes access tokens 30 days after they expired or were revoked. Attempt limit records from using or creating tokens are removed with the others after 7 days.",
     );
+    expect(items).toContain(
+      "The same cleanup deletes pending suggestions 60 days after they arrive, accepted ones 30 days after you accept them, and dismissed ones 90 days after you dismiss them.",
+    );
+  });
+
+  it("describes suggestions: what is stored, that Talaan never reads email, and when they are removed", () => {
+    render(<PrivacyPage />);
+    expect(
+      screen.getByText(
+        "If your own email script or bot sends suggestions to your Inbox, each one stores only the company, job title, proposed status, date, job link (and a hash of it), source, a short rule label and the sender's domain, plus a hash of the script's key for the message (so a repeat is dropped), the type and state, which of your applications it matches, and when it arrived and was accepted or dismissed. It never stores the email's subject, body or sender address. Talaan itself never reads your email. The daily cleanup deletes pending suggestions 60 days after they arrive, accepted ones 30 days after you accept them, and dismissed ones 90 days after you dismiss them (kept that long so the same one doesn't come back). Suggestions are removed with your account.",
+      ),
+    ).toBeTruthy();
   });
 });

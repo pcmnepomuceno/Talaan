@@ -1,12 +1,12 @@
 # Talaan Roadmap
 
-**Current milestone:** Steps 1 and 2 of the Current plan (2 Dec 2026, below): export, and personal API tokens (step 2 in progress on branch feat/api-tokens). Earlier status: The Chrome extension is approved and live on the Chrome Web Store (Unlisted, ID `icpdblljdbhfckncojpohbnfdkblgill`). A3 (invite requests, see Admin below) is in progress on branch feature/invite-requests. E3 (personal API tokens) is now step 2 of the Current plan. Deferred, not in any batch: drag to reschedule, adding an interview from a day, week or day views, application dates in the grid, subscription feed, a duration field, swipe actions, demo account, README screenshots.
+**Current milestone:** Step 3 of the Current plan (2 Dec 2026, below): the suggestions inbox (in progress on branch feat/suggestions). Steps 1 and 2 (export, and personal API tokens) are merged (#50 and #51). Earlier status: The Chrome extension is approved and live on the Chrome Web Store (Unlisted, ID `icpdblljdbhfckncojpohbnfdkblgill`). A3 (invite requests, see Admin below) is in progress on branch feature/invite-requests. E3 (personal API tokens) is now step 2 of the Current plan. Deferred, not in any batch: drag to reschedule, adding an interview from a day, week or day views, application dates in the grid, subscription feed, a duration field, swipe actions, demo account, README screenshots.
 
 ## Current plan (2 Dec 2026)
 
-1. Export: "Copy for AI chat" + JSON backup (this PR) (in progress)
-2. Personal API tokens (in progress, branch feat/api-tokens): create, list and revoke in Account; Bearer tokens on `GET /token/self` and `POST /export` only (docs/AUTH.md)
-3. Suggestions inbox (accept/dismiss, nothing applied automatically)
+1. Export: "Copy for AI chat" + JSON backup (merged, #50)
+2. Personal API tokens (merged, #51): create, list and revoke in Account; Bearer tokens on `GET /token/self` and `POST /export` only (docs/AUTH.md)
+3. Suggestions inbox (in progress, branch feat/suggestions): accept/dismiss, nothing applied automatically; `POST /suggestions` by a `suggestions:write` token, the inbox by cookie only (docs/API.md)
 4. Gmail Apps Script (runs in the user's own Google account, posts only extracted fields, Talaan never gets Gmail access)
 5. Discord daily digest (channel webhook + GitHub Actions cron)
 6. Job-alert email parsing (same script)
