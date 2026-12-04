@@ -49,6 +49,9 @@ MAX_BODY = 256 * 1024  # 50 items at the maximum field lengths are about 120 KiB
 MAX_ITEMS = 50
 MAX_PENDING = 200
 LIST_LIMIT = 200
+# frontend/src/lib/suggestions.ts mirrors these; tests/suggestions/test_contract.py keeps them equal.
+SUGGESTION_GONE = "Suggestion not found."
+APPLICATION_GONE = "Application not found."
 _DIGITS = re.compile(r"[0-9]+")
 
 
@@ -332,7 +335,7 @@ def accept_suggestion(
             )
         ).first()
     if found is None:
-        raise _fail(db, 404, "Suggestion not found.")
+        raise _fail(db, 404, SUGGESTION_GONE)
     kind, matched_id = found
 
     # 2. The account may have been deleted since the cookie check.
@@ -356,14 +359,14 @@ def accept_suggestion(
                 .first()
             )
         if app_row is None:
-            raise _fail(db, 404, "Application not found.")
+            raise _fail(db, 404, APPLICATION_GONE)
     elif chosen is not None:
         raise _fail(db, 422, "Only a status change takes an application.")
 
     # 4. The suggestion, locked and fresh: the only status check that counts.
     s = _locked_suggestion(db, user_id, suggestion_id)
     if s is None:
-        raise _fail(db, 404, "Suggestion not found.")
+        raise _fail(db, 404, SUGGESTION_GONE)
     if s.status != SuggestionStatus.PENDING:
         raise _fail(db, 409, "Already decided.")
 
@@ -411,7 +414,7 @@ def dismiss_suggestion(
         else None
     )
     if s is None:
-        raise _fail(db, 404, "Suggestion not found.")
+        raise _fail(db, 404, SUGGESTION_GONE)
     if s.status == SuggestionStatus.ACCEPTED:
         raise _fail(db, 409, "Already decided.")
     if s.status == SuggestionStatus.PENDING:

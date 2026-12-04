@@ -24,7 +24,8 @@ export type Suggestion = {
   application: { id: number; company: string; job_name: string; status: Status } | null;
 };
 
-// The two 404 details of accept/dismiss (app/suggestions/router.py). The UI branches on these.
+// The two 404 details of accept/dismiss. The backend defines the same values in app/suggestions/router.py
+// and tests/suggestions/test_contract.py keeps them equal. The UI branches on these.
 export const SUGGESTION_GONE = "Suggestion not found.";
 export const APPLICATION_GONE = "Application not found.";
 
