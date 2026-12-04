@@ -217,7 +217,7 @@ def event_ages(db):
 def test_purge_on_empty_tables(db, clock, capsys):
     assert admin.run(db, ["purge"]) == 0
     assert capsys.readouterr().out.strip() == (
-        "Purged 0 rate_limit_events, 0 sessions, 0 password_reset_tokens, 0 invite_requests, 0 api_tokens"
+        "Purged 0 rate_limit_events, 0 sessions, 0 password_reset_tokens, 0 invite_requests, 0 api_tokens, 0 suggestions"
     )
 
 
@@ -339,7 +339,7 @@ def test_purge_runs_as_a_real_process():
             [sys.executable, "-m", "app.admin", "purge"], capture_output=True, text=True, env={**os.environ}, check=False,
         )
         assert out.returncode == 0, out.stderr
-        assert re.fullmatch(r"Purged \d+ rate_limit_events, \d+ sessions, \d+ password_reset_tokens, \d+ invite_requests, \d+ api_tokens", out.stdout.strip()), out.stdout
+        assert re.fullmatch(r"Purged \d+ rate_limit_events, \d+ sessions, \d+ password_reset_tokens, \d+ invite_requests, \d+ api_tokens, \d+ suggestions", out.stdout.strip()), out.stdout
         assert cleanup.query(RateLimitEvent).filter_by(key="purge-proc-test").count() == 0
     finally:
         cleanup.rollback()
@@ -471,7 +471,7 @@ def test_purge_clears_dead_codes_and_deletes_requests_older_than_thirty_days(db,
     add_request(db, "used-old", month, status="approved", code="c", expires_in=day, used=True)  # cleared, then deleted
     add_request(db, "used-recent", day, status="approved", code="c", expires_in=day, used=True)  # kept, code cleared
     assert admin.run(db, ["purge"]) == 0
-    assert capsys.readouterr().out.strip().endswith("0 password_reset_tokens, 6 invite_requests, 0 api_tokens")
+    assert capsys.readouterr().out.strip().endswith("0 password_reset_tokens, 6 invite_requests, 0 api_tokens, 0 suggestions")
     left = {r.contact: r.code_plain is not None for r in db.query(InviteRequest)}
     assert left == {
         "pending-recent": False, "live-old": True,
@@ -502,7 +502,7 @@ def test_purge_removes_api_tokens_expired_or_revoked_over_thirty_days_ago(db, cl
     add_api_token(db, user.id, "revoked-29-days-far-expiry", revoked_ago=day * 29, expires_in=timedelta(days=300))
     add_api_token(db, user.id, "active")
     assert admin.run(db, ["purge"]) == 0
-    assert capsys.readouterr().out.strip().endswith("0 invite_requests, 4 api_tokens")
+    assert capsys.readouterr().out.strip().endswith("0 invite_requests, 4 api_tokens, 0 suggestions")
     assert {r.name for r in db.query(ApiToken)} == {
         "expired-recent", "revoked-recent", "revoked-29-days-far-expiry", "active",
     }
@@ -513,5 +513,52 @@ def test_purge_api_tokens_larger_than_one_batch(db, clock, user, monkeypatch, ca
     for i in range(5):
         add_api_token(db, user.id, f"old-{i}", expired_ago=timedelta(days=40))
     assert admin.run(db, ["purge"]) == 0
-    assert capsys.readouterr().out.strip().endswith("5 api_tokens")
+    assert capsys.readouterr().out.strip().endswith("5 api_tokens, 0 suggestions")
     assert db.query(ApiToken).count() == 0
+
+
+# --- purge: suggestions ---
+
+from app.suggestions.models import Suggestion
+
+
+def add_suggestion(db, user_id, key, status, *, created_ago, decided_ago=None):
+    db.add(Suggestion(user_id=user_id, type="new_application", status=status, company="Acme", job_title="Dev",
+                      source="api", source_key=key, created_at=NOW - created_ago,
+                      decided_at=NOW - decided_ago if decided_ago is not None else None))
+    db.commit()
+
+
+def suggestion_keys(db):
+    return {r.source_key for r in db.query(Suggestion)}
+
+
+@pytest.mark.parametrize(
+    ("status", "days", "column"),
+    [("dismissed", 90, "decided"), ("accepted", 30, "decided"), ("pending", 60, "created")],
+)
+def test_purge_removes_suggestions_at_their_cutoff_and_keeps_one_second_newer(db, clock, user, capsys, status, days, column):
+    cutoff, second, old = timedelta(days=days), timedelta(seconds=1), timedelta(days=400)
+    for key, age in [("edge", cutoff), ("inside", cutoff - second)]:
+        if column == "decided":  # created long ago: only decided_at decides
+            add_suggestion(db, user.id, key, status, created_ago=old, decided_ago=age)
+        else:
+            add_suggestion(db, user.id, key, status, created_ago=age)
+    assert admin.run(db, ["purge"]) == 0
+    assert capsys.readouterr().out.strip().endswith("0 api_tokens, 1 suggestions")
+    assert suggestion_keys(db) == {"inside"}
+
+
+def test_purge_keeps_a_recent_pending_suggestion_without_decided_at(db, clock, user):
+    add_suggestion(db, user.id, "recent-pending", "pending", created_ago=timedelta(days=1))
+    admin.run(db, ["purge"])
+    assert suggestion_keys(db) == {"recent-pending"}
+
+
+def test_purge_removes_an_accepted_suggestion_at_31_days_but_keeps_a_dismissed_one(db, clock, user, capsys):
+    old, age = timedelta(days=400), timedelta(days=31)
+    add_suggestion(db, user.id, "accepted", "accepted", created_ago=old, decided_ago=age)
+    add_suggestion(db, user.id, "dismissed", "dismissed", created_ago=old, decided_ago=age)
+    assert admin.run(db, ["purge"]) == 0
+    assert capsys.readouterr().out.strip().endswith(", 1 suggestions")
+    assert suggestion_keys(db) == {"dismissed"}
