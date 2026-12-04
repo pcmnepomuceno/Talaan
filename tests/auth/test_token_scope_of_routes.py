@@ -13,7 +13,9 @@ from app import config
 from app.auth import api_tokens
 from app.auth.models import ApiToken, Session
 from app.main import app
+from app.suggestions.models import Suggestion, SuggestionStatus, SuggestionType
 from tests.conftest import USER_EMAIL, as_user
+from tests.suggestions.helpers import add_token, bearer
 
 PREFIX = "/api/v1"
 
@@ -74,6 +76,13 @@ NO_LOGIN_ROUTES = {
     ("POST", f"{PREFIX}/invite-requests/status"),
     ("GET", f"{PREFIX}/health"),
 }
+# The inbox: a suggestions:write token writes through POST /suggestions, never reads or decides.
+INBOX_ROUTES = {
+    ("GET", f"{PREFIX}/suggestions"),
+    ("GET", f"{PREFIX}/suggestions/count"),
+    ("POST", f"{PREFIX}/suggestions/{{suggestion_id}}/accept"),
+    ("POST", f"{PREFIX}/suggestions/{{suggestion_id}}/dismiss"),
+}
 KNOWN_ADMIN_ROUTES = {
     ("GET", f"{PREFIX}/admin/invites"),
     ("POST", f"{PREFIX}/admin/invites"),
@@ -109,6 +118,31 @@ def test_a_token_alone_is_401_on_every_other_route(anon, token):
         if (r := call(anon, m, p, headers)).status_code != 401
     }
     assert wrong == {}
+
+
+def test_the_inbox_routes_are_in_the_sweep():
+    assert INBOX_ROUTES <= set(all_routes()) - TOKEN_ROUTES - NO_LOGIN_ROUTES
+
+
+def test_a_suggestions_write_token_alone_is_401_on_the_inbox_routes(anon, db, user):
+    headers = bearer(add_token(db, user.id))
+    row = Suggestion(
+        user_id=user.id,
+        type=SuggestionType.NEW_APPLICATION,
+        company="Acme",
+        job_title="Developer",
+        source="api",
+        source_key="scope-1",
+    )
+    db.add(row)
+    db.commit()
+    for method, path in sorted(INBOX_ROUTES):
+        r = anon.request(
+            method, path.replace("{suggestion_id}", str(row.id)), headers=headers
+        )
+        assert r.status_code == 401, (method, path, r.text)
+    db.refresh(row)
+    assert row.status == SuggestionStatus.PENDING
 
 
 def test_admin_cookie_still_works_with_a_token_header_present(

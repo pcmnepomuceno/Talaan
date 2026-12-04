@@ -1,6 +1,7 @@
-"""Pydantic schema: one item of POST /suggestions. Extracted fields only: there is no email subject,
-body or address field, and `extra="forbid"` rejects them. Every error message is fixed text, so a
-rejected item never echoes what was sent."""
+"""Pydantic schemas: one item of POST /suggestions, and the inbox responses. Items carry extracted
+fields only: there is no email subject, body or address field, and `extra="forbid"` rejects them.
+Every error message is fixed text, so a rejected item never echoes what was sent. The read models
+never carry `user_id`, `source_key` or `job_url_key`."""
 
 import re
 from datetime import date, datetime, timedelta, timezone
@@ -11,6 +12,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    StrictInt,
     StringConstraints,
     ValidationInfo,
     field_validator,
@@ -21,7 +23,7 @@ from app.applications import job_url
 from app.applications.models import ApplicationStatus
 from app.applications.schemas import JobUrl, Name
 from app.config import MANILA
-from app.suggestions.models import SOURCES, SuggestionType
+from app.suggestions.models import SOURCES, SuggestionStatus, SuggestionType
 
 MIN_EVENT_DATE = date(2000, 1, 1)
 _HOST = re.compile(r"^(?=.{1,100}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
@@ -101,3 +103,47 @@ class SuggestionIn(BaseModel):
                 raise ValueError("Required when there is no job_url.")
             v = "url:" + job_url.key(url)
         return v
+
+
+class SuggestionApplication(BaseModel):
+    """The matched application as it is now (read at list time)."""
+
+    id: int
+    company: str
+    job_name: str
+    status: ApplicationStatus
+
+
+class SuggestionRead(BaseModel):
+    id: int
+    type: SuggestionType
+    status: SuggestionStatus
+    company: str
+    job_title: str
+    proposed_status: ApplicationStatus | None
+    event_date: date | None
+    job_url: str | None
+    source: str
+    rule_label: str | None
+    from_domain: str | None
+    created_at: datetime
+    decided_at: datetime | None
+    accepted_application_id: int | None
+    application: SuggestionApplication | None
+
+
+class SuggestionList(BaseModel):
+    items: list[SuggestionRead]
+    pending_count: int
+
+
+class SuggestionCount(BaseModel):
+    pending: int
+
+
+class AcceptBody(BaseModel):
+    """Optional on accept: the application a status change is about, overriding the match."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    application_id: StrictInt | None = None

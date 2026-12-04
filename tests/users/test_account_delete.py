@@ -14,6 +14,7 @@ from app.auth.models import Session as SessionModel
 from app.auth.security import hash_password, hash_session_token
 from app.database import SessionLocal
 from app.interviews.models import Interview
+from app.suggestions.models import Suggestion, SuggestionType
 from app.users.models import User
 from tests.concurrency import join_all, purge, spawn
 from tests.conftest import USER_EMAIL, USER_PASSWORD, as_user, create_invite
@@ -91,6 +92,23 @@ def test_success_deletes_everything_for_that_user_only(authed, db, user, make_se
     assert r.content == b""
     assert counts(db, uid) == {"users": 0, "sessions": 0, "applications": 0, "interviews": 0}
     assert counts(db, other_id) == before_other
+
+
+def test_success_deletes_the_users_suggestions(authed, db, user):
+    uid = user.id
+    db.add(
+        Suggestion(
+            user_id=uid,
+            type=SuggestionType.NEW_APPLICATION,
+            company="Co",
+            job_title="J",
+            source="api",
+            source_key="k",
+        )
+    )
+    db.commit()
+    assert delete(authed).status_code == 204
+    assert db.query(Suggestion).filter_by(user_id=uid).count() == 0
 
 
 def test_success_clears_cookie_with_matching_attributes(authed):

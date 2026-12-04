@@ -1,6 +1,9 @@
 """POST /suggestions: a script pushes extracted job events with a `suggestions:write` token. Each
 item is validated on its own and answered in input order (created, duplicate, already_tracked,
-inbox_full or rejected). Nothing here touches job_applications; only an accept does (later).
+inbox_full or rejected). Nothing in POST touches job_applications; only an accept does.
+
+The inbox routes (list, count, accept, dismiss) are cookie only through get_current_user, which
+never reads Authorization, so a token alone is a 401 there.
 
 Concurrency: the request locks the caller's user row FOR NO KEY UPDATE before counting, so two
 POSTs for one user serialize and the cap of MAX_PENDING holds. That lock does not conflict with the
@@ -10,27 +13,42 @@ FOR UPDATE on the same row and simply queue."""
 import hashlib
 import json
 import re
+from datetime import datetime, timezone
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from pydantic import ValidationError
-from sqlalchemy import func, select, text
+from sqlalchemy import and_, func, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.applications import job_url
+from app.applications.models import ApplicationStatus, JobApplication, ModeOfWork
+from app.applications.router import apply_update, create_row
+from app.applications.schemas import INT4_MAX, ApplicationCreate, ApplicationUpdate
 from app.auth import rate_limit
 from app.auth.api_tokens import suggestion_writer, unauthorized
+from app.auth.dependencies import get_current_user
 from app.database import get_db
 from app.suggestions.matching import is_tracked, match_application
 from app.suggestions.models import Suggestion, SuggestionStatus, SuggestionType
-from app.suggestions.schemas import SuggestionIn
+from app.suggestions.schemas import (
+    AcceptBody,
+    SuggestionApplication,
+    SuggestionCount,
+    SuggestionIn,
+    SuggestionList,
+    SuggestionRead,
+)
+from app.users.models import User
 
 router = APIRouter(tags=["suggestions"])
 
 MAX_BODY = 256 * 1024  # 50 items at the maximum field lengths are about 120 KiB
 MAX_ITEMS = 50
 MAX_PENDING = 200
+LIST_LIMIT = 200
 _DIGITS = re.compile(r"[0-9]+")
 
 
@@ -179,3 +197,224 @@ def create_suggestions(
         pending += 1
     db.commit()
     return {"results": [{"index": i, **r} for i, r in enumerate(results)]}
+
+
+# --- inbox: list, count, accept, dismiss (cookie only) ------------------------------------------
+
+
+def _now() -> datetime:
+    """The decided_at clock (a function so tests can pin it)."""
+    return datetime.now(timezone.utc)
+
+
+def _in_int4(value: int) -> bool:
+    return 0 < value <= INT4_MAX  # beyond int4 Postgres would raise -> 500
+
+
+def _items(db: Session, user_id: int, *where, limit: int | None = None):
+    """Suggestion items with the matched application as it is now. The join also filters by
+    created_by, so another user's application never shows even if an id pointed at it."""
+    q = (
+        select(
+            Suggestion,
+            JobApplication.id,
+            JobApplication.company,
+            JobApplication.job_name,
+            JobApplication.status,
+        )
+        .outerjoin(
+            JobApplication,
+            and_(
+                JobApplication.id == Suggestion.application_id,
+                JobApplication.created_by == user_id,
+            ),
+        )
+        .where(Suggestion.user_id == user_id, *where)
+        .order_by(Suggestion.created_at.desc(), Suggestion.id.desc())
+        .limit(limit)
+    )
+    items = []
+    for s, app_id, company, job_name, app_status in db.execute(q):
+        fields = {
+            f: getattr(s, f) for f in SuggestionRead.model_fields if f != "application"
+        }
+        application = None
+        if app_id is not None:
+            application = SuggestionApplication(
+                id=app_id, company=company, job_name=job_name, status=app_status
+            )
+        items.append(SuggestionRead(**fields, application=application))
+    return items
+
+
+def _item(db: Session, user_id: int, suggestion_id: int) -> SuggestionRead:
+    return _items(db, user_id, Suggestion.id == suggestion_id)[0]
+
+
+@router.get("/suggestions", response_model=SuggestionList)
+def list_suggestions(
+    status: SuggestionStatus = SuggestionStatus.PENDING,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    items = _items(db, user.id, Suggestion.status == status, limit=LIST_LIMIT)
+    return SuggestionList(items=items, pending_count=_pending_count(db, user.id))
+
+
+@router.get("/suggestions/count", response_model=SuggestionCount)
+def count_suggestions(
+    user: User = Depends(get_current_user), db: Session = Depends(get_db)
+):
+    return SuggestionCount(pending=_pending_count(db, user.id))
+
+
+def _lock_user(db: Session, user_id: int) -> bool:
+    """The caller's user row FOR KEY SHARE; False when the account is gone."""
+    with rate_limit.fail_closed(db):
+        return (
+            db.execute(
+                text("SELECT id FROM users WHERE id = :id FOR KEY SHARE"),
+                {"id": user_id},
+            ).first()
+            is not None
+        )
+
+
+def _locked_suggestion(db: Session, user_id: int, suggestion_id: int):
+    return (
+        db.query(Suggestion)
+        .filter(Suggestion.id == suggestion_id, Suggestion.user_id == user_id)
+        .with_for_update()
+        .populate_existing()
+        .first()
+    )
+
+
+def _decided(db: Session, user_id: int, suggestion_id: int) -> SuggestionRead:
+    """Read the answer while the locks are held, then commit. Read after the commit, a queued
+    account delete could cascade the row away first and the read would find nothing."""
+    db.flush()
+    item = _item(db, user_id, suggestion_id)
+    db.commit()
+    return item
+
+
+def _fail(db: Session, code: int, detail: str) -> HTTPException:
+    db.rollback()
+    return HTTPException(status_code=code, detail=detail)
+
+
+@router.post("/suggestions/{suggestion_id}/accept", response_model=SuggestionRead)
+def accept_suggestion(
+    suggestion_id: int,
+    body: Annotated[AcceptBody | None, Body()] = None,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Apply the suggestion to job_applications and mark it accepted, in one transaction.
+
+    Lock order: the user row FOR KEY SHARE, then the target application FOR NO KEY UPDATE
+    (status_change only), then the suggestion FOR UPDATE. Account delete takes the user row first
+    too, so accept and delete serialize there before either holds anything else; application delete
+    locks the application row, then the suggestion rows (ON DELETE SET NULL), the same order as
+    here. POST /suggestions holds the user row FOR NO KEY UPDATE (compatible with KEY SHARE) and its
+    matched applications FOR KEY SHARE (compatible with FOR NO KEY UPDATE). Purge uses SKIP LOCKED.
+    The status re-check runs on the locked, fresh row, so two parallel accepts give one 200 and one
+    409 and create one application."""
+    user_id = user.id  # plain value: a rollback below expires `user`
+    chosen = body.application_id if body is not None else None
+    # 1. Plain columns only: no Suggestion entity is left in the session before the locks.
+    found = None
+    if _in_int4(suggestion_id):
+        found = db.execute(
+            select(Suggestion.type, Suggestion.application_id).where(
+                Suggestion.id == suggestion_id, Suggestion.user_id == user_id
+            )
+        ).first()
+    if found is None:
+        raise _fail(db, 404, "Suggestion not found.")
+    kind, matched_id = found
+
+    # 2. The account may have been deleted since the cookie check.
+    if not _lock_user(db, user_id):
+        raise _fail(db, 401, "Not authenticated")
+
+    # 3. The status change's application, owned by the caller.
+    app_row = None
+    if kind is SuggestionType.STATUS_CHANGE:
+        target = chosen if chosen is not None else matched_id
+        if target is None:
+            raise _fail(db, 422, "Choose an application.")
+        if _in_int4(target):
+            app_row = (
+                db.query(JobApplication)
+                .filter(
+                    JobApplication.id == target, JobApplication.created_by == user_id
+                )
+                .with_for_update(key_share=True)  # FOR NO KEY UPDATE
+                .populate_existing()
+                .first()
+            )
+        if app_row is None:
+            raise _fail(db, 404, "Application not found.")
+    elif chosen is not None:
+        raise _fail(db, 422, "Only a status change takes an application.")
+
+    # 4. The suggestion, locked and fresh: the only status check that counts.
+    s = _locked_suggestion(db, user_id, suggestion_id)
+    if s is None:
+        raise _fail(db, 404, "Suggestion not found.")
+    if s.status != SuggestionStatus.PENDING:
+        raise _fail(db, 409, "Already decided.")
+
+    # 5. The same validators and date filling as POST and PATCH /applications.
+    try:
+        if app_row is not None:
+            apply_update(app_row, ApplicationUpdate(status=s.proposed_status))
+        else:
+            saved = s.type is SuggestionType.DISCOVERED_JOB
+            app_row = create_row(
+                db,
+                user_id,
+                ApplicationCreate(
+                    company=s.company,
+                    job_name=s.job_title,
+                    job_url=s.job_url,
+                    status=ApplicationStatus.SAVED
+                    if saved
+                    else s.proposed_status or ApplicationStatus.APPLIED,
+                    date_applied=None if saved else s.event_date,
+                    mode_of_work=ModeOfWork.ON_SITE,
+                ),
+            )
+    except ValidationError:
+        raise _fail(db, 422, "This suggestion cannot be accepted.") from None
+
+    # 6.
+    s.status = SuggestionStatus.ACCEPTED
+    s.decided_at = _now()
+    s.accepted_application_id = app_row.id
+    return _decided(db, user_id, suggestion_id)
+
+
+@router.post("/suggestions/{suggestion_id}/dismiss", response_model=SuggestionRead)
+def dismiss_suggestion(
+    suggestion_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Pending becomes dismissed; dismissed again is a no-op (decided_at kept); accepted is 409."""
+    user_id = user.id
+    s = (
+        _locked_suggestion(db, user_id, suggestion_id)
+        if _in_int4(suggestion_id)
+        else None
+    )
+    if s is None:
+        raise _fail(db, 404, "Suggestion not found.")
+    if s.status == SuggestionStatus.ACCEPTED:
+        raise _fail(db, 409, "Already decided.")
+    if s.status == SuggestionStatus.PENDING:
+        s.status = SuggestionStatus.DISMISSED
+        s.decided_at = _now()
+    return _decided(db, user_id, suggestion_id)
