@@ -215,6 +215,8 @@ export function InboxScreen() {
     if (n === null) void refreshInboxCount();
     else setInboxCount(Math.max(0, n - 1));
     if (action === "accept") clearCaches();
+    // An accept that created an application changes what the picker offers for other cards.
+    if (action === "accept" && s.type !== "status_change" && !alreadyTracked) reloadChoices();
     toast.success(action === "accept" ? (alreadyTracked ? "Already in your applications" : ACCEPTED[s.type]) : "Dismissed");
   }
 

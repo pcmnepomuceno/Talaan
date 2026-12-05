@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InboxScreen } from "../src/app/(app)/inbox/inbox-screen";
@@ -235,6 +235,37 @@ describe("decisions", () => {
     await waitFor(() => expect(calls(accept(1))).toHaveLength(1));
     expect(JSON.parse(String(calls(accept(1))[0][1]?.body))).toEqual({ application_id: 4 });
     expect(await screen.findByText("Status updated")).toBeTruthy();
+  });
+
+  it.each(["new_application", "discovered_job"])("an accepted %s refreshes the picker's applications", async (type) => {
+    handlers[LIST] = listOf(sug({ type }), sug({ id: 2, type: "status_change", proposed_status: "interviewing", job_title: "Backend developer" }));
+    let n = 0;
+    handlers[APPS] = () => json(200, { items: n++ === 0 ? [] : [app(10, "Acme")], total: n === 1 ? 0 : 1 });
+    handlers[accept(1)] = () => json(200, { ...sug({ status: "accepted" }), already_tracked: false });
+    mount();
+    const c = await screen.findByRole("article", { name: /Frontend developer/ });
+    await waitFor(() => expect(calls(APPS)).toHaveLength(1));
+    await userEvent.click(accepts(c));
+    const select = (await within(card(/Backend developer/)).findByLabelText("Application")) as HTMLSelectElement;
+    await waitFor(() => expect([...select.options].map((o) => o.value)).toContain("10"));
+  });
+
+  it("accepting a status change does not refetch the picker's applications", async () => {
+    handlers[LIST] = listOf(
+      sug({ type: "status_change", proposed_status: "interviewing" }),
+      sug({ id: 2, type: "status_change", proposed_status: "interviewing", job_title: "Backend developer" }),
+    );
+    handlers[APPS] = () => json(200, { items: [app(10, "Acme")], total: 1 });
+    handlers[accept(1)] = () => json(200, { ...sug({ status: "accepted" }), already_tracked: false });
+    mount();
+    const c = await screen.findByRole("article", { name: /Frontend developer/ });
+    const select = (await within(c).findByLabelText("Application")) as HTMLSelectElement;
+    await waitFor(() => expect(select.options.length).toBeGreaterThan(1));
+    await userEvent.selectOptions(select, "10");
+    await userEvent.click(accepts(c));
+    expect(await screen.findByText("Status updated")).toBeTruthy();
+    await act(async () => {});
+    expect(calls(APPS)).toHaveLength(1);
   });
 
   it("hints that the list is cut at 100 applications", async () => {
