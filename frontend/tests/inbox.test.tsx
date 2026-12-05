@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InboxScreen } from "../src/app/(app)/inbox/inbox-screen";
 import { ToastProvider } from "../src/components/toast";
 import { getList, setList } from "../src/lib/cache";
-import { getInboxCount, setInboxCount } from "../src/lib/inbox-count";
+import { getInboxCount, refreshInboxCount, setInboxCount } from "../src/lib/inbox-count";
 import { APPLICATION_GONE } from "../src/lib/suggestions";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }), usePathname: () => "/inbox" }));
@@ -266,6 +266,22 @@ describe("decisions", () => {
     expect(await screen.findByText("Status updated")).toBeTruthy();
     await act(async () => {});
     expect(calls(APPS)).toHaveLength(1);
+  });
+
+  it("a count requested before a dismiss does not overwrite the lower count", async () => {
+    let release!: (r: Response) => void;
+    handlers[COUNT] = () => new Promise<Response>((r) => (release = r));
+    handlers[LIST] = listOf(sug(), sug({ id: 2, job_title: "Backend developer" }));
+    handlers[dismiss(1)] = () => json(200, sug({ status: "dismissed" }));
+    const inFlight = refreshInboxCount();
+    mount();
+    const c = await screen.findByRole("article", { name: /Frontend developer/ });
+    await waitFor(() => expect(getInboxCount()).toBe(2));
+    await userEvent.click(within(c).getByRole("button", { name: "Dismiss" }));
+    await waitFor(() => expect(getInboxCount()).toBe(1));
+    release(json(200, { pending: 2 }));
+    await inFlight;
+    expect(getInboxCount()).toBe(1);
   });
 
   it("hints that the list is cut at 100 applications", async () => {

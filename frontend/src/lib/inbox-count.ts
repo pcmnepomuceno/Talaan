@@ -1,5 +1,5 @@
 // The nav badge's pending count: memory only (never web storage). null = not known yet.
-// A reset (sign-out, account change) bumps a generation, so a count requested before it is dropped.
+// A reset (sign-out, account change) or a local accept/dismiss bumps a generation, so a count requested before it is dropped.
 // No React here: cache.ts (reached from server components) resets it. The hook lives in main-nav.tsx.
 import { suggestionCount } from "./suggestions";
 
@@ -34,4 +34,11 @@ export function refreshInboxCount() {
     },
     () => {},
   );
+}
+
+// A local accept or dismiss wins over any count requested before it.
+export function decrementInboxCount() {
+  generation++;
+  if (count === null) void refreshInboxCount();
+  else setInboxCount(Math.max(0, count - 1));
 }

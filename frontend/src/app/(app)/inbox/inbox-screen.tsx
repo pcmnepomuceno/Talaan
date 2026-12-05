@@ -13,7 +13,7 @@ import { useToast } from "@/components/toast";
 import { clearCaches } from "@/lib/cache";
 import { formatDate } from "@/lib/format";
 import { ApiError, errorMessage } from "@/lib/http";
-import { getInboxCount, refreshInboxCount, setInboxCount } from "@/lib/inbox-count";
+import { decrementInboxCount, refreshInboxCount, setInboxCount } from "@/lib/inbox-count";
 import {
   acceptSuggestion,
   APPLICATION_GONE,
@@ -211,9 +211,7 @@ export function InboxScreen() {
       });
     }
     remove(s.id);
-    const n = getInboxCount();
-    if (n === null) void refreshInboxCount();
-    else setInboxCount(Math.max(0, n - 1));
+    decrementInboxCount();
     if (action === "accept") clearCaches();
     // An accept that created an application changes what the picker offers for other cards.
     if (action === "accept" && s.type !== "status_change" && !alreadyTracked) reloadChoices();
