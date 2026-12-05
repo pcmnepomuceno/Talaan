@@ -83,7 +83,7 @@ accepted_application_id? → Job Applications.id (`ON DELETE SET NULL`), created
   (`char_length(rule_label) <= 60`), `ck_suggestions_from_domain_length` (`char_length(from_domain) <= 100`).
 - UNIQUE `uq_suggestions_user_source_key` (user_id, source_key): a repeat from the same client is dropped.
 - Index `ix_suggestions_user_status_created` (user_id, status, created_at).
-- Never stores an email's subject, body or sender address. Purge: dismissed 90 days and accepted 30 days after decided_at,
+- Never stores an email's subject, body or sender address. Purge: accepted and dismissed 90 days after decided_at,
   pending 60 days after created_at (`app/admin.py`; DECISIONS.md 2026-12-04).
 
 ENUM value lists and column choices are logged in DECISIONS.md (2026-10-20).

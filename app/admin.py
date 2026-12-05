@@ -30,8 +30,7 @@ DEFAULT_EXPIRES_IN = "14d"
 RESET_TOKEN_RETENTION = timedelta(days=7)  # after creation, for used and expired links
 REQUEST_RETENTION = timedelta(days=30)  # invite requests, after creation
 API_TOKEN_RETENTION = timedelta(days=30)  # API tokens, after they expired or were revoked
-SUGGESTION_DISMISSED_RETENTION = timedelta(days=90)  # after decided_at
-SUGGESTION_ACCEPTED_RETENTION = timedelta(days=30)  # after decided_at
+SUGGESTION_DECIDED_RETENTION = timedelta(days=90)  # accepted or dismissed, after decided_at
 SUGGESTION_PENDING_RETENTION = timedelta(days=60)  # after created_at
 MAX_HOURS = 365 * 24
 
@@ -96,9 +95,9 @@ def _delete_in_batches(db: Session, table: str, condition: str, params: dict) ->
 
 def purge(db: Session) -> tuple[int, int, int, int, int, int]:
     """(events, sessions, reset tokens, invite requests, API tokens, suggestions deleted). Suggestions
-    go by status: dismissed ones SUGGESTION_DISMISSED_RETENTION (90 days) after decided_at, so a client
-    re-sending the same source_key within that time still gets a duplicate instead of a new row;
-    accepted ones SUGGESTION_ACCEPTED_RETENTION (30 days) after decided_at; pending ones
+    go by status: accepted or dismissed ones SUGGESTION_DECIDED_RETENTION (90 days) after decided_at, so
+    a client re-sending the same source_key within that time still gets a duplicate instead of a new row;
+    pending ones
     SUGGESTION_PENDING_RETENTION (60 days) after created_at, so stale rows cannot fill the 200-row
     inbox cap and block new ones. API tokens go once they
     expired or were revoked at least API_TOKEN_RETENTION ago (so a token revoked long ago but with a
@@ -142,10 +141,9 @@ def purge(db: Session) -> tuple[int, int, int, int, int, int]:
     )
     suggestions = _delete_in_batches(
         db, "suggestions",
-        "(status = 'dismissed' AND decided_at <= :d90) OR (status = 'accepted' AND decided_at <= :d30) "
+        "(status IN ('dismissed', 'accepted') AND decided_at <= :d90) "
         "OR (status = 'pending' AND created_at <= :d60)",
-        {"d90": now - SUGGESTION_DISMISSED_RETENTION, "d30": now - SUGGESTION_ACCEPTED_RETENTION,
-         "d60": now - SUGGESTION_PENDING_RETENTION},
+        {"d90": now - SUGGESTION_DECIDED_RETENTION, "d60": now - SUGGESTION_PENDING_RETENTION},
     )
     return events, sessions, resets, requests, tokens, suggestions
 

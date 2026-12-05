@@ -26,7 +26,7 @@ describe("privacy page", () => {
       "mailto:pcmnepomuceno@gmail.com",
     );
     expect(document.body.textContent).toContain("Prince Czedrick Nepomuceno");
-    expect(screen.getByText("Last updated 4 December 2026")).toBeTruthy();
+    expect(screen.getByText("Last updated 5 December 2026")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Back to Talaan" }).getAttribute("href")).toBe("/");
   });
 
@@ -74,7 +74,7 @@ describe("privacy page", () => {
         "I can create a password reset link for any account. I only do this when the account's owner asks me to. Using a link changes the password and signs the account out of every device. I cannot see your password. An unused link has no effect on your account.",
       ),
     ).toBeTruthy();
-    expect(screen.getByText("Last updated 4 December 2026")).toBeTruthy();
+    expect(screen.getByText("Last updated 5 December 2026")).toBeTruthy();
   });
 
   it("describes invite requests: what is stored, who sees it, for how long, and that no email is sent", () => {
@@ -134,7 +134,7 @@ describe("privacy page", () => {
       "The same cleanup deletes access tokens 30 days after they expired or were revoked. Attempt limit records from using or creating tokens are removed with the others after 7 days.",
     );
     expect(items).toContain(
-      "The same cleanup deletes pending suggestions 60 days after they arrive, accepted ones 30 days after you accept them, and dismissed ones 90 days after you dismiss them.",
+      "The same cleanup deletes pending suggestions 60 days after they arrive, and accepted or dismissed ones 90 days after you accept or dismiss them.",
     );
   });
 
@@ -142,7 +142,7 @@ describe("privacy page", () => {
     render(<PrivacyPage />);
     expect(
       screen.getByText(
-        "If your own email script or bot sends suggestions to your Inbox, each one stores only the company, job title, proposed status, date, job link (and a hash of it), source, a short rule label and the sender's domain, plus a hash of the script's key for the message (so a repeat is dropped), the type and state, which of your applications it matches, and when it arrived and was accepted or dismissed. It never stores the email's subject, body or sender address. Talaan itself never reads your email. The daily cleanup deletes pending suggestions 60 days after they arrive, accepted ones 30 days after you accept them, and dismissed ones 90 days after you dismiss them (kept that long so the same one doesn't come back). Suggestions are removed with your account.",
+        "If your own email script or bot sends suggestions to your Inbox, each one stores only the company, job title, proposed status, date, job link (and a hash of it), source, a short rule label and the sender's domain, plus a hash of the script's key for the message (so a repeat is dropped), the type and state, which of your applications it matches, and when it arrived and was accepted or dismissed. It never stores the email's subject, body or sender address. Talaan itself never reads your email. The daily cleanup deletes pending suggestions 60 days after they arrive, and accepted or dismissed ones 90 days after you accept or dismiss them (kept that long so the same one doesn't come back). Suggestions are removed with your account.",
       ),
     ).toBeTruthy();
   });

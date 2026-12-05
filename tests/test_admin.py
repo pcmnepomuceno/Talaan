@@ -535,7 +535,7 @@ def suggestion_keys(db):
 
 @pytest.mark.parametrize(
     ("status", "days", "column"),
-    [("dismissed", 90, "decided"), ("accepted", 30, "decided"), ("pending", 60, "created")],
+    [("dismissed", 90, "decided"), ("accepted", 90, "decided"), ("pending", 60, "created")],
 )
 def test_purge_removes_suggestions_at_their_cutoff_and_keeps_one_second_newer(db, clock, user, capsys, status, days, column):
     cutoff, second, old = timedelta(days=days), timedelta(seconds=1), timedelta(days=400)
@@ -555,10 +555,10 @@ def test_purge_keeps_a_recent_pending_suggestion_without_decided_at(db, clock, u
     assert suggestion_keys(db) == {"recent-pending"}
 
 
-def test_purge_removes_an_accepted_suggestion_at_31_days_but_keeps_a_dismissed_one(db, clock, user, capsys):
+def test_purge_keeps_an_accepted_suggestion_at_31_days(db, clock, user, capsys):
     old, age = timedelta(days=400), timedelta(days=31)
     add_suggestion(db, user.id, "accepted", "accepted", created_ago=old, decided_ago=age)
     add_suggestion(db, user.id, "dismissed", "dismissed", created_ago=old, decided_ago=age)
     assert admin.run(db, ["purge"]) == 0
-    assert capsys.readouterr().out.strip().endswith(", 1 suggestions")
-    assert suggestion_keys(db) == {"dismissed"}
+    assert capsys.readouterr().out.strip().endswith(", 0 suggestions")
+    assert suggestion_keys(db) == {"accepted", "dismissed"}

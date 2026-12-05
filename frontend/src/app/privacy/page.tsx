@@ -36,7 +36,7 @@ export default function PrivacyPage() {
         className="mx-auto max-w-[640px] break-words px-4 pt-6 pb-12 text-body text-text-secondary outline-none"
       >
         <h1 className="text-page-title text-text-primary">Privacy</h1>
-        <p className="mt-2">Last updated 4 December 2026</p>
+        <p className="mt-2">Last updated 5 December 2026</p>
 
         <Section title="Who runs Talaan and how to reach me">
           <p>
@@ -103,8 +103,8 @@ export default function PrivacyPage() {
             domain, plus a hash of the script&apos;s key for the message (so a repeat is dropped), the type and state,
             which of your applications it matches, and when it arrived and was accepted or dismissed. It never stores
             the email&apos;s subject, body or sender address. Talaan itself never reads your email. The daily cleanup
-            deletes pending suggestions 60 days after they arrive, accepted ones 30 days after you accept them, and
-            dismissed ones 90 days after you dismiss them (kept that long so the same one doesn&apos;t come back).
+            deletes pending suggestions 60 days after they arrive, and accepted or dismissed ones 90 days after you
+            accept or dismiss them (kept that long so the same one doesn&apos;t come back).
             Suggestions are removed with your account.
           </p>
           <p>
@@ -221,8 +221,8 @@ export default function PrivacyPage() {
               from using or creating tokens are removed with the others after 7 days.
             </li>
             <li>
-              The same cleanup deletes pending suggestions 60 days after they arrive, accepted ones 30 days after you
-              accept them, and dismissed ones 90 days after you dismiss them.
+              The same cleanup deletes pending suggestions 60 days after they arrive, and accepted or dismissed ones 90
+              days after you accept or dismiss them.
             </li>
             <li>
               The same cleanup deletes invite requests created more than 30 days ago. The one exception is a request

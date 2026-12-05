@@ -283,7 +283,7 @@ Optional body `{"application_id": integer | null}` (unknown fields, or a value t
 
 These 422s carry a plain string `detail`, unlike FastAPI's list (a bad body or path id still gives the list).
 
-The daily purge deletes dismissed suggestions 90 days after `decided_at`, accepted ones 30 days after `decided_at` and pending ones 60 days after `created_at` (so stale rows cannot hold the 200 cap). Account deletion removes them all.
+The daily purge deletes accepted and dismissed suggestions 90 days after `decided_at` and pending ones 60 days after `created_at` (so stale rows cannot hold the 200 cap). Account deletion removes them all.
 
 ## Ownership
 Another user's application or interview returns **404, never 403**, so IDs cannot be probed. Ownership checks live in shared dependencies.
