@@ -407,7 +407,7 @@ def accept_suggestion(
     # 6.
     s.status = SuggestionStatus.ACCEPTED
     s.decided_at = _now()
-    s.accepted_application_id = app_row.id
+    s.accepted_application_id = s.application_id = app_row.id
     return _decided(db, user_id, suggestion_id)
 
 

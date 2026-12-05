@@ -340,6 +340,28 @@ def test_accept_matched_status_change_updates_the_application(authed, db, user):
     assert len(apps(db, user.id)) == 1
 
 
+def test_accept_with_another_chosen_application_stores_the_one_acted_on(
+    authed, db, user
+):
+    matched = add_app(db, user.id, company="Acme")
+    chosen = add_app(db, user.id, company="Other")
+    sid = change(db, user.id, matched)
+    body = ok(accept(authed, sid, json={"application_id": chosen}))
+    assert body["accepted_application_id"] == chosen
+    assert body["application"]["id"] == chosen
+    (listed,) = ok(authed.get(f"{URL}?status=accepted"))["items"]
+    assert listed["application"]["id"] == chosen
+
+
+def test_accepted_new_application_shows_the_application_it_created(authed, db, user):
+    sid = add_sug(db, user.id)
+    body = ok(accept(authed, sid))
+    (row,) = apps(db, user.id)
+    assert body["application"]["id"] == row.id
+    (listed,) = ok(authed.get(f"{URL}?status=accepted"))["items"]
+    assert listed["application"]["id"] == row.id
+
+
 def test_accept_unmatched_status_change_with_a_chosen_application(authed, db, user):
     app_id = add_app(db, user.id)
     sid = change(db, user.id)
