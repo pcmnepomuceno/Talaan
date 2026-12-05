@@ -70,18 +70,22 @@ def add_sug(db, user_id, type=SuggestionType.NEW_APPLICATION, **kw):
     return row.id
 
 
-def change(db, user_id, app_id=None, proposed=ApplicationStatus.INTERVIEWING):
+def change(db, user_id, app_id=None, proposed=ApplicationStatus.INTERVIEWING, **kw):
     return add_sug(
         db,
         user_id,
         SuggestionType.STATUS_CHANGE,
         proposed_status=proposed,
         application_id=app_id,
+        **kw,
     )
 
 
-def add_app(db, owner_id, status=ApplicationStatus.APPLIED, company="Acme"):
+def add_app(
+    db, owner_id, status=ApplicationStatus.APPLIED, company="Acme", date_applied=None
+):
     row = JobApplication(
+        date_applied=date_applied,
         company=company,
         job_name="Developer",
         status=status,
@@ -290,6 +294,40 @@ def test_accept_saved_new_application_gets_no_date(authed, db, user):
     (row,) = apps(db, user.id)
     assert row.status == ApplicationStatus.SAVED
     assert row.date_applied is None
+
+
+def test_status_change_from_saved_uses_the_event_date(authed, db, user):
+    app_id = add_app(db, user.id, ApplicationStatus.SAVED)
+    sid = change(
+        db, user.id, app_id, ApplicationStatus.APPLIED, event_date=date(2026, 6, 1)
+    )
+    ok(accept(authed, sid))
+    assert application(db, app_id).date_applied == date(2026, 6, 1)
+
+
+def test_status_change_from_saved_without_event_date_uses_today_pht(authed, db, user):
+    app_id = add_app(db, user.id, ApplicationStatus.SAVED)
+    sid = change(db, user.id, app_id, ApplicationStatus.APPLIED)
+    before = datetime.now(MANILA).date()
+    ok(accept(authed, sid))
+    after = datetime.now(MANILA).date()
+    assert application(db, app_id).date_applied in {before, after}
+
+
+def test_status_change_never_overwrites_an_existing_date(authed, db, user):
+    app_id = add_app(db, user.id, date_applied=date(2026, 5, 1))
+    sid = change(db, user.id, app_id, event_date=date(2026, 6, 1))
+    ok(accept(authed, sid))
+    assert application(db, app_id).date_applied == date(2026, 5, 1)
+
+
+def test_status_change_to_saved_keeps_the_date_empty(authed, db, user):
+    app_id = add_app(db, user.id, ApplicationStatus.SAVED)
+    sid = change(
+        db, user.id, app_id, ApplicationStatus.SAVED, event_date=date(2026, 6, 1)
+    )
+    ok(accept(authed, sid))
+    assert application(db, app_id).date_applied is None
 
 
 def test_accept_matched_status_change_updates_the_application(authed, db, user):

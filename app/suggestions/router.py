@@ -373,7 +373,14 @@ def accept_suggestion(
     # 5. The same validators and date filling as POST and PATCH /applications.
     try:
         if app_row is not None:
-            apply_update(app_row, ApplicationUpdate(status=s.proposed_status))
+            update = {"status": s.proposed_status}
+            if (
+                app_row.date_applied is None
+                and s.proposed_status is not ApplicationStatus.SAVED
+                and s.event_date is not None
+            ):
+                update["date_applied"] = s.event_date
+            apply_update(app_row, ApplicationUpdate(**update))
         else:
             status = (
                 ApplicationStatus.SAVED
