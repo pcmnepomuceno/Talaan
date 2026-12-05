@@ -132,6 +132,10 @@ class SuggestionRead(BaseModel):
     application: SuggestionApplication | None
 
 
+class AcceptRead(SuggestionRead):
+    already_tracked: bool
+
+
 class SuggestionList(BaseModel):
     items: list[SuggestionRead]
     pending_count: int

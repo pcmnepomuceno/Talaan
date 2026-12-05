@@ -31,10 +31,11 @@ from app.auth import rate_limit
 from app.auth.api_tokens import suggestion_writer, unauthorized
 from app.auth.dependencies import get_current_user
 from app.database import get_db
-from app.suggestions.matching import is_tracked, match_application
+from app.suggestions.matching import is_tracked, match_application, tracked_application
 from app.suggestions.models import Suggestion, SuggestionStatus, SuggestionType
 from app.suggestions.schemas import (
     AcceptBody,
+    AcceptRead,
     SuggestionApplication,
     SuggestionCount,
     SuggestionIn,
@@ -271,12 +272,14 @@ def count_suggestions(
     return SuggestionCount(pending=_pending_count(db, user.id))
 
 
-def _lock_user(db: Session, user_id: int) -> bool:
-    """The caller's user row FOR KEY SHARE; False when the account is gone."""
+def _lock_user(db: Session, user_id: int, creating: bool = False) -> bool:
+    """The caller's user row FOR KEY SHARE (FOR NO KEY UPDATE when `creating`); False when the
+    account is gone."""
+    lock = "NO KEY UPDATE" if creating else "KEY SHARE"
     with rate_limit.fail_closed(db):
         return (
             db.execute(
-                text("SELECT id FROM users WHERE id = :id FOR KEY SHARE"),
+                text(f"SELECT id FROM users WHERE id = :id FOR {lock}"),
                 {"id": user_id},
             ).first()
             is not None
@@ -307,7 +310,7 @@ def _fail(db: Session, code: int, detail: str) -> HTTPException:
     return HTTPException(status_code=code, detail=detail)
 
 
-@router.post("/suggestions/{suggestion_id}/accept", response_model=SuggestionRead)
+@router.post("/suggestions/{suggestion_id}/accept", response_model=AcceptRead)
 def accept_suggestion(
     suggestion_id: int,
     body: Annotated[AcceptBody | None, Body()] = None,
@@ -316,11 +319,15 @@ def accept_suggestion(
 ):
     """Apply the suggestion to job_applications and mark it accepted, in one transaction.
 
-    Lock order: the user row FOR KEY SHARE, then the target application FOR NO KEY UPDATE
-    (status_change only), then the suggestion FOR UPDATE. Account delete takes the user row first
+    Lock order: the user row (FOR KEY SHARE for a status_change; FOR NO KEY UPDATE for the types
+    that create, so two creating accepts of one user serialize and the second sees the first's
+    application), then the target application FOR NO KEY UPDATE (status_change) or the already
+    tracked application FOR KEY SHARE (creating types), then the suggestion FOR UPDATE. Account delete takes the user row first
     too, so accept and delete serialize there before either holds anything else; application delete
     locks the application row, then the suggestion rows (ON DELETE SET NULL), the same order as
-    here. POST /suggestions holds the user row FOR NO KEY UPDATE (compatible with KEY SHARE) and its
+    here. A creating accept that finds the user already has the job links to it and creates
+    nothing (`already_tracked`). POST /suggestions holds the user row FOR NO KEY UPDATE (compatible only with a status_change
+    accept's KEY SHARE; a creating accept queues behind a POST) and its
     matched applications FOR KEY SHARE (compatible with FOR NO KEY UPDATE). Purge uses SKIP LOCKED.
     The status re-check runs on the locked, fresh row, so two parallel accepts give one 200 and one
     409 and create one application."""
@@ -330,16 +337,21 @@ def accept_suggestion(
     found = None
     if _in_int4(suggestion_id):
         found = db.execute(
-            select(Suggestion.type, Suggestion.application_id).where(
-                Suggestion.id == suggestion_id, Suggestion.user_id == user_id
-            )
+            select(
+                Suggestion.type,
+                Suggestion.application_id,
+                Suggestion.company,
+                Suggestion.job_title,
+                Suggestion.job_url_key,
+            ).where(Suggestion.id == suggestion_id, Suggestion.user_id == user_id)
         ).first()
     if found is None:
         raise _fail(db, 404, SUGGESTION_GONE)
-    kind, matched_id = found
+    kind, matched_id, company, job_title, url_key = found
+    creating = kind is not SuggestionType.STATUS_CHANGE
 
     # 2. The account may have been deleted since the cookie check.
-    if not _lock_user(db, user_id):
+    if not _lock_user(db, user_id, creating):
         raise _fail(db, 401, "Not authenticated")
 
     # 3. The status change's application, owned by the caller.
@@ -362,6 +374,11 @@ def accept_suggestion(
             raise _fail(db, 404, APPLICATION_GONE)
     elif chosen is not None:
         raise _fail(db, 422, "Only a status change takes an application.")
+    existing = (
+        tracked_application(db, user_id, url_key, company, job_title)
+        if creating
+        else None
+    )
 
     # 4. The suggestion, locked and fresh: the only status check that counts.
     s = _locked_suggestion(db, user_id, suggestion_id)
@@ -371,6 +388,7 @@ def accept_suggestion(
         raise _fail(db, 409, "Already decided.")
 
     # 5. The same validators and date filling as POST and PATCH /applications.
+    already_tracked = False
     try:
         if app_row is not None:
             update = {"status": s.proposed_status}
@@ -381,6 +399,9 @@ def accept_suggestion(
             ):
                 update["date_applied"] = s.event_date
             apply_update(app_row, ApplicationUpdate(**update))
+        elif existing is not None:
+            app_row = db.get(JobApplication, existing, populate_existing=True)
+            already_tracked = True
         else:
             status = (
                 ApplicationStatus.SAVED
@@ -408,7 +429,8 @@ def accept_suggestion(
     s.status = SuggestionStatus.ACCEPTED
     s.decided_at = _now()
     s.accepted_application_id = s.application_id = app_row.id
-    return _decided(db, user_id, suggestion_id)
+    item = _decided(db, user_id, suggestion_id)
+    return AcceptRead(**item.model_dump(), already_tracked=already_tracked)
 
 
 @router.post("/suggestions/{suggestion_id}/dismiss", response_model=SuggestionRead)

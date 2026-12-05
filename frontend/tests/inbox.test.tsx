@@ -166,6 +166,16 @@ describe("decisions", () => {
     expect(getList()).toBeUndefined();
   });
 
+  it("accept of a job already in the applications says so", async () => {
+    handlers[LIST] = listOf(sug());
+    handlers[accept(1)] = () => json(200, { ...sug({ status: "accepted" }), already_tracked: true });
+    mount();
+    const c = await screen.findByRole("article", { name: /Frontend developer/ });
+    await userEvent.click(accepts(c));
+    expect(await screen.findByText("Already in your applications")).toBeTruthy();
+    expect(screen.queryByText("Added to applications")).toBeNull();
+  });
+
   it("removing the last card while an earlier one remains focuses the previous card", async () => {
     handlers[LIST] = listOf(sug(), sug({ id: 2, job_title: "Backend developer" }));
     handlers[dismiss(2)] = () => json(200, sug({ id: 2, status: "dismissed" }));

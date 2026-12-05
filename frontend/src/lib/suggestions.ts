@@ -33,8 +33,9 @@ export const listSuggestions = () => request<{ items: Suggestion[]; pending_coun
 
 export const suggestionCount = async () => (await request<{ pending: number }>("/api/v1/suggestions/count")).pending;
 
+export type Accepted = Suggestion & { already_tracked: boolean };
 export const acceptSuggestion = (id: number, applicationId?: number) =>
-  request<Suggestion>(`/api/v1/suggestions/${id}/accept`, {
+  request<Accepted>(`/api/v1/suggestions/${id}/accept`, {
     method: "POST",
     body: applicationId === undefined ? undefined : { application_id: applicationId },
   });

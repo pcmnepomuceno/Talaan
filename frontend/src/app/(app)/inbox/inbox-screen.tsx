@@ -195,8 +195,9 @@ export function InboxScreen() {
     inFlight.current.add(s.id);
     setBusy((b) => new Set(b).add(s.id));
     setBanner(null);
+    let alreadyTracked = false;
     try {
-      if (action === "accept") await acceptSuggestion(s.id, needsPick(s) ? Number(choice) : undefined);
+      if (action === "accept") alreadyTracked = (await acceptSuggestion(s.id, needsPick(s) ? Number(choice) : undefined)).already_tracked;
       else await dismissSuggestion(s.id);
     } catch (err) {
       onDecisionError(s, err);
@@ -214,7 +215,7 @@ export function InboxScreen() {
     if (n === null) void refreshInboxCount();
     else setInboxCount(Math.max(0, n - 1));
     if (action === "accept") clearCaches();
-    toast.success(action === "accept" ? ACCEPTED[s.type] : "Dismissed");
+    toast.success(action === "accept" ? (alreadyTracked ? "Already in your applications" : ACCEPTED[s.type]) : "Dismissed");
   }
 
   return (

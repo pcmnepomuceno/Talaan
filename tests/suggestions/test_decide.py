@@ -507,9 +507,9 @@ def test_user_row_gone_before_the_lock_is_401(authed, db, user, monkeypatch):
     row lock. The lock finds no row: 401, never a 500."""
     real = suggestions_router._lock_user
 
-    def delete_then_lock(session, user_id):
+    def delete_then_lock(session, user_id, *rest):
         session.execute(text("DELETE FROM users WHERE id = :id"), {"id": user_id})
-        return real(session, user_id)
+        return real(session, user_id, *rest)
 
     monkeypatch.setattr(suggestions_router, "_lock_user", delete_then_lock)
     sid = add_sug(db, user.id)
@@ -646,3 +646,93 @@ def test_no_response_leaks_private_keys_or_other_users_ids(authed, db, user, oth
         found = set(id_values(body))
         assert ("application", theirs_app) not in found, body
         assert ("suggestion", theirs_sug) not in found, body
+
+
+# --- accept never creates a duplicate ---------------------------------------------------------
+
+JOB_URL = "https://jobs.example.com/view/42"
+
+
+def url_sug(db, user_id, type=SuggestionType.NEW_APPLICATION, url=JOB_URL, **kw):
+    return add_sug(db, user_id, type, job_url=url, job_url_key=job_url.key(url), **kw)
+
+
+def add_url_app(db, owner_id, url, company="Acme", job_name="Developer"):
+    row = JobApplication(
+        company=company,
+        job_name=job_name,
+        status=ApplicationStatus.APPLIED,
+        mode_of_work=ModeOfWork.REMOTE,
+        created_by=owner_id,
+        job_url=url,
+        job_url_key=job_url.key(url),
+    )
+    db.add(row)
+    db.commit()
+    return row.id
+
+
+def test_second_accept_of_the_same_job_links_instead_of_creating(authed, db, user):
+    first, second = url_sug(db, user.id), url_sug(db, user.id)
+    one = ok(accept(authed, first))
+    (row,) = apps(db, user.id)
+    two = ok(accept(authed, second))
+    assert len(apps(db, user.id)) == 1
+    assert two["accepted_application_id"] == row.id
+    assert one["already_tracked"] is False
+    assert two["already_tracked"] is True
+
+
+def test_accept_links_to_an_application_added_by_hand(authed, db, user):
+    sid = url_sug(db, user.id)
+    r = authed.post(
+        "/api/v1/applications",
+        json={
+            "company": "Acme",
+            "job_name": "Developer",
+            "job_url": JOB_URL,
+            "status": "applied",
+            "mode_of_work": "remote",
+        },
+    )
+    assert r.status_code == 201, r.text
+    body = ok(accept(authed, sid))
+    assert body["already_tracked"] is True
+    assert body["accepted_application_id"] == r.json()["id"]
+    assert len(apps(db, user.id)) == 1
+
+
+def test_another_users_identical_application_never_matches(authed, db, user, other):
+    add_url_app(db, other.id, JOB_URL)
+    sid = url_sug(db, user.id)
+    body = ok(accept(authed, sid))
+    assert body["already_tracked"] is False
+    assert len(apps(db, user.id)) == 1
+
+
+def test_accepted_discovered_job_links_to_a_tracked_application(authed, db, user):
+    app_id = add_app(db, user.id, ApplicationStatus.SAVED)  # same company and title
+    sid = add_sug(db, user.id, SuggestionType.DISCOVERED_JOB)
+    body = ok(accept(authed, sid))
+    assert body["already_tracked"] is True
+    assert body["accepted_application_id"] == app_id
+    assert len(apps(db, user.id)) == 1
+
+
+def test_url_match_beats_company_and_title(authed, db, user):
+    add_url_app(
+        db, user.id, "https://other.example.com/a"
+    )  # same company and title, older
+    by_url = add_url_app(db, user.id, JOB_URL, company="Other", job_name="Other")
+    sid = url_sug(db, user.id)
+    body = ok(accept(authed, sid))
+    assert body["accepted_application_id"] == by_url
+    assert len(apps(db, user.id)) == 2
+
+
+def test_two_applications_with_the_same_url_link_the_older_one(authed, db, user):
+    older = add_url_app(db, user.id, JOB_URL)
+    add_url_app(db, user.id, JOB_URL)
+    body = ok(accept(authed, url_sug(db, user.id)))
+    assert body["accepted_application_id"] == older
+    assert len(apps(db, user.id)) == 2

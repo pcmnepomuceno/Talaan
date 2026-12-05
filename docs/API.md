@@ -269,16 +269,17 @@ A suggestion item: `{"id", "type", "status", "company", "job_title", "proposed_s
 Optional body `{"application_id": integer | null}` (unknown fields, or a value that is not a JSON integer, are 422). Applies the suggestion and marks it accepted, in one transaction, through the same create and update path (and validators) as `POST` and `PATCH /applications`:
 - `new_application`: creates an application with `company`, `job_name` from `job_title`, `job_url`, `status` = `proposed_status` or `applied`, `date_applied` = `event_date` (filled with today when empty, as on create) and `mode_of_work` `on_site`.
 - `discovered_job`: the same, with `status` `saved` and no `date_applied` (`event_date` is ignored).
+- For `new_application` and `discovered_job`, when the caller already has the job (an application with the same URL key first, otherwise the same company and job title, case-insensitive; the oldest wins), nothing is created: the suggestion is accepted and linked to that application, which is left as it is (a `saved` one is not moved to `applied`), and `already_tracked` is `true`.
 - `status_change`: sets the application's `status` to `proposed_status`. The target is `application_id` from the body when given, otherwise the matched one. A proposed status equal to the current one changes nothing on the application; the suggestion is still accepted.
 
-`200` with the item (`status` `accepted`, `decided_at` and `accepted_application_id` set). Errors, in the order they are checked:
+`200` with the item (`status` `accepted`, `decided_at` and `accepted_application_id` set) plus `already_tracked` (boolean; `true` only when a creating accept linked to an existing application). The list and dismiss responses do not have `already_tracked`. Errors, in the order they are checked:
 - `404 {"detail": "Suggestion not found."}`: missing, another user's, or an id out of range.
 - `401 {"detail": "Not authenticated"}`: the account was deleted after the cookie check. `503` when the user row lock cannot reach the database.
 - `422 {"detail": "Choose an application."}`: a `status_change` with no `application_id` and no match.
 - `404 {"detail": "Application not found."}`: the chosen or matched application is missing, deleted or not the caller's; nothing changes.
 - `422 {"detail": "Only a status change takes an application."}`: `application_id` on another type.
 - `404 {"detail": "Suggestion not found."}`: the suggestion was removed (for example purged) during the request.
-- `409 {"detail": "Already decided."}`: it is no longer pending. Of two accepts of the same suggestion, one gets 200 and the other 409, and only one application is created.
+- `409 {"detail": "Already decided."}`: it is no longer pending. Of two accepts of the same suggestion, one gets 200 and the other 409, and only one application is created. Two accepts of different suggestions for the same job also create one application: creating accepts take the user row `FOR NO KEY UPDATE`, so they run one at a time and the second finds the first's row.
 - `422 {"detail": "This suggestion cannot be accepted."}`: the stored values fail the application validators.
 
 These 422s carry a plain string `detail`, unlike FastAPI's list (a bad body or path id still gives the list).
