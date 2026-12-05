@@ -279,6 +279,19 @@ def test_accept_discovered_job_is_saved_without_a_date(authed, db, user):
     assert row.date_applied is None
 
 
+def test_accept_saved_new_application_gets_no_date(authed, db, user):
+    sid = add_sug(
+        db,
+        user.id,
+        proposed_status=ApplicationStatus.SAVED,
+        event_date=date(2026, 6, 1),
+    )
+    ok(accept(authed, sid))
+    (row,) = apps(db, user.id)
+    assert row.status == ApplicationStatus.SAVED
+    assert row.date_applied is None
+
+
 def test_accept_matched_status_change_updates_the_application(authed, db, user):
     app_id = add_app(db, user.id)
     sid = change(db, user.id, app_id)

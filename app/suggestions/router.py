@@ -375,7 +375,11 @@ def accept_suggestion(
         if app_row is not None:
             apply_update(app_row, ApplicationUpdate(status=s.proposed_status))
         else:
-            saved = s.type is SuggestionType.DISCOVERED_JOB
+            status = (
+                ApplicationStatus.SAVED
+                if s.type is SuggestionType.DISCOVERED_JOB
+                else s.proposed_status or ApplicationStatus.APPLIED
+            )
             app_row = create_row(
                 db,
                 user_id,
@@ -383,10 +387,10 @@ def accept_suggestion(
                     company=s.company,
                     job_name=s.job_title,
                     job_url=s.job_url,
-                    status=ApplicationStatus.SAVED
-                    if saved
-                    else s.proposed_status or ApplicationStatus.APPLIED,
-                    date_applied=None if saved else s.event_date,
+                    status=status,
+                    date_applied=None
+                    if status is ApplicationStatus.SAVED
+                    else s.event_date,
                     mode_of_work=ModeOfWork.ON_SITE,
                 ),
             )
