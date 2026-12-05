@@ -31,7 +31,7 @@
 //     moves, and changeStatus brackets the PATCH with beginMove()/endMove() (see listFresh).
 // Each of these sets the new state before notifying listeners, in one synchronous call, so no
 // caller has to win a race against React's next render.
-import { setInboxCount } from "./inbox-count";
+import { resetInboxCount } from "./inbox-count";
 import { type AgendaInterview, type Application, FOLLOW_UP, type Interview, type ListRow } from "./types";
 
 // nextOffset = the server offset of the next page: offset + rows the server sent, which can be more
@@ -143,7 +143,7 @@ export const listsSettled = () => (moving === 0 ? Promise.resolve() : new Promis
  * Also forgets the inbox badge count, so the next user never sees the last one's.
  */
 export function resetCaches() {
-  setInboxCount(null);
+  resetInboxCount();
   moving = 0;
   releaseWaiters();
   clearCaches();
