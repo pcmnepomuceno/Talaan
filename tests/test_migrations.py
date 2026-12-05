@@ -186,3 +186,41 @@ def test_api_tokens_migration_round_trip():
         run_alembic(command.upgrade, "head")
         with engine.begin() as conn:
             conn.execute(text("DELETE FROM users WHERE email = :e"), {"e": email})
+
+
+def test_suggestions_migration_round_trip():
+    print("migration test database:", engine.url.render_as_string(hide_password=True))
+    before, rev = "c9e4a7b2d153", "d5f2b8c41a96"
+    email = "mig-suggestion@example.com"
+
+    def state():
+        with engine.connect() as conn:
+            types = conn.execute(text(
+                "SELECT count(*) FROM pg_type WHERE typname IN ('suggestion_type', 'suggestion_status')"
+            )).scalar()
+        return inspect(engine).has_table("suggestions"), types
+
+    try:
+        run_alembic(command.downgrade, before)
+        assert state() == (False, 0)
+        run_alembic(command.upgrade, rev)
+        assert state() == (True, 2)
+        with engine.begin() as conn:
+            uid = conn.execute(
+                text("INSERT INTO users (email, password_hash, account_name) VALUES (:e, 'x', 'mig') RETURNING id"),
+                {"e": email},
+            ).scalar()
+            conn.execute(
+                text(
+                    "INSERT INTO suggestions (user_id, type, company, job_title, proposed_status, source, source_key)"
+                    " VALUES (:u, 'status_change', 'Acme', 'Dev', 'interviewing', 'api', 'k')"
+                ),
+                {"u": uid},
+            )
+            assert conn.execute(text("SELECT status FROM suggestions WHERE user_id = :u"), {"u": uid}).scalar() == "pending"
+        run_alembic(command.downgrade, before)
+        assert state() == (False, 0)
+    finally:
+        run_alembic(command.upgrade, "head")
+        with engine.begin() as conn:
+            conn.execute(text("DELETE FROM users WHERE email = :e"), {"e": email})

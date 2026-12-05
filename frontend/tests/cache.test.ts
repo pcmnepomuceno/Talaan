@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cacheVersion, clearCaches, clearDetail, detailStamp, getDetail, getList, listFresh, listStale, listStamp, onApplicationStored, onCachesCleared, patchList, replaceDetail, resetCaches, setDetail, setList, storeApplication } from "../src/lib/cache";
 import { makeApp } from "./helpers/fake-api";
+import { getInboxCount, setInboxCount } from "../src/lib/inbox-count";
 import { deleteAccount, login, logout } from "../src/lib/auth";
 
 const entry = { items: [], total: 0, nextOffset: 0 };
@@ -281,4 +282,10 @@ it("setList clears the stale mark, and so do clearCaches and resetCaches", () =>
   expect(listStale("follow_up")).toBe(false);
   withFollowUp(); // a new entry after a clear starts fresh
   expect(listStale("follow_up")).toBe(false);
+});
+
+it("resetCaches forgets the inbox count", () => {
+  setInboxCount(3);
+  resetCaches();
+  expect(getInboxCount()).toBeNull();
 });
