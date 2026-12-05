@@ -478,11 +478,48 @@ def test_omitted_source_key_derives_from_the_url(client, db, user, token):
     b = item(2, source_key=..., job_url="https://JOBS.example.com/view/1/?gclid=x#top")
     assert statuses(post(client, token, [a, b])) == ["created", "duplicate"]
     (row,) = rows(db, user.id)
-    derived = "url:" + job_url.key("https://jobs.example.com/view/1")
+    derived = "url:new_application::" + job_url.key("https://jobs.example.com/view/1")
     assert row.source_key == hashlib.sha256(derived.encode()).hexdigest()
     # stored as sent
     assert row.job_url == "https://jobs.example.com/view/1?utm_source=mail"
     assert row.job_url_key == job_url.key(row.job_url)
+
+
+U = "https://jobs.example.com/view/9"
+
+
+def keyless(**kw):
+    return item(source_key=..., job_url=U, **kw)
+
+
+def test_keyless_discovered_job_then_new_application_are_both_created(client, token):
+    assert statuses(post(client, token, [keyless(type="discovered_job")])) == [
+        "created"
+    ]
+    assert statuses(post(client, token, [keyless()])) == ["created"]
+
+
+def test_keyless_status_changes_to_different_statuses_are_both_created(client, token):
+    a = keyless(type="status_change", proposed_status="interviewing")
+    b = keyless(type="status_change", proposed_status="offered")
+    assert statuses(post(client, token, [a])) == ["created"]
+    assert statuses(post(client, token, [b])) == ["created"]
+
+
+def test_keyless_same_event_twice_is_a_duplicate(client, token):
+    a = keyless(type="status_change", proposed_status="offered")
+    assert statuses(post(client, token, [a])) == ["created"]
+    assert statuses(post(client, token, [a])) == ["duplicate"]
+
+
+def test_keyless_keys_differ_across_types(client, db, user, token):
+    for kw in (
+        {"type": "new_application"},
+        {"type": "discovered_job"},
+        {"type": "status_change", "proposed_status": "offered"},
+    ):
+        assert statuses(post(client, token, [keyless(**kw)])) == ["created"]
+    assert len({r.source_key for r in rows(db, user.id)}) == 3
 
 
 def test_omitted_source_key_without_url_is_rejected(client, token):

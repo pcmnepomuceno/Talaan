@@ -237,7 +237,7 @@ Item fields (unknown fields are rejected, so there is no `subject`, `body` or em
 - `event_date`: optional `YYYY-MM-DD`, from 2000-01-01 to tomorrow in Philippine time.
 - `job_url`: optional; the rules of an application's `job_url` (see Job posting URL): `http` or `https`, at most 2,000 characters, trimmed, stored as sent; blank means none.
 - `source`: required; `gmail_script`, `job_alert`, `discord` or `api`.
-- `source_key`: the client's id for the event (for example a message id plus a rule), trimmed, 1 to 200 characters. Optional when `job_url` is present: the server then uses `url:` plus the SHA-256 hex of the normalized URL (the normalization under Job posting URL), so the same posting with other tracking parameters or a fragment gets the same key. With neither, the item is rejected.
+- `source_key`: the client's id for the event (for example a message id plus a rule), trimmed, 1 to 200 characters. Optional when `job_url` is present: the server then derives `url:<type>:<proposed_status or empty>:<sha256 hex of the normalized URL>` (the normalization under Job posting URL; the status is included only for `status_change`), so the same posting with other tracking parameters or a fragment gets the same key, while different events for one job (another type, or another status for a `status_change`) do not collide. The event date is not part of the key, so the same type, status and URL re-sent on another date is a duplicate by design. With neither, the item is rejected.
 - `rule_label`: optional; trimmed, 1 to 60 characters.
 - `from_domain`: optional; the sender's domain, trimmed and lowercased, at most 100 characters, a hostname such as `jobstreet.com`.
 

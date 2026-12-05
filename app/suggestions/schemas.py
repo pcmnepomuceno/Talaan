@@ -101,7 +101,15 @@ class SuggestionIn(BaseModel):
             url = info.data["job_url"]
             if not url:
                 raise ValueError("Required when there is no job_url.")
-            v = "url:" + job_url.key(url)
+            # The type and status keep different events for one job apart; the event date is
+            # deliberately not part of the key.
+            kind = info.data.get("type")
+            status = (
+                info.data.get("proposed_status")
+                if kind is SuggestionType.STATUS_CHANGE
+                else None
+            )
+            v = f"url:{kind.value if kind else ''}:{status.value if status else ''}:{job_url.key(url)}"
         return v
 
 
