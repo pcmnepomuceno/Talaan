@@ -245,7 +245,7 @@ Every text field rejects a NUL or a lone surrogate (never stripped). The server 
 
 `200 {"results": [{"index", "status", "id"?, "errors"?}]}`: one result per item, in input order (`index` counts from 0). For each item the first rule that applies decides its `status`:
 1. `rejected`, with `errors: [{"field", "reason"}]`: the item failed validation. `field` is the field name, or `null` when the item is not a JSON object or carries an unknown field (an unknown field's name is never echoed). `reason` is the validator's fixed message and never contains the submitted value.
-2. `duplicate`: this user already has a suggestion with the same `source_key`, in any status (a dismissed one is kept 90 days, so it cannot come back in that time), or an earlier item in the same batch with that key was stored.
+2. `duplicate`: this user already has a suggestion with the same `source_key`, in any status (an accepted or dismissed one is kept 90 days, so it cannot come back in that time; a pending one is purged 60 days after it arrived, so a script's search window must be 60 days or shorter, otherwise an event whose pending row was purged comes back as a new card), or an earlier item in the same batch with that key was stored.
 3. `already_tracked` (`new_application` and `discovered_job` only): the user already has an application with the same URL key, or with the same company and job title (case-insensitive). Nothing is stored.
 4. `inbox_full`: the user already has 200 pending suggestions. Nothing is stored. **Retry later, and do not mark the source as processed**: the event is not in Talaan.
 5. `created`, with `id`: stored as pending.
