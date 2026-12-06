@@ -16,6 +16,7 @@ from app.applications import router as applications
 from app.auth import admin_invites, api_tokens, invite_requests, password_resets
 from app.auth import router as auth
 from app.export import router as export
+from app.imports import router as imports
 from app.interviews import router as interviews
 from app.suggestions import router as suggestions
 from app.users import router as users
@@ -69,3 +70,4 @@ app.include_router(interviews.router, prefix="/api/v1")
 app.include_router(applications.router, prefix="/api/v1")
 app.include_router(export.router, prefix="/api/v1")
 app.include_router(suggestions.router, prefix="/api/v1")
+app.include_router(imports.router, prefix="/api/v1")
