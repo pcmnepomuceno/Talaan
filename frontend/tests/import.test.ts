@@ -333,6 +333,19 @@ describe("errors", () => {
     expect(importErrorMessage(new TypeError("x"), [0], "commit").message).toMatch(/check Applications/);
   });
 
+  it.each([502, 503, 504])("a commit answered %i may have gone through, so it says to check Applications", (status) => {
+    const gateway = new ApiError(status, "Bad gateway");
+    expect(importErrorMessage(gateway, [0], "commit").message).toMatch(/check Applications before trying again/);
+    expect(importErrorMessage(gateway, [0]).message).toMatch(/check Applications before trying again/);
+    expect(importErrorMessage(gateway, [0], "preview").message).not.toMatch(/check Applications/); // a preview writes nothing
+  });
+
+  it("a 500 on commit was rolled back, so it does not say to check Applications", () => {
+    const e = new ApiError(500, "Server error");
+    expect(importErrorMessage(e, [0], "commit").message).not.toMatch(/check Applications/);
+    expect(importErrorMessage(e, [0], "preview").message).not.toMatch(/check Applications/);
+  });
+
   it("413, 409, 429 and 422 get their own messages", async () => {
     expect(importErrorMessage(await fail(413, { detail: "Request body is too large." }), [0]).message).toMatch(/too much to send/i);
     const nine = "You can have at most 2000 applications. Import fewer rows.";

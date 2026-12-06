@@ -360,6 +360,13 @@ describe("commit", () => {
     expect(screen.getByText("1 of 1 rows ticked")).toBeTruthy();
   });
 
+  it("a commit answered 503 says the import may have gone through", async () => {
+    commit = () => new Response(JSON.stringify({ detail: "Service unavailable" }), { status: 503 });
+    await toPreview(A);
+    await userEvent.click(importButton());
+    expect(await screen.findByText(/check Applications before trying again/)).toBeTruthy();
+  });
+
   it("does not send twice on a double click", async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));

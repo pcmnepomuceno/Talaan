@@ -218,8 +218,8 @@ export type CommitResult = {
 
 export const commitImport = (body: { items: CommitItem[] }): Promise<CommitResult> => send<CommitResult>("/api/v1/import", body.items);
 
-// A commit with no answer (a network error or a timeout) may still have been committed by the server, and a blind
-// retry could create the rows sent with allow_duplicate a second time, so say so instead of "Try again".
+// A commit with no answer (a network error, a timeout, or a 502, 503 or 504 from the proxy) may still have been
+// committed by the server, and a blind retry could create the rows sent with allow_duplicate a second time, so say so instead of "Try again".
 const LOST_COMMIT = "No answer from the server. The import may have gone through: check Applications before trying again.";
 
 /** The user-facing text for a failed preview or commit, and (for a 422) which row and field. `rowOf`
@@ -231,7 +231,7 @@ export function importErrorMessage(e: unknown, rowOf: number[], phase: "preview"
     if (e instanceof Error && e.message === TOO_MUCH) return { message: tooMuch, issues: [] };
     return { message: phase === "commit" ? LOST_COMMIT : "Something went wrong. Try again.", issues: [] };
   }
-  if (e.status === 0 && phase === "commit") return { message: LOST_COMMIT, issues: [] };
+  if (phase === "commit" && (e.status === 0 || e.status === 502 || e.status === 503 || e.status === 504)) return { message: LOST_COMMIT, issues: [] };
   if (e.status === 413) return { message: tooMuch, issues: [] };
   if (e.status === 409) return { message: e.detail, issues: [] }; // our own fixed text
   if (e.status === 422) {
