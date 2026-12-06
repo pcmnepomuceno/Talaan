@@ -136,6 +136,13 @@ describe("preview", () => {
     expect(screen.getByText("1 of 3 rows ticked")).toBeTruthy();
   });
 
+  it("says that only reloading or closing the tab is guarded", async () => {
+    await toPreview(A);
+    expect(
+      screen.getByText("Reloading or closing the tab asks first. Leaving this screen another way drops the preview."),
+    ).toBeTruthy();
+  });
+
   it("ticking a tracked row sends allow_duplicate", async () => {
     preview = (b) => json(200, flags(b.items, { 0: { tracked: true } }));
     await toPreview(A);

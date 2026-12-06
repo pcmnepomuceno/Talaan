@@ -178,6 +178,9 @@ export function ImportScreen() {
             <p className="text-body text-text-secondary">
               Check each row, fix what needs it, and tick the ones to import. Rows you leave unticked are not saved.
             </p>
+            <p className="text-caption text-text-muted">
+              Reloading or closing the tab asks first. Leaving this screen another way drops the preview.
+            </p>
             {ignored.length > 0 && <p className="text-caption text-text-muted">Ignored columns: {ignored.join(", ")}.</p>}
             {banner && (
               <Banner title={banner.message}>
