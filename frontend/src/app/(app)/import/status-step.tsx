@@ -103,6 +103,7 @@ export function StatusStep({ words, choices, hasStatus, hasDate, date, busy, onC
           value={date}
           disabled={busy}
           error={dateError}
+          alert
           onChange={(e) => onDate(e.target.value)}
         />
       )}

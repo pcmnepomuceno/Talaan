@@ -878,6 +878,11 @@ describe("status step", () => {
       expect(described(date())).toContain(ERR_REQUIRED);
     });
 
+    it("announces the date error as an alert", async () => {
+      await noDate(row("Acme Test Co", "Engineer", "Submitted"));
+      expect(screen.getAllByRole("alert").map((a) => a.textContent)).toContainEqual(expect.stringContaining(ERR_REQUIRED));
+    });
+
     it("is not required when every status is saved", async () => {
       await noDate(row("Acme Test Co", "Engineer", "Submitted"));
       await userEvent.selectOptions(sel("Submitted"), "saved");
