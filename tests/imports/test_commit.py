@@ -246,6 +246,25 @@ def test_1995_plus_5_is_fine(client, db, me):
     assert count(db, me) == 2000
 
 
+def test_1995_plus_6_is_409_and_writes_nothing(client, db, me):
+    seed(db, me, 1995)
+    assert post(client, [row(i) for i in range(6)]).status_code == 409
+    assert count(db, me) == 1995
+
+
+def test_a_user_over_the_cap_can_still_import_rows_that_are_all_skipped(client, db, me):
+    seed(db, me, 1999)
+    add_app(db, me, job_name="Engineer 0")
+    add_app(db, me, job_name="Engineer 1")  # 2001 in all
+    r = post(client, [row(0, job_url=...), row(1, job_url=...)])
+    assert r.status_code == 200, r.text
+    assert r.json()["created"] == 0
+    assert [(x["status"], x["reason"]) for x in r.json()["results"]] == [
+        ("skipped", "tracked")
+    ] * 2
+    assert count(db, me) == 2001
+
+
 def test_skipped_rows_do_not_count_toward_the_cap(client, db, me):
     seed(db, me, 1995)
     add_app(db, me, job_name="Engineer 0")  # 1996

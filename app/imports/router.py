@@ -185,7 +185,7 @@ def commit(
         .select_from(JobApplication)
         .where(JobApplication.created_by == user_id)
     )
-    if existing + len(todo) > MAX_APPLICATIONS:
+    if todo and existing + len(todo) > MAX_APPLICATIONS:
         db.rollback()
         raise HTTPException(status_code=409, detail=CAP_MESSAGE)
 
