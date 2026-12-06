@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FIELDS } from "../src/lib/import";
-import { guessColumns, normHeader, type Target } from "../src/lib/import-map";
+import { dateOrder, guessColumns, guessStatus, normHeader, normMode, parseDate, type Target } from "../src/lib/import-map";
 
 const ALIASES: Record<Exclude<Target, "ignore">, string[]> = {
   company: ["company", "Company Name", "employer", "organization", "organisation"],
@@ -52,5 +52,122 @@ describe("guessColumns", () => {
     expect(
       guessColumns(["Company", "Role", "Status", "Applied Date", "Latest Update Date", "Platform / Source", "Notes / Next Steps"]),
     ).toEqual(["company", "job_name", "status", "date_applied", "ignore", "source", "remarks"]);
+  });
+});
+
+const STATUS_WORDS: Record<string, string[]> = {
+  saved: ["saved", "wishlist", "bookmarked", "to apply"],
+  applied: ["applied", "submitted", "sent", "pending", "under review", "in review", "viewed", "action required", "application submitted"],
+  screening: ["screening", "exam", "assessment", "phone screen", "technical exam"],
+  interviewing: ["interviewing"],
+  rejected: ["rejected", "declined", "not selected", "unsuccessful"],
+  withdrawn: ["withdrawn", "cancelled", "canceled", "offer declined", "offer withdrawn"],
+  ghosted: ["ghosted", "no response"],
+  accepted: ["accepted", "offer accepted", "hired"],
+  offered: ["offered", "offer", "job offer", "offer received", "offer extended"],
+};
+
+describe("guessStatus", () => {
+  for (const [status, words] of Object.entries(STATUS_WORDS))
+    for (const w of words)
+      it(`maps "${w}" to ${status}`, () => {
+        expect(guessStatus(w)).toBe(status);
+      });
+
+  it("gives an interview prefix interviewing, even with an exam word", () => {
+    expect(guessStatus("Interview / Exam")).toBe("interviewing");
+    expect(guessStatus("Interview scheduled")).toBe("interviewing");
+  });
+
+  it("has no offer prefix, so a longer offer phrase stays unknown", () => {
+    expect(guessStatus("Offer pending review")).toBeNull();
+  });
+
+  it("is not an interview prefix when the word comes later", () => {
+    expect(guessStatus("1st interview")).toBeNull();
+  });
+
+  it("ignores case and spacing", () => {
+    expect(guessStatus("Under Review")).toBe("applied");
+    expect(guessStatus("  OFFER  ")).toBe("offered");
+  });
+
+  it("gives null for blank and unknown words", () => {
+    expect(guessStatus("")).toBeNull();
+    expect(guessStatus("   ")).toBeNull();
+    expect(guessStatus("blah")).toBeNull();
+  });
+});
+
+describe("normMode", () => {
+  const MODES = {
+    on_site: ["on site", "onsite", "office", "in office", "in person", "On-site", "on_site"],
+    remote: ["remote", "wfh", "WFH", "work from home"],
+    hybrid: ["hybrid", "Hybrid"],
+  };
+  for (const [mode, words] of Object.entries(MODES))
+    for (const w of words)
+      it(`maps "${w}" to ${mode}`, () => {
+        expect(normMode(w)).toBe(mode);
+      });
+
+  it("gives null for anything else", () => {
+    expect(normMode("flexible")).toBeNull();
+    expect(normMode("")).toBeNull();
+  });
+});
+
+describe("parseDate", () => {
+  it.each([
+    ["2026-10-14", "2026-10-14"],
+    ["2026/10/14", "2026-10-14"],
+    [" 2026-10-14 ", "2026-10-14"],
+    ["Oct 14, 2026", "2026-10-14"],
+    ["October 14 2026", "2026-10-14"],
+    ["14 Oct 2026", "2026-10-14"],
+    ["14 October 2026", "2026-10-14"],
+    ["Sept 3, 2026", "2026-09-03"],
+    ["14/10/2026", "2026-10-14"],
+    ["10/14/2026", "2026-10-14"],
+    ["14-10-2026", "2026-10-14"],
+    ["14.10.2026", "2026-10-14"],
+    ["05/05/2026", "2026-05-05"],
+  ])("reads %s", (s, day) => {
+    expect(parseDate(s)).toBe(day);
+  });
+
+  it("refuses an ambiguous day and month without an order", () => {
+    expect(parseDate("03/04/2026")).toBeNull();
+  });
+
+  it("reads an ambiguous day and month in the given order", () => {
+    expect(parseDate("03/04/2026", "dmy")).toBe("2026-04-03");
+    expect(parseDate("03/04/2026", "mdy")).toBe("2026-03-04");
+  });
+
+  it.each(["Oct 14", "14/10/26", "2026-02-30", "31/02/2026", "garbage", ""])("gives null for %s", (s) => {
+    expect(parseDate(s)).toBeNull();
+  });
+});
+
+describe("dateOrder", () => {
+  it("settles day/month from a day above 12", () => {
+    expect(dateOrder(["14/10/2026", "03/04/2026"])).toEqual({ order: "dmy", conflict: false, ambiguous: 1 });
+  });
+
+  it("settles month/day from a second part above 12", () => {
+    expect(dateOrder(["10/14/2026", "03/04/2026"])).toEqual({ order: "mdy", conflict: false, ambiguous: 1 });
+  });
+
+  it("reports a conflict when both kinds appear", () => {
+    expect(dateOrder(["14/10/2026", "10/14/2026"])).toEqual({ order: null, conflict: true, ambiguous: 0 });
+  });
+
+  it("leaves the order open when nothing settles it", () => {
+    expect(dateOrder(["03/04/2026", "2026-01-01"])).toEqual({ order: null, conflict: false, ambiguous: 1 });
+  });
+
+  it("ignores non-numeric values and equal parts", () => {
+    expect(dateOrder(["Oct 14, 2026", "garbage", "05/05/2026"])).toEqual({ order: null, conflict: false, ambiguous: 0 });
   });
 });
