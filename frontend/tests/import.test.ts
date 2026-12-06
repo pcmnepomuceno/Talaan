@@ -135,6 +135,20 @@ describe("rows", () => {
     expect(one("A,B,saved,remote,,31/12/2026,").errors.date_applied).toBeDefined();
   });
 
+  it.each(["saved", "applied"])("a pasted date that is not YYYY-MM-DD is blanked and kept as text (%s)", (status) => {
+    const r = one(`A,B,${status},remote,,10/06/2026,`);
+    expect(r.date_applied).toBe("");
+    expect(r.pastedDate).toBe("10/06/2026");
+    expect(r.errors.date_applied).toBeDefined();
+    expect(validateRow({ ...r, date_applied: "2026-06-10" }, TODAY).date_applied).toBeUndefined();
+  });
+
+  it("a valid or empty pasted date has no pastedDate", () => {
+    expect(one("A,B,applied,remote,,2026-06-10,").pastedDate).toBeNull();
+    expect(one("A,B,saved,remote,,,").pastedDate).toBeNull();
+    expect(one("A,B,applied,remote,,1999-12-31,").date_applied).toBe("1999-12-31");
+  });
+
   it("validateRow re-checks after an edit", () => {
     const r = one("A,B,under review,remote,,,");
     expect(validateRow({ ...r, status: "saved" }, TODAY)).toEqual({});

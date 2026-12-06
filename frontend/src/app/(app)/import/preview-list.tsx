@@ -110,13 +110,15 @@ export function PreviewList({ rows, ticked, notes, disabled, onTick, onEdit }: P
                   </option>
                 ))}
               </Select>
-              {/* A date the browser cannot show (not YYYY-MM-DD) reads as empty here; the error above says why. */}
+              {/* A pasted date that is not a real YYYY-MM-DD was blanked at parse time; the pasted text shows under the input
+                  and the row needs a fix until a valid date is picked. */}
               <TextField
                 label="Date applied"
                 aria-label={`Date applied, row ${n}`}
                 type="date"
                 className="min-w-40 flex-1"
                 value={isDay(r.date_applied) ? r.date_applied : ""}
+                helper={r.pastedDate ? `Pasted: ${r.pastedDate}` : undefined}
                 disabled={disabled}
                 onChange={(e) => edit({ date_applied: e.target.value })}
               />

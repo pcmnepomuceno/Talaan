@@ -160,11 +160,25 @@ describe("preview", () => {
 
   it("fixing a bad date enables the import", async () => {
     await toPreview("Acme Test Co,Engineer,applied,remote,,10/06/2026,");
-    expect(screen.getByText("Date applied: Use YYYY-MM-DD, a real date.")).toBeTruthy();
+    expect(screen.getByText("Date applied: Pick a date: the pasted one is not YYYY-MM-DD.")).toBeTruthy();
     await userEvent.click(tick(1));
     expect(importButton().disabled).toBe(true);
     fireEvent.change(screen.getByLabelText("Date applied, row 1"), { target: { value: "2026-06-10" } });
     expect(importButton().disabled).toBe(false);
+  });
+
+  it("a pasted date that is not YYYY-MM-DD shows as text and needs a pick, even when saved", async () => {
+    await toPreview("Acme Test Co,Engineer,saved,remote,,10/06/2026,");
+    expect((screen.getByLabelText("Date applied, row 1") as HTMLInputElement).value).toBe("");
+    expect(screen.getByText("Pasted: 10/06/2026")).toBeTruthy();
+    expect(screen.getByText("Needs fix")).toBeTruthy();
+    await userEvent.click(tick(1));
+    expect(importButton().disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Date applied, row 1"), { target: { value: "2026-06-10" } });
+    expect(screen.queryByText("Needs fix")).toBeNull();
+    expect(importButton().disabled).toBe(false);
+    await userEvent.click(importButton());
+    expect(sent("/api/v1/import")[0].items[0]).toMatchObject({ date_applied: "2026-06-10" });
   });
 
   it("an unrecognised mode is a fix, not a default", async () => {

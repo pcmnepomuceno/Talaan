@@ -21,6 +21,7 @@ export type ImportRow = Record<Field, string> & {
   serverErrors: Partial<Record<Field, string>>;
   tracked: boolean; // from the preview: the user already has this job
   repeatOf: number | null; // from the preview: index of the first earlier row for the same job
+  pastedDate: string | null; // the pasted text of a date that was not a real YYYY-MM-DD; shown read-only on the card
 };
 
 export type Paste = { rows: ImportRow[]; unknownColumns: string[]; error: string | null };
@@ -56,7 +57,7 @@ function checkUrl(v: string): string | null {
 }
 
 /** Mirrors ImportRow (app/imports/schemas.py). `today` is the Manila day, "YYYY-MM-DD". */
-export function validateRow(r: Record<Field, string>, today: string): Partial<Record<Field, string>> {
+export function validateRow(r: Record<Field, string> & { pastedDate?: string | null }, today: string): Partial<Record<Field, string>> {
   const e: Partial<Record<Field, string>> = {};
   for (const f of ["company", "job_name"] as const) {
     const v = r[f].trim();
@@ -74,6 +75,8 @@ export function validateRow(r: Record<Field, string>, today: string): Partial<Re
   if (r.date_applied) {
     if (!isDay(r.date_applied)) e.date_applied = "Use YYYY-MM-DD, a real date.";
     else if (r.date_applied < MIN_DATE || r.date_applied > addDays(today, 1)) e.date_applied = "Must be between 2000-01-01 and tomorrow.";
+  } else if (r.pastedDate) {
+    e.date_applied = "Pick a date: the pasted one is not YYYY-MM-DD.";
   } else if (r.status !== "saved") {
     e.date_applied = "Required unless the status is saved.";
   }
@@ -113,16 +116,19 @@ export function parsePaste(text: string, now: number = Date.now()): Paste {
   const rows = body.map((cells): ImportRow => {
     const get = (f: Field) => (cells[col.get(f) ?? -1] ?? "").trim();
     const mode = get("mode_of_work").toLowerCase();
+    const d = get("date_applied");
+    const badDate = d !== "" && !isDay(d);
     const r = {
       company: get("company"),
       job_name: get("job_name"),
       status: get("status").toLowerCase(),
       mode_of_work: mode || "on_site",
       job_url: get("job_url"),
-      date_applied: get("date_applied"),
+      date_applied: badDate ? "" : d,
       remarks: get("remarks"),
     };
-    return { ...r, modeDefaulted: !mode, errors: validateRow(r, today), serverErrors: {}, tracked: false, repeatOf: null };
+    const pastedDate = badDate ? d : null;
+    return { ...r, modeDefaulted: !mode, errors: validateRow({ ...r, pastedDate }, today), serverErrors: {}, tracked: false, repeatOf: null, pastedDate };
   });
   return { rows, unknownColumns, error: null };
 }
