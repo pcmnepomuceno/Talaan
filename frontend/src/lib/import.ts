@@ -22,6 +22,7 @@ export type ImportRow = Record<Field, string> & {
   tracked: boolean; // from the preview: the user already has this job
   repeatOf: number | null; // from the preview: index of the first earlier row for the same job
   pastedDate: string | null; // the pasted text of a date that was not a real YYYY-MM-DD; shown read-only on the card
+  cellCount: { got: number; want: number } | null; // set when the row's cell count differs from the header's
 };
 
 export type Paste = { rows: ImportRow[]; unknownColumns: string[]; error: string | null };
@@ -129,7 +130,7 @@ export function parsePaste(text: string, now: number = Date.now()): Paste {
       remarks: get("remarks"),
     };
     const pastedDate = badDate ? d : null;
-    return { ...r, modeDefaulted: !mode, errors: validateRow({ ...r, pastedDate }, today), serverErrors: {}, tracked: false, repeatOf: null, pastedDate };
+    return { ...r, modeDefaulted: !mode, errors: validateRow({ ...r, pastedDate }, today), serverErrors: {}, tracked: false, repeatOf: null, pastedDate, cellCount: cells.length === head.length ? null : { got: cells.length, want: head.length } };
   });
   return { rows, unknownColumns, error: null };
 }
@@ -140,8 +141,9 @@ export type Issue = { row: number; field: Field | null; reason: string }; // row
 export const rowIssues = (r: ImportRow, row: number): Issue[] =>
   (Object.entries(r.errors) as [Field, string][]).map(([field, reason]) => ({ row, field, reason }));
 
-/** Unticked when there is an error, an existing match or a repeat in the paste. */
-export const initialTick = (r: ImportRow) => Object.keys(r.errors).length === 0 && !r.tracked && r.repeatOf === null;
+/** Unticked when there is an error, an existing match, a repeat in the paste or extra cells (a stray comma lost text). */
+export const initialTick = (r: ImportRow) =>
+  Object.keys(r.errors).length === 0 && !r.tracked && r.repeatOf === null && !(r.cellCount && r.cellCount.got > r.cellCount.want);
 
 // --- requests ---------------------------------------------------------------------------------
 

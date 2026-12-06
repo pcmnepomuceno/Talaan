@@ -396,3 +396,21 @@ describe("code fences", () => {
     expect(parsePaste(`${plain}\nmore \`\`\``, NOW).rows).toHaveLength(3);
   });
 });
+
+describe("cell count", () => {
+  it("flags a stray comma: too many cells starts unticked", () => {
+    const r = one("A,B,applied,remote,,2026-06-10,Referred by Ana, follow up");
+    expect(r.cellCount).toEqual({ got: 8, want: 7 });
+    expect(initialTick(r)).toBe(false);
+  });
+
+  it("flags too few cells but keeps the tick", () => {
+    const r = one("A,B,saved,remote,,");
+    expect(r.cellCount).toEqual({ got: 6, want: 7 });
+    expect(initialTick(r)).toBe(true);
+  });
+
+  it("has no flag when the count matches", () => {
+    expect(one(GOOD).cellCount).toBeNull();
+  });
+});

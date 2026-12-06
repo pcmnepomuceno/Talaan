@@ -378,3 +378,34 @@ describe("commit", () => {
     expect(sent("/api/v1/import")).toHaveLength(1);
   });
 });
+
+describe("cell count", () => {
+  const MANY = "A,B,applied,remote,,2026-06-10,Referred by Ana, follow up";
+  const FEW = "A,B,saved,remote,,";
+
+  it("too many cells: chip, starts unticked, a hand tick enables Import", async () => {
+    await toPreview(MANY);
+    expect(screen.getByText("Row has 8 cells, expected 7")).toBeTruthy();
+    expect(tick(1).checked).toBe(false);
+    await userEvent.click(tick(1));
+    expect(tick(1).checked).toBe(true);
+    expect(importButton().disabled).toBe(false);
+  });
+
+  it("Tick all valid rows leaves a too-many row unticked", async () => {
+    await toPreview(MANY, B);
+    await userEvent.click(screen.getByRole("button", { name: "Tick all valid rows" }));
+    expect([1, 2].map((n) => tick(n).checked)).toEqual([false, true]);
+  });
+
+  it("too few cells: chip only, still ticked", async () => {
+    await toPreview(FEW);
+    expect(screen.getByText("Row has 6 cells, expected 7")).toBeTruthy();
+    expect(tick(1).checked).toBe(true);
+  });
+
+  it("an exact row shows no such chip", async () => {
+    await toPreview(A, B);
+    expect(screen.queryByText(/^Row has \d+ cells/)).toBeNull();
+  });
+});
