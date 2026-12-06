@@ -7,7 +7,7 @@ import { Button } from "@/components/button";
 import { Textarea } from "@/components/fields";
 import { useToast } from "@/components/toast";
 import { clearCaches } from "@/lib/cache";
-import { commitBody, commitImport, IDENTITY, importErrorMessage, initialTick, parsePaste, previewImport, type Issue } from "@/lib/import";
+import { commitBody, commitImport, importErrorMessage, initialTick, parsePaste, previewImport, SERVER_KEPT, type Issue } from "@/lib/import";
 import type { ImportRow } from "@/lib/import";
 import { IMPORT_PROMPT } from "@/lib/import-prompt";
 import { useLeaveGuard } from "@/lib/use-leave-guard";
@@ -109,7 +109,7 @@ export function ImportScreen() {
       for (const i of issues) {
         if (i.field) {
           fixed[i.row].errors[i.field] ??= i.reason;
-          if (IDENTITY.includes(i.field)) fixed[i.row].serverErrors[i.field] = i.reason;
+          if (SERVER_KEPT.includes(i.field)) fixed[i.row].serverErrors[i.field] = i.reason;
         }
         else (next[i.row] ??= []).push(i.reason);
       }

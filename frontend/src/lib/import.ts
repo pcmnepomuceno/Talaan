@@ -16,7 +16,7 @@ export type Field = (typeof FIELDS)[number];
 export type ImportRow = Record<Field, string> & {
   modeDefaulted: boolean; // the paste had no mode: on_site was filled in and the screen says so
   errors: Partial<Record<Field, string>>;
-  // Server errors on company, job_name and job_url: the user cannot edit these here, so a re-check of the
+  // Server errors on company, job_name, job_url and remarks (SERVER_KEPT): the user cannot edit these here, so a re-check of the
   // editable fields must not drop them.
   serverErrors: Partial<Record<Field, string>>;
   tracked: boolean; // from the preview: the user already has this job
@@ -28,7 +28,8 @@ export type Paste = { rows: ImportRow[]; unknownColumns: string[]; error: string
 const TOO_LARGE = "The paste is too large (over 256 KiB). Split it into smaller pastes.";
 const TOO_MUCH = "Too much to send at once. Untick some rows.";
 const VALUE_ERROR = /^Value error, /;
-export const IDENTITY: readonly Field[] = ["company", "job_name", "job_url"];
+// The fields the user cannot edit on the card, so a server error on them is kept.
+export const SERVER_KEPT: readonly Field[] = ["company", "job_name", "job_url", "remarks"];
 const bytes = (s: string) => new TextEncoder().encode(s).length;
 const chars = (s: string) => [...s].length;
 const NAME_MSG = "Required, up to 200 characters.";
@@ -194,7 +195,7 @@ export async function previewImport(rows: ImportRow[]): Promise<ImportRow[]> {
       if (!f) continue;
       const reason = e.reason.replace(VALUE_ERROR, "");
       if (!errors[f]) errors[f] = reason;
-      if (IDENTITY.includes(f)) serverErrors[f] = reason;
+      if (SERVER_KEPT.includes(f)) serverErrors[f] = reason;
     }
     return { ...r, tracked: s.tracked, repeatOf: s.repeat_of, errors, serverErrors };
   });

@@ -293,6 +293,20 @@ describe("commit", () => {
     expect(screen.getByText("Date applied: Must be between 2000-01-01 and tomorrow.")).toBeTruthy();
   });
 
+  it("a 422 on remarks keeps the row blocked after an edit", async () => {
+    commit = () =>
+      json(422, {
+        detail: [{ loc: ["body", "items", 0, "remarks"], msg: "Value error, Must not contain null characters.", type: "value_error", input: null }],
+      });
+    await toPreview(A);
+    await userEvent.click(importButton());
+    await screen.findByText("Fix the rows marked Needs fix, then try again.");
+    await userEvent.selectOptions(screen.getByLabelText("Status, row 1"), "screening");
+    expect(screen.getByText("Remarks: Must not contain null characters.")).toBeTruthy();
+    expect(screen.getByText("Needs fix")).toBeTruthy();
+    expect((importButton() as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it("429 shows the wait", async () => {
     commit = () => new Response(JSON.stringify({ detail: "x" }), { status: 429, headers: { "Retry-After": "120" } });
     await toPreview(A);

@@ -240,6 +240,12 @@ describe("requests", () => {
     expect(out.map((r) => [r.tracked, r.repeatOf])).toEqual([[true, null], [false, 0]]);
   });
 
+  it("previewImport keeps a server error on remarks in serverErrors", async () => {
+    reply(200, { results: [{ index: 0, tracked: false, repeat_of: null, errors: [{ field: "remarks", reason: "Value error, Bad." }] }] });
+    const out = await previewImport([{ ...one(GOOD), errors: {} }]);
+    expect(out[0].serverErrors.remarks).toBe("Bad.");
+  });
+
   it("the commit body has the ticked rows, allow_duplicate for tracked and repeated, and the row map", () => {
     const rows = paste(GOOD, "A,B,saved,,,,", "C,D,applied,hybrid,,2026-06-01,").rows;
     rows[2] = { ...rows[2], tracked: true };
