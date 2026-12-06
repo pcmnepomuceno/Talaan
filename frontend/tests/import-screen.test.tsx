@@ -58,7 +58,7 @@ const open = () =>
     </ToastProvider>,
   );
 const paste = (...rows: string[]) =>
-  fireEvent.change(screen.getByLabelText("Pasted CSV"), { target: { value: [HEADER, ...rows].join("\n") } });
+  fireEvent.change(screen.getByLabelText("Pasted table"), { target: { value: [HEADER, ...rows].join("\n") } });
 const next = () => userEvent.click(screen.getByRole("button", { name: "Next" }));
 const nextButton = () => screen.getByRole("button", { name: "Next" }) as HTMLButtonElement;
 const toColumns = async (...rows: string[]) => {
@@ -88,7 +88,7 @@ const toPreview = async (...rows: string[]) => {
 // A paste with its own header; goes to the columns step.
 const pasteTable = async (text: string) => {
   open();
-  fireEvent.change(screen.getByLabelText("Pasted CSV"), { target: { value: text } });
+  fireEvent.change(screen.getByLabelText("Pasted table"), { target: { value: text } });
   await next();
   await screen.findByRole("heading", { name: "Match the columns" });
 };
@@ -103,6 +103,13 @@ describe("paste", () => {
     expect(nextButton().disabled).toBe(true);
     paste(A);
     expect(nextButton().disabled).toBe(false);
+  });
+
+  it("says which tables can be pasted and labels the box Pasted table", () => {
+    open();
+    expect(screen.getByText(/Paste a table from Sheets, Excel or a CSV, or the table your AI chat gave you\./)).toBeTruthy();
+    expect(screen.getByLabelText("Pasted table")).toBeTruthy();
+    expect(screen.queryByLabelText("Pasted CSV")).toBeNull();
   });
 
   it("Copy prompt writes IMPORT_PROMPT", async () => {
@@ -123,7 +130,7 @@ describe("paste", () => {
 
   it("shows a paste-level error and sends nothing", async () => {
     open();
-    fireEvent.change(screen.getByLabelText("Pasted CSV"), { target: { value: "job_name,status" } });
+    fireEvent.change(screen.getByLabelText("Pasted table"), { target: { value: "job_name,status" } });
     await next();
     expect(screen.getByText("Paste a table with a header line and at least one row.")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Import applications" })).toBeTruthy();
@@ -287,7 +294,7 @@ describe("preview rules", () => {
   it("says what the preview sends and what an import stores", () => {
     open();
     expect(
-      screen.getByText("Preview sends only company, job title and link to check for duplicates. An import stores only the rows you tick.", { exact: false }),
+      screen.getByText("Preview sends only company, job title and link to check for duplicates. An import stores only the rows you tick."),
     ).toBeTruthy();
   });
 
@@ -320,7 +327,7 @@ describe("commit", () => {
     expect(screen.getByRole("link", { name: "View applications" }).getAttribute("href")).toBe("/applications");
     expect(cacheVersion()).toBeGreaterThan(before);
     await userEvent.click(screen.getByRole("button", { name: "Paste another" }));
-    expect((screen.getByLabelText("Pasted CSV") as HTMLTextAreaElement).value).toBe("");
+    expect((screen.getByLabelText("Pasted table") as HTMLTextAreaElement).value).toBe("");
   });
 
   it("keeps web storage empty through paste, columns, preview and commit", async () => {
@@ -674,7 +681,7 @@ describe("steps", () => {
     await toColumns(A);
     await userEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(screen.getByRole("heading", { name: "Import applications" })).toBeTruthy();
-    expect((screen.getByLabelText("Pasted CSV") as HTMLTextAreaElement).value).toBe([HEADER, A].join("\n"));
+    expect((screen.getByLabelText("Pasted table") as HTMLTextAreaElement).value).toBe([HEADER, A].join("\n"));
   });
 
   it("Back from preview returns to statuses, and Back again to columns with the changed mapping kept", async () => {
@@ -735,7 +742,7 @@ describe("skipped rows", () => {
 
   it("says how many were skipped and shows no card for them", async () => {
     open();
-    fireEvent.change(screen.getByLabelText("Pasted CSV"), {
+    fireEvent.change(screen.getByLabelText("Pasted table"), {
       target: { value: [H, GOODROW, ",Orphan,applied,2026-06-10", "## Summary,,,", "Applied,64,applied,2026-06-10"].join("\n") },
     });
     await next();
@@ -749,7 +756,7 @@ describe("skipped rows", () => {
 
   it("uses the singular for one row", async () => {
     open();
-    fireEvent.change(screen.getByLabelText("Pasted CSV"), { target: { value: [H, GOODROW, ",Orphan,applied,2026-06-10"].join("\n") } });
+    fireEvent.change(screen.getByLabelText("Pasted table"), { target: { value: [H, GOODROW, ",Orphan,applied,2026-06-10"].join("\n") } });
     await next();
     await toPreviewFromColumns();
     expect(screen.getByText("1 row has no company or role, or comes after a heading, and was skipped")).toBeTruthy();

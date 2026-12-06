@@ -238,8 +238,7 @@ export function ImportScreen() {
         {stage === "paste" && (
           <section aria-label="Paste" className="mt-4 flex flex-col items-start gap-4">
             <p className="text-body text-text-secondary">
-              Copy the prompt into your own AI chat (Claude, ChatGPT or another) along with your job list. It answers with a CSV: paste that
-              here. Talaan sees only what you paste, and saves only the rows you tick in the next step.
+              Paste a table from Sheets, Excel or a CSV, or the table your AI chat gave you. Copy prompt gives you a request for your AI chat.
             </p>
             <p className="text-body text-text-secondary">
               Preview sends only company, job title and link to check for duplicates. An import stores only the rows you tick.
@@ -249,7 +248,7 @@ export function ImportScreen() {
             </Button>
             {promptText !== null && <Textarea label="Prompt" readOnly rows={8} value={promptText} className="w-full" onFocus={(e) => e.currentTarget.select()} />}
             <Textarea
-              label="Pasted CSV"
+              label="Pasted table"
               helper="Up to 200 rows and 256 KiB. The first line is the header."
               rows={10}
               value={text}

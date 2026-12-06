@@ -11,13 +11,14 @@ it("lists exactly the work mode values", () => {
   expect(IMPORT_MODE_LIST.split(",")).toEqual(WORK_MODES.map((m) => m.value));
 });
 
-it("puts the header, both lists and the rules in the prompt", () => {
-  expect(IMPORT_PROMPT).toContain(`\n${IMPORT_HEADER}\n`);
-  expect(IMPORT_PROMPT).toContain(IMPORT_STATUS_LIST);
-  expect(IMPORT_PROMPT).toContain(IMPORT_MODE_LIST);
-  expect(IMPORT_PROMPT).toContain("YYYY-MM-DD");
-  expect(IMPORT_PROMPT).toContain("Source: LinkedIn");
-  expect(IMPORT_PROMPT).toMatch(/one row per job/i);
+it("names the six columns", () => {
+  for (const c of ["company", "job title", "status", "date applied", "link", "notes"]) expect(IMPORT_PROMPT).toContain(c);
+});
+
+it("is short and does not embed the contract constants", () => {
+  expect(IMPORT_PROMPT.split(/\s+/).length).toBeLessThan(70);
+  expect(IMPORT_PROMPT).not.toContain(IMPORT_HEADER);
+  expect(IMPORT_PROMPT).not.toContain(IMPORT_STATUS_LIST);
 });
 
 it("has a header of exactly the import fields, in order", () => {

@@ -41,7 +41,7 @@ withEnv(async ({ base, createInvite }) => {
   const NEXT = { name: "Next", exact: true };
   // Paste -> Next -> columns (day/month answered) -> Next -> statuses (the two unguessed words picked) -> Next -> preview.
   const toPreview = async (page) => {
-    await page.getByLabel("Pasted CSV").fill(tsv);
+    await page.getByLabel("Pasted table").fill(tsv);
     await page.getByRole("button", NEXT).click();
     await page.getByRole("heading", { name: "Match the columns", level: 1 }).waitFor();
     await page.getByLabel("Dates like 03/04/2026 are").selectOption("dmy");
@@ -75,7 +75,7 @@ withEnv(async ({ base, createInvite }) => {
     check("Account links to /import", await page.getByRole("heading", { name: "Import applications", level: 1 }).isVisible());
 
     // 3. Paste, match the columns, match the statuses, preview
-    await page.getByLabel("Pasted CSV").fill(tsv);
+    await page.getByLabel("Pasted table").fill(tsv);
     await shot("1-paste");
     await page.getByRole("button", NEXT).click();
     await page.getByRole("heading", { name: "Match the columns", level: 1 }).waitFor();
