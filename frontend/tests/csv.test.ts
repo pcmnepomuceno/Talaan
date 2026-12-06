@@ -76,3 +76,31 @@ it("treats a quote after a closing quote as a literal", () => {
   expect(r.rows).toEqual([['abc "def"', "x"]]);
   expect(r.unclosed).toBe(false);
 });
+
+it("splits a tab-separated row into fields", () => {
+  expect(parseCsv("a\tb\n1\t2").rows).toEqual([["a", "b"], ["1", "2"]]);
+});
+
+it("reads a quoted newline inside a tab-separated cell", () => {
+  expect(parseCsv('a\tb\n"x\ny"\t2').rows).toEqual([["a", "b"], ["x\ny", "2"]]);
+});
+
+it("reads a Markdown pipe table, trimmed, without edge pipes or the separator row", () => {
+  expect(parseCsv("| a | b |\n|---|:-:|\n| 1 | 2 |").rows).toEqual([["a", "b"], ["1", "2"]]);
+});
+
+it("drops prose lines before a pipe table", () => {
+  expect(parseCsv("Here is your table:\n\n| a | b |\n|---|---|\n| 1 | 2 |").rows).toEqual([["a", "b"], ["1", "2"]]);
+});
+
+it("keeps a CSV whose note line starts with a pipe as CSV", () => {
+  expect(parseCsv("company,notes\nAcme,ok\n| not a table,x").rows).toEqual([
+    ["company", "notes"],
+    ["Acme", "ok"],
+    ["| not a table", "x"],
+  ]);
+});
+
+it("keeps a comma table when a quoted header cell contains a pipe", () => {
+  expect(parseCsv('a,"b|c"\n1,2').rows).toEqual([["a", "b|c"], ["1", "2"]]);
+});
