@@ -44,3 +44,29 @@ it("reports an unterminated quote and keeps what was read", () => {
   expect(r.rows).toEqual([["a", "b\nc"]]);
   expect(parseCsv('a,"b"\n').unclosed).toBe(false);
 });
+
+it("treats a stray quote inside a field as a literal", () => {
+  const r = parseCsv('a,Needs 27" monitor');
+  expect(r.rows).toEqual([["a", 'Needs 27" monitor']]);
+  expect(r.unclosed).toBe(false);
+});
+
+it("does not merge rows around stray quotes", () => {
+  const r = parseCsv('a,Needs 27" monitor\nb,plain\nc,Has 32" screen');
+  expect(r.rows).toEqual([["a", 'Needs 27" monitor'], ["b", "plain"], ["c", 'Has 32" screen']]);
+  expect(r.unclosed).toBe(false);
+});
+
+it("opens a quoted field after leading spaces and drops them", () => {
+  expect(parseCsv('a, "b,c"').rows).toEqual([["a", "b,c"]]);
+});
+
+it("keeps the leading space of an unquoted field after a quoted one", () => {
+  expect(parseCsv('Acme, "Software Engineer, II", applied').rows).toEqual([
+    ["Acme", "Software Engineer, II", " applied"],
+  ]);
+});
+
+it("reads a quoted field with an escaped quote, comma and newline between plain fields", () => {
+  expect(parseCsv('x,"say ""hi"", ok\nnext",y').rows).toEqual([["x", 'say "hi", ok\nnext', "y"]]);
+});
