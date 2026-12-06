@@ -83,8 +83,27 @@ describe("guessStatus", () => {
     expect(guessStatus("Offer pending review")).toBeNull();
   });
 
-  it("is not an interview prefix when the word comes later", () => {
-    expect(guessStatus("1st interview")).toBeNull();
+  it.each(["1st interview", "final interview", "interview scheduled", "Interview / Exam"])("gives %s interviewing", (w) => {
+    expect(guessStatus(w)).toBe("interviewing");
+  });
+
+  it("lets a rejection word win over interview, and an offer word block it", () => {
+    expect(guessStatus("Rejected after interview")).toBe("rejected");
+    expect(guessStatus("Offer after interview")).toBeNull();
+  });
+
+  it("runs the exact table before the interview rule", () => {
+    expect(guessStatus("Offer declined")).toBe("withdrawn");
+  });
+
+  it.each([
+    ["awaiting response", "applied"],
+    ["Waiting for response", "applied"],
+    ["Application viewed", "applied"],
+    ["not moving forward", "rejected"],
+    ["rejection", "rejected"],
+  ])("maps %s to %s", (w, s) => {
+    expect(guessStatus(w)).toBe(s);
   });
 
   it("ignores case and spacing", () => {
@@ -132,6 +151,11 @@ describe("parseDate", () => {
     ["14-10-2026", "2026-10-14"],
     ["14.10.2026", "2026-10-14"],
     ["05/05/2026", "2026-05-05"],
+    ["Oct 14th, 2026", "2026-10-14"],
+    ["14th October 2026", "2026-10-14"],
+    ["Oct 1st 2026", "2026-10-01"],
+    ["2nd Oct 2026", "2026-10-02"],
+    ["Oct 3rd, 2026", "2026-10-03"],
   ])("reads %s", (s, day) => {
     expect(parseDate(s)).toBe(day);
   });

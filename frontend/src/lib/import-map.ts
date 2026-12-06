@@ -38,14 +38,15 @@ export function guessColumns(head: string[]): Target[] {
 }
 
 // Normalized word -> status. The nine canonical values map to themselves (added below). Exact lookup, plus
-// one prefix rule in guessStatus: "interview...". There is no "offer" prefix, so "offer pending review" stays
+// two word rules in guessStatus: a word starting "interview" (unless a rejection, decline, offer or withdrawal
+// word is also there), and "rejected"/"rejection". There is no "offer" rule, so "offer pending review" stays
 // unknown and the user picks.
 const STATUS_WORDS: Record<Status, string[]> = {
   saved: ["wishlist", "bookmarked", "to apply"],
-  applied: ["submitted", "sent", "pending", "under review", "in review", "viewed", "action required", "application submitted"],
+  applied: ["submitted", "sent", "pending", "under review", "in review", "viewed", "action required", "application submitted", "application viewed", "awaiting response", "waiting for response"],
   screening: ["exam", "assessment", "phone screen", "technical exam"],
   interviewing: [],
-  rejected: ["declined", "not selected", "unsuccessful"],
+  rejected: ["declined", "not selected", "unsuccessful", "not moving forward"],
   withdrawn: ["cancelled", "canceled", "offer declined", "offer withdrawn"],
   ghosted: ["no response"],
   accepted: ["offer accepted", "hired"],
@@ -60,7 +61,12 @@ const STATUS_LOOKUP = new Map<string, Status>([
 export function guessStatus(word: string): Status | null {
   const w = normHeader(word);
   if (!w) return null;
-  return STATUS_LOOKUP.get(w) ?? (w.startsWith("interview") ? "interviewing" : null);
+  const hit = STATUS_LOOKUP.get(w);
+  if (hit) return hit;
+  const words = w.split(" ");
+  const has = (...x: string[]) => words.some((y) => x.includes(y));
+  if (words.some((y) => y.startsWith("interview")) && !has("rejected", "rejection", "declined", "offer", "withdrawn", "cancelled", "canceled")) return "interviewing";
+  return has("rejected", "rejection") ? "rejected" : null;
 }
 
 export type Mode = "on_site" | "hybrid" | "remote";
@@ -96,8 +102,8 @@ function toDay(y: string, m: number, d: number): Day | null {
 }
 
 const ISO = /^(\d{4})[-/](\d{2})[-/](\d{2})$/;
-const MONTH_FIRST = /^([a-z]+)\.?\s+(\d{1,2}),?\s+(\d{4})$/i;
-const DAY_FIRST = /^(\d{1,2})\s+([a-z]+)\.?,?\s+(\d{4})$/i;
+const MONTH_FIRST = /^([a-z]+)\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})$/i;
+const DAY_FIRST = /^(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]+)\.?,?\s+(\d{4})$/i;
 const NUMERIC = /^(\d{1,2})([/.-])(\d{1,2})\2(\d{4})$/;
 
 // A date in a common spelling, or null. Numeric a/b/yyyy is read only when it is unambiguous (a part above 12,
