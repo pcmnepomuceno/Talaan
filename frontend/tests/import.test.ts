@@ -103,7 +103,7 @@ describe("rows", () => {
   it("company and job_name: 1 to 200 characters after trimming, no NUL", () => {
     expect(validateRow({ ...one(GOOD), company: " " }, TODAY).company).toBeDefined();
     expect(validateRow({ ...one(GOOD), job_name: "" }, TODAY).job_name).toBeDefined();
-    expect(paste(" ,B,saved,remote,,,", "A,,saved,remote,,,")).toMatchObject({ rows: [], skipped: 2 });
+    expect(paste(" ,B,saved,remote,,,", "A,,saved,remote,,,")).toMatchObject({ rows: [], error: "No row has both a company and a job name." });
     expect(one(`${"x".repeat(200)},B,saved,remote,,,`).errors.company).toBeUndefined();
     expect(one(`${"x".repeat(201)},B,saved,remote,,,`).errors.company).toBeDefined();
     expect(one("a\u0000b,B,saved,remote,,,").errors.company).toBeDefined();
@@ -547,6 +547,14 @@ describe("a summary block with no heading row", () => {
     expect(counts.filter((r) => r.job_name !== "Count").every((r) => r.errors.job_name === "Looks like a count, not a job name.")).toBe(true);
     expect(counts.filter((r) => r.job_name !== "Count").some(initialTick)).toBe(false);
     expect(rows.filter(initialTick).map((r) => r.company)).toEqual(northwind);
+  });
+});
+
+describe("no kept rows", () => {
+  it("is an error when no row has both a company and a job name", () => {
+    expect(buildRows(["Company", "Role"], [["Acme", ""], ["", "Dev"]], ["company", "job_name"], {}, {}, SHEET_NOW)).toEqual({
+      error: "No row has both a company and a job name.",
+    });
   });
 });
 

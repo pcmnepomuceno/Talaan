@@ -95,6 +95,7 @@ const LEADING_FENCE = /^\s*```[A-Za-z0-9_-]*[ \t]*(?:\r\n|\n|\r|$)/;
 const TRAILING_FENCE = /(?:\r\n|\n|\r)[ \t]*```[ \t]*\s*$/;
 const stripFence = (text: string) => text.replace(LEADING_FENCE, "").replace(TRAILING_FENCE, "");
 
+export const NO_ROWS = "No row has both a company and a job name.";
 const EMPTY_PASTE = "Paste a table with a header line and at least one row.";
 
 /** The text -> a header and body rows, or a fixed error. */
@@ -166,6 +167,7 @@ export function buildRows(
   if (!mapping.includes("company") || !mapping.includes("job_name")) return { error: "Map a column to company and one to job name." };
   const { kept, skipped } = keptRows(body, mapping);
   if (kept.length > MAX_ROWS) return { error: `Too many rows: import at most ${MAX_ROWS} at a time.` };
+  if (kept.length === 0) return { error: NO_ROWS };
   const first = (t: Target) => mapping.indexOf(t);
   const all = (t: Target) => mapping.flatMap((m, i) => (m === t ? [i] : []));
   const [co, jn, st, mo, da, ur] = (["company", "job_name", "status", "mode_of_work", "date_applied", "job_url"] as const).map(first);

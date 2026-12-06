@@ -868,6 +868,25 @@ describe("status step", () => {
     expect((await finish()).map((i) => i.status)).toEqual(["screening"]);
   });
 
+  describe("no kept row", () => {
+    const NO_ROWS = "No row has both a company and a job name.";
+
+    it("blocks Next, says why and sends no preview request", async () => {
+      await toWords(row("Acme Test Co", "", "Submitted", "2026-06-10", ""));
+      expect(nextButton().disabled).toBe(true);
+      expect(screen.getAllByRole("alert").map((a) => a.textContent)).toContain(NO_ROWS);
+      await userEvent.click(nextButton());
+      expect(sent("/api/v1/import/preview")).toHaveLength(0);
+    });
+
+    it("does not block a table with kept rows and no status column", async () => {
+      await pasteTable([row("Company", "Role", "Applied On"), row("Acme Test Co", "Engineer", "2026-06-10")].join("\n"));
+      await toStatusesFromColumns();
+      expect(nextButton().disabled).toBe(false);
+      expect(screen.queryByText(NO_ROWS)).toBeNull();
+    });
+  });
+
   describe("no date column", () => {
     const noDate = (...rows: string[]) =>
       pasteTable([row("Company", "Role", "Application Status"), ...rows].join("\n")).then(toStatusesFromColumns);

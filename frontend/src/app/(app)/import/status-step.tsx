@@ -4,7 +4,7 @@ import { Button } from "@/components/button";
 import { Select, TextField } from "@/components/fields";
 import { stampLabel } from "@/components/status-stamp";
 import { addDays, isDay, phtToday } from "@/lib/calendar";
-import { clip, MIN_DATE, type statusWords } from "@/lib/import";
+import { clip, MIN_DATE, NO_ROWS, type statusWords } from "@/lib/import";
 import { STATUSES, type Status } from "@/lib/types";
 
 // What the user chose for one status word. keepWord null means "use the default" (see keepOf).
@@ -44,7 +44,8 @@ export function StatusStep({ words, choices, hasStatus, hasDate, date, busy, onC
     if (date) dateError = isDay(date) && date >= MIN_DATE && date <= addDays(phtToday(), 1) ? undefined : WINDOW;
     else if (!allSaved) dateError = REQUIRED;
   }
-  const blocked = !!dateError || words.some((w) => !choices[w.key]?.status);
+  const noRows = words.reduce((n, w) => n + w.count, 0) === 0; // the counts sum to the kept rows
+  const blocked = !!dateError || noRows || words.some((w) => !choices[w.key]?.status);
 
   return (
     <section aria-label="Statuses" className="mt-4 flex flex-col gap-4">
@@ -107,6 +108,7 @@ export function StatusStep({ words, choices, hasStatus, hasDate, date, busy, onC
           onChange={(e) => onDate(e.target.value)}
         />
       )}
+      {noRows && <p role="alert" className="text-caption text-error-text">{NO_ROWS}</p>}
       <div className="flex flex-wrap gap-3">
         <Button onClick={onNext} disabled={blocked || busy}>
           {busy ? "Checking…" : "Next"}
