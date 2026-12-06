@@ -80,7 +80,7 @@ export function ImportScreen() {
       setNotes({});
       setStage("preview");
     } catch (e) {
-      setBanner(importErrorMessage(e, parsed.rows.map((_, i) => i)));
+      setBanner(importErrorMessage(e, parsed.rows.map((_, i) => i), "preview"));
     }
     running.current = false;
     setBusy(false);

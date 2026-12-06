@@ -299,6 +299,18 @@ describe("errors", () => {
     ]);
   });
 
+  it("a too-large preview says to split the paste, a too-large commit to untick rows", async () => {
+    const big = await fail(413, { detail: "Request body is too large." });
+    const tooMuch = new Error("Too much to send at once. Untick some rows.");
+    for (const e of [big, tooMuch]) {
+      const m = importErrorMessage(e, [0], "preview").message;
+      expect(m).toMatch(/split the paste/i);
+      expect(m).not.toMatch(/untick/i);
+    }
+    expect(importErrorMessage(big, [0], "commit").message).toMatch(/untick/i);
+    expect(importErrorMessage(big, [0]).message).toMatch(/untick/i);
+  });
+
   it("413, 409, 429 and 422 get their own messages", async () => {
     expect(importErrorMessage(await fail(413, { detail: "Request body is too large." }), [0]).message).toMatch(/too much to send/i);
     const nine = "You can have at most 2000 applications. Import fewer rows.";

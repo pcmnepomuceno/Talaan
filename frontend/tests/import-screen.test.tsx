@@ -191,6 +191,14 @@ describe("preview", () => {
     expect(screen.getByLabelText("Pasted CSV")).toBeTruthy();
   });
 
+  it("a 413 on the preview asks to split the paste", async () => {
+    preview = () => json(413, { detail: "Request body is too large." });
+    open();
+    paste(A);
+    await userEvent.click(screen.getByRole("button", { name: "Preview" }));
+    expect(await screen.findByText(/split the paste/i)).toBeTruthy();
+  });
+
   it("guards leaving while the preview holds data", async () => {
     const add = vi.spyOn(window, "addEventListener");
     await toPreview(A);

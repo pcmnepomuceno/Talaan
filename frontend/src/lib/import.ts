@@ -27,6 +27,7 @@ export type Paste = { rows: ImportRow[]; unknownColumns: string[]; error: string
 
 const TOO_LARGE = "The paste is too large (over 256 KiB). Split it into smaller pastes.";
 const TOO_MUCH = "Too much to send at once. Untick some rows.";
+const TOO_MUCH_PREVIEW = "Too much to check at once. Split the paste into smaller pastes.";
 const VALUE_ERROR = /^Value error, /;
 // The fields the user cannot edit on the card, so a server error on them is kept.
 export const SERVER_KEPT: readonly Field[] = ["company", "job_name", "job_url", "remarks"];
@@ -209,12 +210,14 @@ export type CommitResult = {
 export const commitImport = (body: { items: CommitItem[] }): Promise<CommitResult> => send<CommitResult>("/api/v1/import", body.items);
 
 /** The user-facing text for a failed preview or commit, and (for a 422) which row and field. `rowOf`
- *  maps a commit item to its row; the preview sends every row, so pass the identity there. */
-export function importErrorMessage(e: unknown, rowOf: number[]): { message: string; issues: Issue[] } {
+ *  maps a commit item to its row; the preview sends every row, so pass the identity there. `phase` picks the
+ *  too-large text: a preview has no rows to untick, so it asks for a smaller paste. */
+export function importErrorMessage(e: unknown, rowOf: number[], phase: "preview" | "commit" = "commit"): { message: string; issues: Issue[] } {
+  const tooMuch = phase === "preview" ? TOO_MUCH_PREVIEW : TOO_MUCH;
   if (!(e instanceof ApiError)) {
-    return { message: e instanceof Error && e.message === TOO_MUCH ? TOO_MUCH : "Something went wrong. Try again.", issues: [] };
+    return { message: e instanceof Error && e.message === TOO_MUCH ? tooMuch : "Something went wrong. Try again.", issues: [] };
   }
-  if (e.status === 413) return { message: TOO_MUCH, issues: [] };
+  if (e.status === 413) return { message: tooMuch, issues: [] };
   if (e.status === 409) return { message: e.detail, issues: [] }; // our own fixed text
   if (e.status === 422) {
     const issues = issuesFrom(e.detailRaw, rowOf);
