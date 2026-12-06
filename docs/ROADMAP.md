@@ -1,6 +1,6 @@
 # Talaan Roadmap
 
-**Current milestone:** Step 3b of the Current plan (2 Dec 2026, below): import with preview (in progress on branch feat/import). Steps 1 to 3 (export, personal API tokens and the suggestions inbox) are merged (#50, #51 and #53). Earlier status: The Chrome extension is approved and live on the Chrome Web Store (Unlisted, ID `icpdblljdbhfckncojpohbnfdkblgill`). A3 (invite requests, see Admin below) is in progress on branch feature/invite-requests. E3 (personal API tokens) is now step 2 of the Current plan. Deferred, not in any batch: drag to reschedule, adding an interview from a day, week or day views, application dates in the grid, subscription feed, a duration field, swipe actions, demo account, README screenshots.
+**Current milestone:** Step 3b of the Current plan (2 Dec 2026, below): import with preview (in progress on branch feat/import). Steps 1 to 3 (export, personal API tokens and the suggestions inbox) are merged (#50, #51 and #53). Earlier status: The Chrome extension is approved and live on the Chrome Web Store (Unlisted, ID `icpdblljdbhfckncojpohbnfdkblgill`). A3 (invite requests, see Admin below) is merged (#49). E3 (personal API tokens) is now step 2 of the Current plan. Deferred, not in any batch: drag to reschedule, adding an interview from a day, week or day views, application dates in the grid, subscription feed, a duration field, swipe actions, demo account, README screenshots.
 
 ## Current plan (2 Dec 2026)
 
@@ -55,7 +55,7 @@ Next.js app in `frontend/`, built from `docs/DESIGN.md`. Each milestone is merge
 
 - A2 (done 2026-11-26, merged in PR #47): admin-generated password reset links. A "Reset a password" section on `/admin`, the public `/reset` page, `python -m app.admin create-reset-link EMAIL`, two migrations (`f3a9c6d41b85` `password_reset_tokens`, then `a7c2e9d05b14` `created_by` CASCADE). Run the migrations against Neon before merging (docs/DEPLOY.md). No email is sent (DECISIONS.md 2026-11-26, docs/AUTH.md).
 
-- A3 (in progress, branch feature/invite-requests): invite requests. The public `/request` page with a private status link, a "Requests" section on `/admin` (approve with a password re-check, reject, delete), codes shown on the status link until used or expired, one migration (`b8d3f1a6c27e` `invite_requests`). Run the migration against Neon before merging (docs/DEPLOY.md). No email and no CAPTCHA (DECISIONS.md 2026-11-27, docs/AUTH.md).
+- A3 (merged, #49): invite requests. The public `/request` page with a private status link, a "Requests" section on `/admin` (approve with a password re-check, reject, delete), codes shown on the status link until used or expired, one migration (`b8d3f1a6c27e` `invite_requests`). Run the migration against Neon before merging (docs/DEPLOY.md). No email and no CAPTCHA (DECISIONS.md 2026-11-27, docs/AUTH.md).
 
 Friend trial checklist:
 - Invite 3 to 5 people, one code each. Create invites at `/admin` (note = the friend's name, 14 days); the CLI still works: `python -m app.admin create-invite --note "<name>" --expires-in 14d`.
