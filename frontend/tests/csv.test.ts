@@ -70,3 +70,9 @@ it("keeps the leading space of an unquoted field after a quoted one", () => {
 it("reads a quoted field with an escaped quote, comma and newline between plain fields", () => {
   expect(parseCsv('x,"say ""hi"", ok\nnext",y').rows).toEqual([["x", 'say "hi", ok\nnext', "y"]]);
 });
+
+it("treats a quote after a closing quote as a literal", () => {
+  const r = parseCsv('"abc" "def",x');
+  expect(r.rows).toEqual([['abc "def"', "x"]]);
+  expect(r.unclosed).toBe(false);
+});
