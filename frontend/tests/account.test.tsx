@@ -67,6 +67,13 @@ describe("profile", () => {
     expect(screen.getByRole("link", { name: "Privacy" }).getAttribute("href")).toBe("/privacy");
   });
 
+  it("links to the import page", async () => {
+    render(<AccountScreen />);
+    await screen.findByText("ana@example.ph");
+    expect(screen.getByRole("heading", { name: "Import applications" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Import applications" }).getAttribute("href")).toBe("/import");
+  });
+
   it("links to the feedback form in a new tab", async () => {
     render(<AccountScreen />);
     await screen.findByText("ana@example.ph");

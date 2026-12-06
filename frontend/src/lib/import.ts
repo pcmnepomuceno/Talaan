@@ -16,6 +16,9 @@ export type Field = (typeof FIELDS)[number];
 export type ImportRow = Record<Field, string> & {
   modeDefaulted: boolean; // the paste had no mode: on_site was filled in and the screen says so
   errors: Partial<Record<Field, string>>;
+  // Server errors on company, job_name and job_url: the user cannot edit these here, so a re-check of the
+  // editable fields must not drop them.
+  serverErrors: Partial<Record<Field, string>>;
   tracked: boolean; // from the preview: the user already has this job
   repeatOf: number | null; // from the preview: index of the first earlier row for the same job
 };
@@ -25,6 +28,7 @@ export type Paste = { rows: ImportRow[]; unknownColumns: string[]; error: string
 const TOO_LARGE = "The paste is too large (over 256 KiB). Split it into smaller pastes.";
 const TOO_MUCH = "Too much to send at once. Untick some rows.";
 const VALUE_ERROR = /^Value error, /;
+export const IDENTITY: readonly Field[] = ["company", "job_name", "job_url"];
 const bytes = (s: string) => new TextEncoder().encode(s).length;
 const chars = (s: string) => [...s].length;
 const NAME_MSG = "Required, up to 200 characters.";
@@ -109,7 +113,7 @@ export function parsePaste(text: string, now: number = Date.now()): Paste {
       date_applied: get("date_applied"),
       remarks: get("remarks"),
     };
-    return { ...r, modeDefaulted: !mode, errors: validateRow(r, today), tracked: false, repeatOf: null };
+    return { ...r, modeDefaulted: !mode, errors: validateRow(r, today), serverErrors: {}, tracked: false, repeatOf: null };
   });
   return { rows, unknownColumns, error: null };
 }
@@ -177,11 +181,15 @@ export async function previewImport(rows: ImportRow[]): Promise<ImportRow[]> {
     const s = results[i];
     if (!s) return r;
     const errors = { ...r.errors };
+    const serverErrors = { ...r.serverErrors };
     for (const e of s.errors) {
       const f = FIELDS.find((x) => x === e.field);
-      if (f && !errors[f]) errors[f] = e.reason.replace(VALUE_ERROR, "");
+      if (!f) continue;
+      const reason = e.reason.replace(VALUE_ERROR, "");
+      if (!errors[f]) errors[f] = reason;
+      if (IDENTITY.includes(f)) serverErrors[f] = reason;
     }
-    return { ...r, tracked: s.tracked, repeatOf: s.repeat_of, errors };
+    return { ...r, tracked: s.tracked, repeatOf: s.repeat_of, errors, serverErrors };
   });
 }
 
