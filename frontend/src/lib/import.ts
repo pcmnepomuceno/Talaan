@@ -1,0 +1,225 @@
+// Import with preview (app/imports/router.py): pasted CSV text -> rows -> preview flags -> commit.
+// Everything here is pure or goes through `request`; nothing is stored anywhere in the browser.
+// No message built here repeats a cell value: errors name the row number and the field only.
+import { addDays, isDay, phtToday } from "./calendar";
+import { parseCsv } from "./csv";
+import { ApiError, errorMessage, request } from "./http";
+import { STATUSES, WORK_MODES } from "./types";
+
+export const MAX_ROWS = 200;
+export const MAX_BYTES = 256 * 1024; // the API's body cap
+export const MIN_DATE = "2000-01-01"; // with "tomorrow in Manila", the window of app/suggestions/schemas.py check_event_window
+
+export const FIELDS = ["company", "job_name", "status", "mode_of_work", "job_url", "date_applied", "remarks"] as const;
+export type Field = (typeof FIELDS)[number];
+
+export type ImportRow = Record<Field, string> & {
+  modeDefaulted: boolean; // the paste had no mode: on_site was filled in and the screen says so
+  errors: Partial<Record<Field, string>>;
+  tracked: boolean; // from the preview: the user already has this job
+  repeatOf: number | null; // from the preview: index of the first earlier row for the same job
+};
+
+export type Paste = { rows: ImportRow[]; unknownColumns: string[]; error: string | null };
+
+const TOO_LARGE = "The paste is too large (over 256 KiB). Split it into smaller pastes.";
+const TOO_MUCH = "Too much to send at once. Untick some rows.";
+const VALUE_ERROR = /^Value error, /;
+const bytes = (s: string) => new TextEncoder().encode(s).length;
+const chars = (s: string) => [...s].length;
+const NAME_MSG = "Required, up to 200 characters.";
+
+function checkText(v: string): string | null {
+  if (v.includes("\u0000")) return "Must not contain null characters.";
+  if (/\p{Surrogate}/u.test(v)) return "Must not contain invalid Unicode characters.";
+  return null;
+}
+
+function checkUrl(v: string): string | null {
+  if (!v) return null;
+  const bad = "Enter a full address starting with http:// or https://";
+  if (chars(v) > 2000) return "Must be 2,000 characters or fewer.";
+  if (/[\s\p{Cc}\p{Cs}]/u.test(v)) return bad;
+  try {
+    const u = new URL(v);
+    if ((u.protocol !== "http:" && u.protocol !== "https:") || !u.hostname || u.username || u.password) return bad;
+  } catch {
+    return bad;
+  }
+  return null;
+}
+
+/** Mirrors ImportRow (app/imports/schemas.py). `today` is the Manila day, "YYYY-MM-DD". */
+export function validateRow(r: Record<Field, string>, today: string): Partial<Record<Field, string>> {
+  const e: Partial<Record<Field, string>> = {};
+  for (const f of ["company", "job_name"] as const) {
+    const v = r[f].trim();
+    e[f] = checkText(v) ?? (chars(v) >= 1 && chars(v) <= 200 ? undefined : NAME_MSG);
+  }
+  if (!(STATUSES as readonly string[]).includes(r.status)) e.status = "Choose a status.";
+  if (!WORK_MODES.some((m) => m.value === r.mode_of_work)) e.mode_of_work = "Choose a mode.";
+  const url = checkUrl(r.job_url);
+  if (url) e.job_url = url;
+  if (chars(r.remarks) > 5000) e.remarks = "Must be 5,000 characters or fewer.";
+  else {
+    const t = checkText(r.remarks);
+    if (t) e.remarks = t;
+  }
+  if (r.date_applied) {
+    if (!isDay(r.date_applied)) e.date_applied = "Use YYYY-MM-DD, a real date.";
+    else if (r.date_applied < MIN_DATE || r.date_applied > addDays(today, 1)) e.date_applied = "Must be between 2000-01-01 and tomorrow.";
+  } else if (r.status !== "saved") {
+    e.date_applied = "Required unless the status is saved.";
+  }
+  for (const k of Object.keys(e) as Field[]) if (e[k] === undefined) delete e[k];
+  return e;
+}
+
+/** CSV text -> rows. `now` is a clock for tests. */
+export function parsePaste(text: string, now: number = Date.now()): Paste {
+  const fail = (error: string): Paste => ({ rows: [], unknownColumns: [], error });
+  if (bytes(text) > MAX_BYTES) return fail(TOO_LARGE);
+  const { rows: table, unclosed } = parseCsv(text);
+  if (unclosed) return fail("A quoted field is never closed.");
+  if (table.length === 0) return fail("Paste a CSV with a header line and at least one row.");
+  const [head, ...body] = table;
+  const col = new Map<Field, number>();
+  const unknownColumns: string[] = [];
+  head.forEach((raw, i) => {
+    const name = raw.trim().toLowerCase();
+    const f = FIELDS.find((x) => x === name);
+    if (f === undefined) {
+      if (name) unknownColumns.push(chars(name) > 40 ? `${[...name].slice(0, 40).join("")}...` : name);
+    } else if (!col.has(f)) col.set(f, i);
+  });
+  const missing = (["company", "job_name"] as const).filter((f) => !col.has(f));
+  if (missing.length) return fail(`The header line has no ${missing.join(" or ")} column.`);
+  if (body.length === 0) return fail("Paste a CSV with a header line and at least one row.");
+  if (body.length > MAX_ROWS) return fail(`Too many rows: import at most ${MAX_ROWS} at a time.`);
+  const today = phtToday(now);
+  const rows = body.map((cells): ImportRow => {
+    const get = (f: Field) => (cells[col.get(f) ?? -1] ?? "").trim();
+    const mode = get("mode_of_work").toLowerCase();
+    const r = {
+      company: get("company"),
+      job_name: get("job_name"),
+      status: get("status").toLowerCase(),
+      mode_of_work: mode || "on_site",
+      job_url: get("job_url"),
+      date_applied: get("date_applied"),
+      remarks: get("remarks"),
+    };
+    return { ...r, modeDefaulted: !mode, errors: validateRow(r, today), tracked: false, repeatOf: null };
+  });
+  return { rows, unknownColumns, error: null };
+}
+
+export type Issue = { row: number; field: Field | null; reason: string }; // row is 0-based
+
+/** A row's errors as issues (the screen shows row index + 1). */
+export const rowIssues = (r: ImportRow, row: number): Issue[] =>
+  (Object.entries(r.errors) as [Field, string][]).map(([field, reason]) => ({ row, field, reason }));
+
+/** Unticked when there is an error, an existing match or a repeat in the paste. */
+export const initialTick = (r: ImportRow) => Object.keys(r.errors).length === 0 && !r.tracked && r.repeatOf === null;
+
+// --- requests ---------------------------------------------------------------------------------
+
+type PreviewResult = { index: number; tracked: boolean; repeat_of: number | null; errors: { field: string | null; reason: string }[] };
+
+/** Identity fields only: remarks, status and dates stay in the browser until commit. */
+export const previewBody = (rows: ImportRow[]) => ({
+  items: rows.map((r) => ({ company: r.company, job_name: r.job_name, job_url: r.job_url || null })),
+});
+
+export type CommitItem = {
+  company: string;
+  job_name: string;
+  status: string;
+  mode_of_work: string;
+  job_url: string | null;
+  date_applied: string | null;
+  remarks: string | null;
+  allow_duplicate: boolean;
+};
+
+/** The ticked rows; `rowOf[i]` is the row index of item i (a 422 `loc` counts items, not rows). */
+export function commitBody(rows: ImportRow[], ticked: boolean[]): { items: CommitItem[]; rowOf: number[] } {
+  const items: CommitItem[] = [];
+  const rowOf: number[] = [];
+  rows.forEach((r, i) => {
+    if (!ticked[i]) return;
+    rowOf.push(i);
+    items.push({
+      company: r.company,
+      job_name: r.job_name,
+      status: r.status,
+      mode_of_work: r.mode_of_work,
+      job_url: r.job_url || null,
+      date_applied: r.date_applied || null,
+      remarks: r.remarks || null,
+      allow_duplicate: r.tracked || r.repeatOf !== null,
+    });
+  });
+  return { items, rowOf };
+}
+
+function send<T>(path: string, items: unknown[]): Promise<T> {
+  const body = { items };
+  if (bytes(JSON.stringify(body)) > MAX_BYTES) return Promise.reject(new Error(TOO_MUCH));
+  return request<T>(path, { method: "POST", body });
+}
+
+/** Rows with the server's flags applied (and its identity errors, if the browser missed any). */
+export async function previewImport(rows: ImportRow[]): Promise<ImportRow[]> {
+  const { results } = await send<{ results: PreviewResult[] }>("/api/v1/import/preview", previewBody(rows).items);
+  return rows.map((r, i) => {
+    const s = results[i];
+    if (!s) return r;
+    const errors = { ...r.errors };
+    for (const e of s.errors) {
+      const f = FIELDS.find((x) => x === e.field);
+      if (f && !errors[f]) errors[f] = e.reason.replace(VALUE_ERROR, "");
+    }
+    return { ...r, tracked: s.tracked, repeatOf: s.repeat_of, errors };
+  });
+}
+
+export type CommitResult = {
+  results: ({ index: number; status: "created"; id: number } | { index: number; status: "skipped"; reason: "tracked" | "repeat" })[];
+  created: number;
+};
+
+export const commitImport = (body: { items: CommitItem[] }): Promise<CommitResult> => send<CommitResult>("/api/v1/import", body.items);
+
+/** The user-facing text for a failed preview or commit, and (for a 422) which row and field. `rowOf`
+ *  maps a commit item to its row; the preview sends every row, so pass the identity there. */
+export function importErrorMessage(e: unknown, rowOf: number[]): { message: string; issues: Issue[] } {
+  if (!(e instanceof ApiError)) {
+    return { message: e instanceof Error && e.message === TOO_MUCH ? TOO_MUCH : "Something went wrong. Try again.", issues: [] };
+  }
+  if (e.status === 413) return { message: TOO_MUCH, issues: [] };
+  if (e.status === 409) return { message: e.detail, issues: [] }; // our own fixed text
+  if (e.status === 422) {
+    const issues = issuesFrom(e.detailRaw, rowOf);
+    // No row to point at (the whole body is wrong): the generic message.
+    return { message: issues.length ? "Fix the rows marked Needs fix, then try again." : "Something went wrong. Try again.", issues };
+  }
+  return { message: errorMessage(e) ?? "Something went wrong. Try again.", issues: [] };
+}
+
+/** FastAPI 422 detail -> issues; `loc` is ["body", "items", i, field?]. Anything else is skipped. */
+function issuesFrom(detail: unknown, rowOf: number[]): Issue[] {
+  if (!Array.isArray(detail)) return [];
+  const out: Issue[] = [];
+  for (const d of detail) {
+    const loc: unknown = d?.loc;
+    const msg: unknown = d?.msg;
+    if (!Array.isArray(loc) || loc[0] !== "body" || loc[1] !== "items" || typeof loc[2] !== "number" || typeof msg !== "string") continue;
+    const row = rowOf[loc[2]];
+    if (row === undefined) continue;
+    const field = FIELDS.find((f) => f === loc[3]) ?? null;
+    out.push({ row, field, reason: msg.replace(VALUE_ERROR, "") });
+  }
+  return out;
+}

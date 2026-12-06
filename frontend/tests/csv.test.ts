@@ -1,0 +1,46 @@
+import { expect, it } from "vitest";
+import { parseCsv } from "../src/lib/csv";
+
+it("splits plain rows and fields", () => {
+  expect(parseCsv("a,b,c\n1,2,3").rows).toEqual([["a", "b", "c"], ["1", "2", "3"]]);
+});
+
+it("reads quoted fields, a comma and a newline inside them", () => {
+  expect(parseCsv('a,"b,c","d\ne"\n').rows).toEqual([["a", "b,c", "d\ne"]]);
+});
+
+it("reads an escaped quote", () => {
+  expect(parseCsv('"say ""hi""",x').rows).toEqual([['say "hi"', "x"]]);
+});
+
+it("accepts CRLF and LF line endings, also inside quotes", () => {
+  expect(parseCsv('a,b\r\n"c\r\nd",e\r\n').rows).toEqual([["a", "b"], ["c\r\nd", "e"]]);
+});
+
+it("strips a BOM", () => {
+  expect(parseCsv("﻿a,b\n1,2").rows).toEqual([["a", "b"], ["1", "2"]]);
+});
+
+it("ignores a trailing newline and blank lines at the end", () => {
+  expect(parseCsv("a,b\n1,2\n\n\r\n").rows).toEqual([["a", "b"], ["1", "2"]]);
+});
+
+it("keeps ragged rows as they are", () => {
+  expect(parseCsv("a,b,c\n1\n1,2,3,4").rows).toEqual([["a", "b", "c"], ["1"], ["1", "2", "3", "4"]]);
+});
+
+it("keeps empty fields", () => {
+  expect(parseCsv("a,,c\n,,").rows).toEqual([["a", "", "c"], ["", "", ""]]);
+});
+
+it("gives no rows for empty or blank input", () => {
+  expect(parseCsv("").rows).toEqual([]);
+  expect(parseCsv("\n\r\n").rows).toEqual([]);
+});
+
+it("reports an unterminated quote and keeps what was read", () => {
+  const r = parseCsv('a,"b\nc');
+  expect(r.unclosed).toBe(true);
+  expect(r.rows).toEqual([["a", "b\nc"]]);
+  expect(parseCsv('a,"b"\n').unclosed).toBe(false);
+});

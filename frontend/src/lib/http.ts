@@ -12,6 +12,8 @@ export class ApiError extends Error {
     readonly retryAfterSeconds: number | null = null,
     // The HTTP status was 2xx but reading the body was aborted (a timeout included): the server answered.
     readonly httpOk = false,
+    // The error body's `detail` as sent (a 422 list keeps its `loc` paths, which fieldErrors flattens).
+    readonly detailRaw: unknown = undefined,
   ) {
     super(detail);
     this.name = "ApiError";
@@ -107,6 +109,8 @@ export async function request<T = void>(path: string, opts: Options = {}): Promi
     typeof detailRaw === "string" ? detailRaw : res.statusText || "Request failed",
     fieldErrorsFrom(detailRaw),
     Number.isFinite(retry) && retry >= 0 ? retry : null,
+    false,
+    detailRaw,
   );
 
   if (res.status === 401 && redirectOn401 && !window.location.pathname.startsWith("/login")) {
