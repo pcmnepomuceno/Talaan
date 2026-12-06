@@ -2,13 +2,16 @@
 // It picks the delimiter itself: a Markdown pipe table (a line starting with "|" followed by a
 // separator row like |---|:-:|; earlier prose lines are dropped, edge pipes and the separator row
 // are removed, cells are trimmed), else tabs when the first non-blank line has one (Google Sheets),
-// else commas. The quote rule below is the same for all three.
+// else commas. The quote rule below is shared, except that tab pastes add the closing-quote check (see below).
 // No dependency. Returns rows of fields as written (ragged rows stay ragged); a leading BOM and
 // blank lines are dropped. An unterminated quote runs to the end of the text and is reported in
 // `unclosed`, so the caller can refuse the paste instead of importing a swallowed tail.
 // A quote opens a quoted field only at the start of a field (after optional spaces or tabs, which
 // are dropped); anywhere else, including after a closing quote, it is a literal character, so a
 // stray quote (`27" monitor`) cannot swallow the commas and newlines that follow it.
+// In a tab paste a quote opens a field only when its closing quote ends the cell (next is a tab, a line
+// end or the end of the text), so `"Dream job" per recruiter` and a quote that never closes stay literal;
+// Sheets always quotes a cell with a quote this way. Comma and pipe pastes keep the plain rule.
 const SEP_CELL = /^\s*:?-+:?\s*$/;
 
 // Cells of a trimmed "|" line without its edge pipes (detection only, quotes are not read).
@@ -36,6 +39,18 @@ function findPipeHeader(src: string): number {
     if (lines[i + 1].trim().startsWith("|") && next.length && next.every((c) => SEP_CELL.test(c))) return starts[i];
   }
   return -1;
+}
+
+// Whether the quote at `i` is closed by a lone quote that ends the cell (`""` pairs are skipped).
+// ponytail: an unclosed quote followed later by a cell ending in a quote just before a tab (like `27"`) still pairs
+// with that quote and swallows the text between; the upgrade path is an unquoted re-read of the paste.
+function closesCell(src: string, i: number): boolean {
+  for (let j = i + 1; j < src.length; j++) {
+    if (src[j] !== '"') continue;
+    if (src[j + 1] === '"') j++;
+    else return j + 1 === src.length || "\t\r\n".includes(src[j + 1]);
+  }
+  return false;
 }
 
 export function parseCsv(text: string): { rows: string[][]; unclosed: boolean } {
@@ -70,7 +85,7 @@ export function parseCsv(text: string): { rows: string[][]; unclosed: boolean } 
         field += '"';
         i++;
       } else quoted = false;
-    } else if (c === '"' && fresh) {
+    } else if (c === '"' && fresh && (delim !== "\t" || closesCell(src, i))) {
       field = "";
       quoted = true;
       fresh = false;

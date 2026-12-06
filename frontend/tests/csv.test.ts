@@ -118,3 +118,27 @@ it("keeps an empty trailing cell in a TSV row", () => {
 it("keeps an empty last cell in a pipe row", () => {
   expect(parseCsv("| h1 | h2 |\n|---|---|\n| a | |").rows[1]).toEqual(["a", ""]);
 });
+
+it("reads a tab cell that only starts with a quote literally", () => {
+  const r = parseCsv('Acme\t"Dream job" per recruiter\tx');
+  expect(r.rows).toEqual([["Acme", '"Dream job" per recruiter', "x"]]);
+  expect(r.unclosed).toBe(false);
+});
+
+it("does not fail a tab paste on a quote that never closes", () => {
+  const r = parseCsv('Acme\t"Waiting on HR\tx\nBeta\tok\ty');
+  expect(r.rows).toEqual([["Acme", '"Waiting on HR', "x"], ["Beta", "ok", "y"]]);
+  expect(r.unclosed).toBe(false);
+});
+
+it("reads a Sheets quoted multi-line tab cell with doubled quotes", () => {
+  const r = parseCsv('a\t"line 1\nsays ""hi"""\tb');
+  expect(r.rows).toEqual([["a", 'line 1\nsays "hi"', "b"]]);
+  expect(r.unclosed).toBe(false);
+});
+
+it("keeps the comma-mode quote rule for a cell that only starts with a quote", () => {
+  const r = parseCsv('x,"Dream job" per recruiter');
+  expect(r.rows).toEqual([["x", "Dream job per recruiter"]]);
+  expect(r.unclosed).toBe(false);
+});

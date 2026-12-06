@@ -483,6 +483,13 @@ describe("readPaste", () => {
     expect(readPaste(t)).toEqual({ error: "Paste a table with a header line and at least one row." });
   });
 
+  it("reads a tab paste whose cell starts with a quote that never closes", () => {
+    expect(readPaste('Company\tNote\nAcme\t"Waiting on HR\nBeta\tok')).toEqual({
+      head: ["Company", "Note"],
+      body: [["Acme", '"Waiting on HR'], ["Beta", "ok"]],
+    });
+  });
+
   it("refuses an unclosed quote and a paste over 256 KiB", () => {
     expect(readPaste('a,b\n"1,2')).toEqual({ error: "A quoted field is never closed." });
     expect(readPaste("é".repeat(MAX_BYTES / 2 + 1))).toMatchObject({ error: expect.stringContaining("too large") });
