@@ -94,7 +94,7 @@ describe("paste", () => {
     open();
     fireEvent.change(screen.getByLabelText("Pasted CSV"), { target: { value: "job_name,status\nEngineer,applied" } });
     await userEvent.click(screen.getByRole("button", { name: "Preview" }));
-    expect(screen.getByText("The header line has no company column.")).toBeTruthy();
+    expect(screen.getByText("Map a column to company and one to job name.")).toBeTruthy();
     expect(sent("/api/v1/import/preview")).toEqual([]);
   });
 
@@ -174,7 +174,7 @@ describe("preview", () => {
 
   it("fixing a bad date enables the import", async () => {
     await toPreview("Acme Test Co,Engineer,applied,remote,,10/06/2026,");
-    expect(screen.getByText("Date applied: Pick a date: the pasted one is not YYYY-MM-DD.")).toBeTruthy();
+    expect(screen.getByText("Date applied: Pick a date: the pasted one could not be read.")).toBeTruthy();
     await userEvent.click(tick(1));
     expect(importButton().disabled).toBe(true);
     fireEvent.change(screen.getByLabelText("Date applied, row 1"), { target: { value: "2026-06-10" } });
@@ -196,7 +196,7 @@ describe("preview", () => {
   });
 
   it("an unrecognised mode is a fix, not a default", async () => {
-    await toPreview("Acme Test Co,Engineer,applied,WFH,,2026-06-10,");
+    await toPreview("Acme Test Co,Engineer,applied,flexible,,2026-06-10,");
     expect(screen.getByText("Mode: Choose a mode.")).toBeTruthy();
     expect(screen.queryByText("Mode set to on-site")).toBeNull();
   });
@@ -414,5 +414,23 @@ describe("cell count", () => {
   it("an exact row shows no such chip", async () => {
     await toPreview(A, B);
     expect(screen.queryByText(/^Row has \d+ cells/)).toBeNull();
+  });
+});
+
+describe("bare row", () => {
+  const BARE = "Acme Test Co,Engineer,,,,,";
+
+  it("shows the chip, starts unticked, and a hand tick enables Import", async () => {
+    await toPreview(BARE);
+    expect(screen.getByText("Only company and job name")).toBeTruthy();
+    expect(tick(1).checked).toBe(false);
+    // The screen reads a blank status as an error until Phase 5 adds the status choice; pick one by hand.
+    await userEvent.selectOptions(screen.getByLabelText("Status, row 1"), "saved");
+    expect(tick(1).checked).toBe(false);
+    await userEvent.click(tick(1));
+    expect(tick(1).checked).toBe(true);
+    expect(screen.queryByText("Needs fix")).toBeNull();
+    expect(screen.getByText("Only company and job name")).toBeTruthy();
+    expect(importButton().disabled).toBe(false);
   });
 });

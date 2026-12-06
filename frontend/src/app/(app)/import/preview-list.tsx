@@ -61,12 +61,13 @@ export function PreviewList({ rows, ticked, notes, disabled, onTick, onEdit }: P
                 <p className="text-body text-text-secondary [overflow-wrap:anywhere]">{r.job_name}</p>
               </div>
             </div>
-            {(r.tracked || r.repeatOf !== null || r.modeDefaulted || r.cellCount || fix) && (
+            {(r.tracked || r.repeatOf !== null || r.modeDefaulted || r.cellCount || r.bare || fix) && (
               <div className="flex flex-wrap gap-2">
                 {r.tracked && <span className={neutral}>Already tracked</span>}
                 {r.repeatOf !== null && <span className={neutral}>Repeated in paste (row {r.repeatOf + 1})</span>}
                 {r.modeDefaulted && !r.errors.mode_of_work && <span className={neutral}>Mode set to on-site</span>}
                 {r.cellCount && <span className={neutral}>Row has {r.cellCount.got} cells, expected {r.cellCount.want}</span>}
+                {r.bare && <span className={neutral}>Only company and job name</span>}
                 {fix && <span className={warn}>Needs fix</span>}
               </div>
             )}

@@ -4,7 +4,8 @@
 import { addDays, isDay, phtToday } from "./calendar";
 import { parseCsv } from "./csv";
 import { ApiError, errorMessage, request } from "./http";
-import { STATUSES, WORK_MODES } from "./types";
+import { guessColumns, guessStatus, normHeader, normMode, parseDate, type DateOrder, type Mode, type Target } from "./import-map";
+import { STATUSES, WORK_MODES, type Status } from "./types";
 
 export const MAX_ROWS = 200;
 export const MAX_BYTES = 256 * 1024; // the API's body cap
@@ -14,7 +15,7 @@ export const FIELDS = ["company", "job_name", "status", "mode_of_work", "job_url
 export type Field = (typeof FIELDS)[number];
 
 export type ImportRow = Record<Field, string> & {
-  modeDefaulted: boolean; // the paste had no mode: on_site was filled in and the screen says so
+  modeDefaulted: boolean; // the paste has a mode column and this cell was blank: on_site was filled in and the screen says so
   errors: Partial<Record<Field, string>>;
   // Server errors on company, job_name, job_url and remarks (SERVER_KEPT): the user cannot edit these here, so a re-check of the
   // editable fields must not drop them.
@@ -23,9 +24,10 @@ export type ImportRow = Record<Field, string> & {
   repeatOf: number | null; // from the preview: index of the first earlier row for the same job
   pastedDate: string | null; // the pasted text of a date that was not a real YYYY-MM-DD; shown read-only on the card
   cellCount: { got: number; want: number } | null; // set when the row's cell count differs from the header's
+  bare: boolean; // every cell but company and job name is empty (a summary row such as "Status, Count"): starts unticked
 };
 
-export type Paste = { rows: ImportRow[]; unknownColumns: string[]; error: string | null };
+export type Paste = { rows: ImportRow[]; unknownColumns: string[]; error: string | null; skipped: number };
 
 const TOO_LARGE = "The paste is too large (over 256 KiB). Split it into smaller pastes.";
 const TOO_MUCH = "Too much to send at once. Untick some rows.";
@@ -37,6 +39,7 @@ const bytes = (s: string) => new TextEncoder().encode(s).length;
 const chars = (s: string) => [...s].length;
 export const clip = (s: string, n = 40) => (chars(s) > n ? `${[...s].slice(0, n).join("")}...` : s);
 const NAME_MSG = "Required, up to 200 characters.";
+const COUNT = /^(?=.*\d)[\d\s,.%]+$/; // a summary row such as "64" or "12.5%"
 
 function checkText(v: string): string | null {
   if (v.includes("\u0000")) return "Must not contain null characters.";
@@ -65,6 +68,7 @@ export function validateRow(r: Record<Field, string> & { pastedDate?: string | n
     const v = r[f].trim();
     e[f] = checkText(v) ?? (chars(v) >= 1 && chars(v) <= 200 ? undefined : NAME_MSG);
   }
+  if (e.job_name === undefined && COUNT.test(r.job_name.trim())) e.job_name = "Looks like a count, not a job name.";
   if (!(STATUSES as readonly string[]).includes(r.status)) e.status = "Choose a status.";
   if (!WORK_MODES.some((m) => m.value === r.mode_of_work)) e.mode_of_work = "Choose a mode.";
   const url = checkUrl(r.job_url);
@@ -78,7 +82,7 @@ export function validateRow(r: Record<Field, string> & { pastedDate?: string | n
     if (!isDay(r.date_applied)) e.date_applied = "Use YYYY-MM-DD, a real date.";
     else if (r.date_applied < MIN_DATE || r.date_applied > addDays(today, 1)) e.date_applied = "Must be between 2000-01-01 and tomorrow.";
   } else if (r.pastedDate) {
-    e.date_applied = "Pick a date: the pasted one is not YYYY-MM-DD.";
+    e.date_applied = "Pick a date: the pasted one could not be read.";
   } else if (r.status !== "saved") {
     e.date_applied = "Required unless the status is saved.";
   }
@@ -93,46 +97,125 @@ const LEADING_FENCE = /^\s*```[A-Za-z0-9_-]*[ \t]*(?:\r\n|\n|\r|$)/;
 const TRAILING_FENCE = /(?:\r\n|\n|\r)[ \t]*```[ \t]*\s*$/;
 const stripFence = (text: string) => text.replace(LEADING_FENCE, "").replace(TRAILING_FENCE, "");
 
-/** CSV text -> rows. `now` is a clock for tests. */
-export function parsePaste(text: string, now: number = Date.now()): Paste {
-  const fail = (error: string): Paste => ({ rows: [], unknownColumns: [], error });
-  if (bytes(text) > MAX_BYTES) return fail(TOO_LARGE);
+const EMPTY_PASTE = "Paste a table with a header line and at least one row.";
+
+/** The text -> a header and body rows, or a fixed error. */
+export function readPaste(text: string): { head: string[]; body: string[][] } | { error: string } {
+  if (bytes(text) > MAX_BYTES) return { error: TOO_LARGE };
   const { rows: table, unclosed } = parseCsv(stripFence(text));
-  if (unclosed) return fail("A quoted field is never closed.");
-  if (table.length === 0) return fail("Paste a CSV with a header line and at least one row.");
+  if (unclosed) return { error: "A quoted field is never closed." };
+  if (table.length < 2) return { error: EMPTY_PASTE };
   const [head, ...body] = table;
-  const col = new Map<Field, number>();
-  const unknownColumns: string[] = [];
-  head.forEach((raw, i) => {
-    const name = raw.trim().toLowerCase();
-    const f = FIELDS.find((x) => x === name);
-    if (f === undefined) {
-      if (name) unknownColumns.push(clip(name));
-    } else if (!col.has(f)) col.set(f, i);
-  });
-  const missing = (["company", "job_name"] as const).filter((f) => !col.has(f));
-  if (missing.length) return fail(`The header line has no ${missing.join(" or ")} column.`);
-  if (body.length === 0) return fail("Paste a CSV with a header line and at least one row.");
-  if (body.length > MAX_ROWS) return fail(`Too many rows: import at most ${MAX_ROWS} at a time.`);
+  return { head, body };
+}
+
+export type StatusChoice = { status: Status; keepWord: boolean };
+export type Defaults = { mode?: Mode; date?: string; dateOrder?: DateOrder };
+
+const cellAt = (cells: string[], i: number) => (i < 0 ? "" : (cells[i] ?? "").trim());
+
+// A Markdown heading ("## Sheet name: Summary"), not any text that starts with "#" ("#1 Staffing").
+const HEADING = /^#{1,6}\s/;
+
+/** The rows that count: a row whose only filled cell is a Markdown heading ends the table, and a row with no company
+ *  or job name is junk. `skipped` counts both. */
+function keptRows(body: string[][], mapping: Target[]): { kept: string[][]; skipped: number } {
+  const co = mapping.indexOf("company");
+  const jn = mapping.indexOf("job_name");
+  const kept: string[][] = [];
+  let cut = false;
+  for (const cells of body) {
+    if (!cut) {
+      const filled = cells.map((c) => c.trim()).filter(Boolean);
+      cut = filled.length === 1 && HEADING.test(filled[0]);
+    }
+    if (!cut && cellAt(cells, co) && cellAt(cells, jn)) kept.push(cells);
+  }
+  return { kept, skipped: body.length - kept.length };
+}
+
+/** The distinct status words of the kept rows, first seen first. No status column gives one blank entry. */
+export function statusWords(head: string[], body: string[][], mapping: Target[]): { key: string; label: string; count: number; guess: Status | null }[] {
+  void head;
+  const st = mapping.indexOf("status");
+  const out = new Map<string, { key: string; label: string; count: number; guess: Status | null }>();
+  for (const cells of keptRows(body, mapping).kept) {
+    const raw = cellAt(cells, st);
+    const key = normHeader(raw);
+    const w = out.get(key);
+    if (w) w.count++;
+    else out.set(key, { key, label: key ? raw : "(blank)", count: 1, guess: key ? guessStatus(raw) : null });
+  }
+  return [...out.values()];
+}
+
+const joinRemarks = (parts: string[]) => parts.reduce((acc, p) => (acc ? acc + (/[.!?]$/.test(acc) ? " " : ". ") + p : p), "");
+
+/** Header, body and the user's choices -> rows. `now` is a clock for tests. */
+export function buildRows(
+  head: string[],
+  body: string[][],
+  mapping: Target[],
+  choices: Record<string, StatusChoice>,
+  defaults: Defaults,
+  now: number = Date.now(),
+): { rows: ImportRow[]; skipped: number } | { error: string } {
+  if (!mapping.includes("company") || !mapping.includes("job_name")) return { error: "Map a column to company and one to job name." };
+  const { kept, skipped } = keptRows(body, mapping);
+  if (kept.length > MAX_ROWS) return { error: `Too many rows: import at most ${MAX_ROWS} at a time.` };
+  const first = (t: Target) => mapping.indexOf(t);
+  const all = (t: Target) => mapping.flatMap((m, i) => (m === t ? [i] : []));
+  const [co, jn, st, mo, da, ur] = (["company", "job_name", "status", "mode_of_work", "date_applied", "job_url"] as const).map(first);
   const today = phtToday(now);
-  const rows = body.map((cells): ImportRow => {
-    const get = (f: Field) => (cells[col.get(f) ?? -1] ?? "").trim();
-    const mode = get("mode_of_work").toLowerCase();
-    const d = get("date_applied");
-    const badDate = d !== "" && !isDay(d);
+  const rows = kept.map((cells): ImportRow => {
+    const statusCell = cellAt(cells, st);
+    const choice = choices[normHeader(statusCell)];
+    const modeCell = cellAt(cells, mo);
+    const dateCell = cellAt(cells, da);
+    const parsed = da < 0 ? null : parseDate(dateCell, defaults.dateOrder);
+    const parts = [
+      ...all("remarks").map((i) => cellAt(cells, i)),
+      ...all("source").map((i) => cellAt(cells, i)).filter(Boolean).map((v) => `Source: ${v}`),
+      ...(choice?.keepWord && statusCell ? [`Status: ${statusCell}`] : []),
+    ].filter(Boolean);
     const r = {
-      company: get("company"),
-      job_name: get("job_name"),
-      status: get("status").toLowerCase(),
-      mode_of_work: mode || "on_site",
-      job_url: get("job_url"),
-      date_applied: badDate ? "" : d,
-      remarks: get("remarks"),
+      company: cellAt(cells, co),
+      job_name: cellAt(cells, jn),
+      status: choice?.status ?? "",
+      mode_of_work: mo < 0 ? (defaults.mode ?? "on_site") : modeCell ? (normMode(modeCell) ?? modeCell.toLowerCase()) : "on_site",
+      job_url: cellAt(cells, ur),
+      date_applied: da < 0 ? (defaults.date ?? "") : (parsed ?? ""),
+      remarks: joinRemarks(parts),
     };
-    const pastedDate = badDate ? d : null;
-    return { ...r, modeDefaulted: !mode, errors: validateRow({ ...r, pastedDate }, today), serverErrors: {}, tracked: false, repeatOf: null, pastedDate, cellCount: cells.length === head.length ? null : { got: cells.length, want: head.length } };
+    const pastedDate = da >= 0 && dateCell && !parsed ? dateCell : null;
+    return {
+      ...r,
+      modeDefaulted: mo >= 0 && !modeCell,
+      errors: validateRow({ ...r, pastedDate }, today),
+      serverErrors: {},
+      tracked: false,
+      repeatOf: null,
+      pastedDate,
+      cellCount: cells.length === head.length ? null : { got: cells.length, want: head.length },
+      bare: cells.every((c, i) => i === co || i === jn || !c.trim()),
+    };
   });
-  return { rows, unknownColumns, error: null };
+  return { rows, skipped };
+}
+
+/** Phase 5 removes this: the screen will call readPaste, guessColumns, statusWords and buildRows itself. */
+export function parsePaste(text: string, now: number = Date.now()): Paste {
+  const fail = (error: string): Paste => ({ rows: [], unknownColumns: [], error, skipped: 0 });
+  const read = readPaste(text);
+  if ("error" in read) return fail(read.error);
+  const { head, body } = read;
+  const mapping = guessColumns(head);
+  const choices: Record<string, StatusChoice> = {};
+  for (const w of statusWords(head, body, mapping)) if (w.guess) choices[w.key] = { status: w.guess, keepWord: false };
+  const built = buildRows(head, body, mapping, choices, {}, now);
+  if ("error" in built) return fail(built.error);
+  const unknownColumns = head.flatMap((h, i) => (mapping[i] === "ignore" && h.trim() ? [clip(h.trim().toLowerCase())] : []));
+  return { rows: built.rows, unknownColumns, error: null, skipped: built.skipped };
 }
 
 export type Issue = { row: number; field: Field | null; reason: string }; // row is 0-based
@@ -141,9 +224,9 @@ export type Issue = { row: number; field: Field | null; reason: string }; // row
 export const rowIssues = (r: ImportRow, row: number): Issue[] =>
   (Object.entries(r.errors) as [Field, string][]).map(([field, reason]) => ({ row, field, reason }));
 
-/** Unticked when there is an error, an existing match, a repeat in the paste or extra cells (a stray comma lost text). */
+/** Unticked when there is an error, an existing match, a repeat in the paste, extra cells (a stray comma lost text) or a bare row. */
 export const initialTick = (r: ImportRow) =>
-  Object.keys(r.errors).length === 0 && !r.tracked && r.repeatOf === null && !(r.cellCount && r.cellCount.got > r.cellCount.want);
+  Object.keys(r.errors).length === 0 && !r.tracked && r.repeatOf === null && !(r.cellCount && r.cellCount.got > r.cellCount.want) && !r.bare;
 
 // --- requests ---------------------------------------------------------------------------------
 
