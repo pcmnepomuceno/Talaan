@@ -24,7 +24,7 @@ export type ImportRow = Record<Field, string> & {
   repeatOf: number | null; // from the preview: index of the first earlier row for the same job
   pastedDate: string | null; // the pasted text of a date that was not a real YYYY-MM-DD; shown read-only on the card
   cellCount: { got: number; want: number } | null; // set when the row's cell count differs from the header's
-  bare: boolean; // every cell but company and job name is empty (a summary row such as "Status, Count"): starts unticked
+  bare: boolean; // the mapping has fields beyond company and job name and this row leaves all of them empty (a summary row such as "Status, Count"): starts unticked
 };
 
 export type Paste = { rows: ImportRow[]; unknownColumns: string[]; error: string | null; skipped: number };
@@ -39,7 +39,7 @@ const bytes = (s: string) => new TextEncoder().encode(s).length;
 const chars = (s: string) => [...s].length;
 export const clip = (s: string, n = 40) => (chars(s) > n ? `${[...s].slice(0, n).join("")}...` : s);
 const NAME_MSG = "Required, up to 200 characters.";
-const COUNT = /^(?=.*\d)[\d\s,.%]+$/; // a summary row such as "64" or "12.5%"
+const COUNT = /^\d+$/; // a summary row such as "64"
 
 function checkText(v: string): string | null {
   if (v.includes("\u0000")) return "Must not contain null characters.";
@@ -135,8 +135,7 @@ function keptRows(body: string[][], mapping: Target[]): { kept: string[][]; skip
 }
 
 /** The distinct status words of the kept rows, first seen first. No status column gives one blank entry. */
-export function statusWords(head: string[], body: string[][], mapping: Target[]): { key: string; label: string; count: number; guess: Status | null }[] {
-  void head;
+export function statusWords(body: string[][], mapping: Target[]): { key: string; label: string; count: number; guess: Status | null }[] {
   const st = mapping.indexOf("status");
   const out = new Map<string, { key: string; label: string; count: number; guess: Status | null }>();
   for (const cells of keptRows(body, mapping).kept) {
@@ -166,6 +165,7 @@ export function buildRows(
   const first = (t: Target) => mapping.indexOf(t);
   const all = (t: Target) => mapping.flatMap((m, i) => (m === t ? [i] : []));
   const [co, jn, st, mo, da, ur] = (["company", "job_name", "status", "mode_of_work", "date_applied", "job_url"] as const).map(first);
+  const extra = mapping.flatMap((m, i) => (m === "ignore" || m === "company" || m === "job_name" ? [] : [i]));
   const today = phtToday(now);
   const rows = kept.map((cells): ImportRow => {
     const statusCell = cellAt(cells, st);
@@ -197,7 +197,7 @@ export function buildRows(
       repeatOf: null,
       pastedDate,
       cellCount: cells.length === head.length ? null : { got: cells.length, want: head.length },
-      bare: cells.every((c, i) => i === co || i === jn || !c.trim()),
+      bare: extra.length > 0 && extra.every((i) => !cellAt(cells, i)),
     };
   });
   return { rows, skipped };
@@ -211,7 +211,7 @@ export function parsePaste(text: string, now: number = Date.now()): Paste {
   const { head, body } = read;
   const mapping = guessColumns(head);
   const choices: Record<string, StatusChoice> = {};
-  for (const w of statusWords(head, body, mapping)) if (w.guess) choices[w.key] = { status: w.guess, keepWord: false };
+  for (const w of statusWords(body, mapping)) if (w.guess) choices[w.key] = { status: w.guess, keepWord: false };
   const built = buildRows(head, body, mapping, choices, {}, now);
   if ("error" in built) return fail(built.error);
   const unknownColumns = head.flatMap((h, i) => (mapping[i] === "ignore" && h.trim() ? [clip(h.trim().toLowerCase())] : []));

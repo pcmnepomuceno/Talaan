@@ -449,7 +449,7 @@ function pipeline(text: string, blank: StatusChoice["status"] = "applied", defau
   const read = readPaste(text);
   if ("error" in read) throw new Error(read.error);
   const mapping = guessColumns(read.head);
-  const words = statusWords(read.head, read.body, mapping);
+  const words = statusWords(read.body, mapping);
   const choices = Object.fromEntries(words.map((w) => [w.key, { status: w.guess ?? blank, keepWord: false }]));
   const built = buildRows(read.head, read.body, mapping, choices, defaults, SHEET_NOW);
   if ("error" in built) throw new Error(built.error);
@@ -572,8 +572,11 @@ describe("bare rows", () => {
     expect(bare(["Acme", "Dev", " ", "", "", "", "", ""]).bare).toBe(true);
   });
 
-  it("does not mark a row with any other cell, even in an ignored column", () => {
-    expect(bare(["Acme", "Dev", "", "", "", "", "", "LinkedIn"]).bare).toBe(false);
+  it("marks a row whose only extra content sits in an ignored column", () => {
+    expect(bare(["Acme", "Dev", "", "", "", "", "", "LinkedIn"]).bare).toBe(true);
+  });
+
+  it("does not mark a row with a filled mapped cell", () => {
     expect(bare(["Acme", "Dev", "saved", "", "", "", "", ""]).bare).toBe(false);
     expect(bare(["Acme", "Dev", "", "", "", "", "note", ""]).bare).toBe(false);
   });
@@ -582,6 +585,19 @@ describe("bare rows", () => {
     const r = bare(["Acme", "Dev"]);
     expect(initialTick({ ...r, errors: {}, cellCount: null })).toBe(false);
     expect(initialTick({ ...r, errors: {}, cellCount: null, bare: false })).toBe(true);
+  });
+});
+
+describe("a paste that maps only company and job name", () => {
+  it("arrives fully ticked", () => {
+    const head2 = ["Company", "Role"];
+    const body2 = [["Acme", "Dev"], ["Beta", "QA"], ["Gamma", "PM"]];
+    const mapping: Target[] = ["company", "job_name"];
+    const choices = Object.fromEntries(statusWords(body2, mapping).map((w) => [w.key, { status: "applied" as const, keepWord: false }]));
+    const b = buildRows(head2, body2, mapping, choices, { date: "2026-12-01" }, SHEET_NOW);
+    if ("error" in b) throw new Error(b.error);
+    expect(b.rows.map((r) => r.bare)).toEqual([false, false, false]);
+    expect(b.rows.map(initialTick)).toEqual([true, true, true]);
   });
 });
 
@@ -668,8 +684,9 @@ describe("buildRows", () => {
     expect(r.cellCount).toEqual({ got: 9, want: 8 });
   });
 
-  it("flags a job name that is only a count", () => {
-    expect(validateRow({ ...one(GOOD), job_name: "1,234.5 %" }, TODAY).job_name).toBe("Looks like a count, not a job name.");
+  it("flags a job name that is only digits, and nothing with a letter or a symbol", () => {
+    for (const n of ["64", " 90 "]) expect(validateRow({ ...one(GOOD), job_name: n }, TODAY).job_name).toBe("Looks like a count, not a job name.");
+    for (const n of ["2D Artist", "3 Shape Studio", "100% Remote Support", "12.5%", "1,000"]) expect(validateRow({ ...one(GOOD), job_name: n }, TODAY).job_name).toBeUndefined();
     expect(validateRow({ ...one(GOOD), job_name: "Web 3" }, TODAY).job_name).toBeUndefined();
   });
 
