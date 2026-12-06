@@ -20,6 +20,10 @@ LIMIT_VARS = [
     "INVITE_REQUEST_STATUS_IP_LIMIT",
     "INVITE_REQUEST_STATUS_IP_WINDOW_SECONDS",
     "INVITE_REQUEST_PENDING_CAP",
+    "IMPORT_PREVIEW_USER_LIMIT",
+    "IMPORT_PREVIEW_USER_WINDOW_SECONDS",
+    "IMPORT_USER_LIMIT",
+    "IMPORT_USER_WINDOW_SECONDS",
 ]
 
 
@@ -42,6 +46,22 @@ def test_limit_below_one_fails_startup_naming_the_variable(name, value):
 
 def test_limits_of_one_are_accepted():
     assert import_config(**dict.fromkeys(LIMIT_VARS, "1")).returncode == 0
+
+
+def test_import_limit_defaults():
+    names = [n for n in LIMIT_VARS if n.startswith("IMPORT_")]
+    r = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import app.config as c; print(c.IMPORT_PREVIEW_USER_LIMIT, c.IMPORT_PREVIEW_USER_WINDOW_SECONDS, c.IMPORT_USER_LIMIT, c.IMPORT_USER_WINDOW_SECONDS)",
+        ],
+        env={**os.environ, **dict.fromkeys(names, "")},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert r.stdout.split() == ["30", "3600", "10", "3600"], r.stderr
 
 
 def test_blank_numeric_setting_uses_the_default(monkeypatch):
@@ -149,6 +169,8 @@ WINDOW_VARS = [
     "ACCOUNT_DELETE_IP_WINDOW_SECONDS",
     "INVITE_REQUEST_IP_WINDOW_SECONDS",
     "INVITE_REQUEST_STATUS_IP_WINDOW_SECONDS",
+    "IMPORT_PREVIEW_USER_WINDOW_SECONDS",
+    "IMPORT_USER_WINDOW_SECONDS",
 ]
 
 

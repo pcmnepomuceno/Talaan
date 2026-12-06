@@ -199,6 +199,16 @@ INVITE_REQUEST_PENDING_CAP = _int("INVITE_REQUEST_PENDING_CAP", 50, minimum=1)
 EXPORT_USER_LIMIT = _int("EXPORT_USER_LIMIT", 10, minimum=1)
 EXPORT_USER_WINDOW_SECONDS = _int("EXPORT_USER_WINDOW_SECONDS", 3600, minimum=1, maximum=MAX_WINDOW_SECONDS)
 
+# Import (app/imports/router.py): previews and commits per user; every attempt counts.
+IMPORT_PREVIEW_USER_LIMIT = _int("IMPORT_PREVIEW_USER_LIMIT", 30, minimum=1)
+IMPORT_PREVIEW_USER_WINDOW_SECONDS = _int(
+    "IMPORT_PREVIEW_USER_WINDOW_SECONDS", 3600, minimum=1, maximum=MAX_WINDOW_SECONDS
+)
+IMPORT_USER_LIMIT = _int("IMPORT_USER_LIMIT", 10, minimum=1)
+IMPORT_USER_WINDOW_SECONDS = _int(
+    "IMPORT_USER_WINDOW_SECONDS", 3600, minimum=1, maximum=MAX_WINDOW_SECONDS
+)
+
 # Personal API tokens (app/auth/api_tokens.py). Creating one: every attempt counts, per user and per
 # IP. Using one: requests per token. Failed attempts are limited per IP; successes never use the
 # bucket, because the IP may be shared on the direct API path.
