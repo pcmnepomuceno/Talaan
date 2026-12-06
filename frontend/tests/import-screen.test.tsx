@@ -165,6 +165,13 @@ describe("preview", () => {
     expect(importButton().disabled).toBe(false);
   });
 
+  it("clips a long pasted date under the date input", async () => {
+    const long = "x".repeat(60);
+    await toPreview(`Acme Test Co,Engineer,saved,remote,,${long},`);
+    expect(screen.getByText(`Pasted: ${"x".repeat(40)}...`)).toBeTruthy();
+    expect(screen.queryByText(new RegExp(long))).toBeNull();
+  });
+
   it("fixing a bad date enables the import", async () => {
     await toPreview("Acme Test Co,Engineer,applied,remote,,10/06/2026,");
     expect(screen.getByText("Date applied: Pick a date: the pasted one is not YYYY-MM-DD.")).toBeTruthy();

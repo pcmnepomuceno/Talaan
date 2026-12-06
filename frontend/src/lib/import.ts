@@ -34,6 +34,7 @@ const VALUE_ERROR = /^Value error, /;
 export const SERVER_KEPT: readonly Field[] = ["company", "job_name", "job_url", "remarks"];
 const bytes = (s: string) => new TextEncoder().encode(s).length;
 const chars = (s: string) => [...s].length;
+export const clip = (s: string, n = 40) => (chars(s) > n ? `${[...s].slice(0, n).join("")}...` : s);
 const NAME_MSG = "Required, up to 200 characters.";
 
 function checkText(v: string): string | null {
@@ -105,7 +106,7 @@ export function parsePaste(text: string, now: number = Date.now()): Paste {
     const name = raw.trim().toLowerCase();
     const f = FIELDS.find((x) => x === name);
     if (f === undefined) {
-      if (name) unknownColumns.push(chars(name) > 40 ? `${[...name].slice(0, 40).join("")}...` : name);
+      if (name) unknownColumns.push(clip(name));
     } else if (!col.has(f)) col.set(f, i);
   });
   const missing = (["company", "job_name"] as const).filter((f) => !col.has(f));

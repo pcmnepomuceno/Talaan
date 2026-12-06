@@ -2,7 +2,7 @@
 
 import { Select, TextField } from "@/components/fields";
 import { stampLabel } from "@/components/status-stamp";
-import { type Field, type ImportRow, validateRow } from "@/lib/import";
+import { clip, type Field, type ImportRow, validateRow } from "@/lib/import";
 import { isDay, phtToday } from "@/lib/calendar";
 import { STATUSES, WORK_MODES } from "@/lib/types";
 
@@ -118,7 +118,7 @@ export function PreviewList({ rows, ticked, notes, disabled, onTick, onEdit }: P
                 type="date"
                 className="min-w-40 flex-1"
                 value={isDay(r.date_applied) ? r.date_applied : ""}
-                helper={r.pastedDate ? `Pasted: ${r.pastedDate}` : undefined}
+                helper={r.pastedDate ? `Pasted: ${clip(r.pastedDate)}` : undefined}
                 disabled={disabled}
                 onChange={(e) => edit({ date_applied: e.target.value })}
               />
