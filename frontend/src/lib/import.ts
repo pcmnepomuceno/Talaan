@@ -4,7 +4,7 @@
 import { addDays, isDay, phtToday } from "./calendar";
 import { parseCsv } from "./csv";
 import { ApiError, errorMessage, request } from "./http";
-import { guessColumns, guessStatus, normHeader, normMode, parseDate, type DateOrder, type Mode, type Target } from "./import-map";
+import { guessStatus, normHeader, normMode, parseDate, type DateOrder, type Mode, type Target } from "./import-map";
 import { STATUSES, WORK_MODES, type Status } from "./types";
 
 export const MAX_ROWS = 200;
@@ -26,8 +26,6 @@ export type ImportRow = Record<Field, string> & {
   cellCount: { got: number; want: number } | null; // set when the row's cell count differs from the header's
   bare: boolean; // the mapping has fields beyond company and job name and this row leaves all of them empty (a summary row such as "Status, Count"): starts unticked
 };
-
-export type Paste = { rows: ImportRow[]; unknownColumns: string[]; error: string | null; skipped: number };
 
 const TOO_LARGE = "The paste is too large (over 256 KiB). Split it into smaller pastes.";
 const TOO_MUCH = "Too much to send at once. Untick some rows.";
@@ -134,6 +132,12 @@ function keptRows(body: string[][], mapping: Target[]): { kept: string[][]; skip
   return { kept, skipped: body.length - kept.length };
 }
 
+/** The cells of one mapped column over the kept rows (the first column mapped to `target`; none gives []). */
+export function columnCells(body: string[][], mapping: Target[], target: Target): string[] {
+  const i = mapping.indexOf(target);
+  return i < 0 ? [] : keptRows(body, mapping).kept.map((cells) => cellAt(cells, i));
+}
+
 /** The distinct status words of the kept rows, first seen first. No status column gives one blank entry. */
 export function statusWords(body: string[][], mapping: Target[]): { key: string; label: string; count: number; guess: Status | null }[] {
   const st = mapping.indexOf("status");
@@ -201,21 +205,6 @@ export function buildRows(
     };
   });
   return { rows, skipped };
-}
-
-/** Phase 5 removes this: the screen will call readPaste, guessColumns, statusWords and buildRows itself. */
-export function parsePaste(text: string, now: number = Date.now()): Paste {
-  const fail = (error: string): Paste => ({ rows: [], unknownColumns: [], error, skipped: 0 });
-  const read = readPaste(text);
-  if ("error" in read) return fail(read.error);
-  const { head, body } = read;
-  const mapping = guessColumns(head);
-  const choices: Record<string, StatusChoice> = {};
-  for (const w of statusWords(body, mapping)) if (w.guess) choices[w.key] = { status: w.guess, keepWord: false };
-  const built = buildRows(head, body, mapping, choices, {}, now);
-  if ("error" in built) return fail(built.error);
-  const unknownColumns = head.flatMap((h, i) => (mapping[i] === "ignore" && h.trim() ? [clip(h.trim().toLowerCase())] : []));
-  return { rows: built.rows, unknownColumns, error: null, skipped: built.skipped };
 }
 
 export type Issue = { row: number; field: Field | null; reason: string }; // row is 0-based

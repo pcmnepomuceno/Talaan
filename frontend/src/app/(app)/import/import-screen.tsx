@@ -7,15 +7,30 @@ import { Button } from "@/components/button";
 import { Textarea } from "@/components/fields";
 import { useToast } from "@/components/toast";
 import { clearCaches } from "@/lib/cache";
-import { commitBody, commitImport, importErrorMessage, initialTick, parsePaste, previewImport, SERVER_KEPT, type Issue } from "@/lib/import";
+import {
+  buildRows,
+  commitBody,
+  commitImport,
+  type Defaults,
+  importErrorMessage,
+  initialTick,
+  previewImport,
+  readPaste,
+  SERVER_KEPT,
+  statusWords,
+  type Issue,
+  type StatusChoice,
+} from "@/lib/import";
 import type { ImportRow } from "@/lib/import";
+import { guessColumns, type DateOrder, type Mode, type Target } from "@/lib/import-map";
 import { IMPORT_PROMPT } from "@/lib/import-prompt";
 import { useLeaveGuard } from "@/lib/use-leave-guard";
+import { ColumnStep } from "./column-step";
 import { PreviewList } from "./preview-list";
 
 // Everything here lives in component state only: the pasted text, the rows and the answer are never
 // written to web storage, a cache or a URL.
-type Stage = "paste" | "preview" | "result";
+type Stage = "paste" | "columns" | "preview" | "result";
 type Result = { created: number; tracked: number; repeat: number };
 
 const FIELD_LABELS = {
@@ -30,6 +45,12 @@ const FIELD_LABELS = {
 
 // Fixed text only: the row number and the field, never the cell.
 const issueText = (i: Issue) => `Row ${i.row + 1}${i.field ? `, ${FIELD_LABELS[i.field]}` : ""}: ${i.reason}`;
+const HEADINGS: Record<Stage, string> = {
+  paste: "Import applications",
+  columns: "Match the columns",
+  preview: "Check the rows",
+  result: "Import finished",
+};
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export function ImportScreen() {
@@ -37,7 +58,12 @@ export function ImportScreen() {
   const [stage, setStage] = useState<Stage>("paste");
   const [text, setText] = useState("");
   const [pasteError, setPasteError] = useState<string | null>(null);
-  const [ignored, setIgnored] = useState<string[]>([]);
+  const [head, setHead] = useState<string[]>([]);
+  const [body, setBody] = useState<string[][]>([]);
+  const [mapping, setMapping] = useState<Target[]>([]);
+  const [mode, setMode] = useState<Mode>("on_site");
+  const [pick, setPick] = useState<DateOrder | "">("");
+  const [skipped, setSkipped] = useState(0);
   const [rows, setRows] = useState<ImportRow[]>([]);
   const [ticked, setTicked] = useState<boolean[]>([]);
   const [notes, setNotes] = useState<Record<number, string[]>>({}); // 422 reasons with no field of their own
@@ -48,7 +74,7 @@ export function ImportScreen() {
   const running = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
 
-  useLeaveGuard(stage === "preview");
+  useLeaveGuard(stage === "columns" || stage === "preview");
   // A new stage replaces the content: put focus on its heading so a keyboard or screen reader user lands there.
   useEffect(() => heading.current?.focus(), [stage]);
 
@@ -64,23 +90,41 @@ export function ImportScreen() {
     }
   }
 
-  async function onPreview() {
+  function onPaste() {
+    const read = readPaste(text);
+    setPasteError("error" in read ? read.error : null);
+    if ("error" in read) return;
+    setHead(read.head);
+    setBody(read.body);
+    setMapping(guessColumns(read.head));
+    setMode("on_site");
+    setPick("");
+    setBanner(null);
+    setStage("columns");
+  }
+
+  async function onColumns(defaults: Defaults) {
     if (running.current) return;
     setBanner(null);
-    const parsed = parsePaste(text);
-    setPasteError(parsed.error);
-    setIgnored(parsed.unknownColumns);
-    if (parsed.error) return;
+    // The status guesses follow the mapping; a word with no guess stays a per-row fix.
+    const choices: Record<string, StatusChoice> = {};
+    for (const w of statusWords(body, mapping)) if (w.guess) choices[w.key] = { status: w.guess, keepWord: false };
+    const built = buildRows(head, body, mapping, choices, defaults);
+    if ("error" in built) {
+      setBanner({ message: built.error, issues: [] });
+      return;
+    }
     running.current = true;
     setBusy(true);
     try {
-      const merged = await previewImport(parsed.rows);
+      const merged = await previewImport(built.rows);
       setRows(merged);
+      setSkipped(built.skipped);
       setTicked(merged.map(initialTick));
       setNotes({});
       setStage("preview");
     } catch (e) {
-      setBanner(importErrorMessage(e, parsed.rows.map((_, i) => i), "preview"));
+      setBanner(importErrorMessage(e, built.rows.map((_, i) => i), "preview"));
     }
     running.current = false;
     setBusy(false);
@@ -99,6 +143,8 @@ export function ImportScreen() {
       setResult({ created: out.created, tracked: skipped("tracked"), repeat: skipped("repeat") });
       setStage("result");
       setRows([]);
+      setHead([]);
+      setBody([]);
       setText("");
     } catch (e) {
       const { message, issues } = importErrorMessage(e, rowOf);
@@ -128,7 +174,10 @@ export function ImportScreen() {
     setNotes({});
     setBanner(null);
     setPasteError(null);
-    setIgnored([]);
+    setHead([]);
+    setBody([]);
+    setMapping([]);
+    setSkipped(0);
     setResult(null);
   }
 
@@ -140,7 +189,7 @@ export function ImportScreen() {
       <AppBar title="Import" backHref="/account" />
       <main id="content" tabIndex={-1} className="max-w-3xl px-4 pt-6 pb-24 outline-none md:pb-8 xl:pt-8">
         <h1 ref={heading} tabIndex={-1} className="text-section-title text-text-primary outline-none">
-          {stage === "result" ? "Import finished" : "Import applications"}
+          {HEADINGS[stage]}
         </h1>
 
         {stage === "paste" && (
@@ -166,11 +215,39 @@ export function ImportScreen() {
               className="w-full"
               spellCheck={false}
             />
-            {banner && <Banner title={banner.message} />}
-            <Button onClick={onPreview} disabled={!text.trim() || busy}>
-              {busy ? "Checking…" : "Preview"}
+            <Button onClick={onPaste} disabled={!text.trim()}>
+              Next
             </Button>
           </section>
+        )}
+
+        {stage === "columns" && (
+          <>
+            {banner && (
+              <div className="mt-4">
+                <Banner title={banner.message} />
+              </div>
+            )}
+            <ColumnStep
+              head={head}
+              body={body}
+              mapping={mapping}
+              mode={mode}
+              pick={pick}
+              busy={busy}
+              onMapping={(m) => {
+                setMapping(m);
+                setPick("");
+              }}
+              onMode={setMode}
+              onPick={setPick}
+              onNext={onColumns}
+              onBack={() => {
+                setBanner(null);
+                setStage("paste");
+              }}
+            />
+          </>
         )}
 
         {stage === "preview" && (
@@ -181,7 +258,13 @@ export function ImportScreen() {
             <p className="text-caption text-text-muted">
               Reloading or closing the tab asks first. Leaving this screen another way drops the preview.
             </p>
-            {ignored.length > 0 && <p className="text-caption text-text-muted">Ignored columns: {ignored.join(", ")}.</p>}
+            {skipped > 0 && (
+              <p className="text-caption text-text-muted">
+                {skipped === 1
+                  ? "1 row has no company or role, or comes after a heading, and was skipped"
+                  : `${skipped} rows have no company or role, or come after a heading, and were skipped`}
+              </p>
+            )}
             {banner && (
               <Banner title={banner.message}>
                 {banner.issues.length > 0 && (
@@ -223,11 +306,11 @@ export function ImportScreen() {
                 variant="ghost"
                 onClick={() => {
                   setBanner(null);
-                  setStage("paste");
+                  setStage("columns");
                 }}
                 disabled={busy}
               >
-                Back to paste
+                Back
               </Button>
             </div>
           </section>

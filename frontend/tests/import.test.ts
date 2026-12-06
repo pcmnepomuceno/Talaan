@@ -10,13 +10,14 @@ import {
   initialTick,
   MAX_BYTES,
   MAX_ROWS,
-  parsePaste,
+  clip,
   previewBody,
   previewImport,
   readPaste,
   rowIssues,
   statusWords,
   validateRow,
+  type ImportRow,
   type StatusChoice,
 } from "../src/lib/import";
 import { asCsv, asPipe, asTsv, asTsvNoHeading, DATA_ROWS, importSheet } from "./fixtures/import-sheet";
@@ -25,6 +26,20 @@ const TODAY = "2026-06-15";
 const NOW = Date.UTC(2026, 5, 15, 2, 0); // 10:00 in Manila
 const HEADER = "company,job_name,status,mode_of_work,job_url,date_applied,remarks";
 const GOOD = "Acme Test Co,Engineer,applied,remote,https://jobs.example.test/1,2026-06-10,Source: LinkedIn";
+// What the screen does on Next, in one call: read, guess the columns, accept every status guess, build the rows.
+function parsePaste(text: string, now: number = Date.now()) {
+  const fail = (error: string) => ({ rows: [] as ImportRow[], unknownColumns: [] as string[], error, skipped: 0 });
+  const read = readPaste(text);
+  if ("error" in read) return fail(read.error);
+  const { head, body } = read;
+  const mapping = guessColumns(head);
+  const choices: Record<string, StatusChoice> = {};
+  for (const w of statusWords(body, mapping)) if (w.guess) choices[w.key] = { status: w.guess, keepWord: false };
+  const built = buildRows(head, body, mapping, choices, {}, now);
+  if ("error" in built) return fail(built.error);
+  const unknownColumns = head.flatMap((h, i) => (mapping[i] === "ignore" && h.trim() ? [clip(h.trim().toLowerCase())] : []));
+  return { rows: built.rows, unknownColumns, error: null as string | null, skipped: built.skipped };
+}
 const paste = (...lines: string[]) => parsePaste([HEADER, ...lines].join("\n"), NOW);
 const one = (line: string) => paste(line).rows[0];
 

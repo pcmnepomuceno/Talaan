@@ -56,22 +56,37 @@ const open = () =>
   );
 const paste = (...rows: string[]) =>
   fireEvent.change(screen.getByLabelText("Pasted CSV"), { target: { value: [HEADER, ...rows].join("\n") } });
-const toPreview = async (...rows: string[]) => {
+const next = () => userEvent.click(screen.getByRole("button", { name: "Next" }));
+const nextButton = () => screen.getByRole("button", { name: "Next" }) as HTMLButtonElement;
+const toColumns = async (...rows: string[]) => {
   open();
   paste(...rows);
-  await userEvent.click(screen.getByRole("button", { name: "Preview" }));
+  await next();
+  await screen.findByRole("heading", { name: "Match the columns" });
+};
+const toPreview = async (...rows: string[]) => {
+  await toColumns(...rows);
+  await next();
   await screen.findByText(/rows? ticked/);
 };
+// A paste with its own header; goes to the columns step.
+const pasteTable = async (text: string) => {
+  open();
+  fireEvent.change(screen.getByLabelText("Pasted CSV"), { target: { value: text } });
+  await next();
+  await screen.findByRole("heading", { name: "Match the columns" });
+};
+const col = (label: string) => screen.getByLabelText(label) as HTMLSelectElement;
 const tick = (n: number) => screen.getByRole("checkbox", { name: `Import row ${n}` }) as HTMLInputElement;
 const importButton = () => screen.getByRole("button", { name: /^Import \d+ applications?$/ }) as HTMLButtonElement;
 
 describe("paste", () => {
-  it("has a labelled textarea, Copy prompt and Preview (disabled while empty)", () => {
+  it("has a labelled textarea, Copy prompt and Next (disabled while empty)", () => {
     open();
     expect(screen.getByRole("heading", { name: "Import applications" })).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Preview" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(nextButton().disabled).toBe(true);
     paste(A);
-    expect((screen.getByRole("button", { name: "Preview" }) as HTMLButtonElement).disabled).toBe(false);
+    expect(nextButton().disabled).toBe(false);
   });
 
   it("Copy prompt writes IMPORT_PROMPT", async () => {
@@ -92,19 +107,16 @@ describe("paste", () => {
 
   it("shows a paste-level error and sends nothing", async () => {
     open();
-    fireEvent.change(screen.getByLabelText("Pasted CSV"), { target: { value: "job_name,status\nEngineer,applied" } });
-    await userEvent.click(screen.getByRole("button", { name: "Preview" }));
-    expect(screen.getByText("Map a column to company and one to job name.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Pasted CSV"), { target: { value: "job_name,status" } });
+    await next();
+    expect(screen.getByText("Paste a table with a header line and at least one row.")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Import applications" })).toBeTruthy();
     expect(sent("/api/v1/import/preview")).toEqual([]);
   });
 
-  it("lists ignored columns as plain text", async () => {
-    open();
-    fireEvent.change(screen.getByLabelText("Pasted CSV"), {
-      target: { value: `${HEADER},<b>x</b>\n${A},1` },
-    });
-    await userEvent.click(screen.getByRole("button", { name: "Preview" }));
-    expect(await screen.findByText("Ignored columns: <b>x</b>.")).toBeTruthy();
+  it("shows a header as plain text in the columns step", async () => {
+    await pasteTable(`${HEADER},<b>x</b>\n${A},1`);
+    expect(screen.getByLabelText("<b>x</b>")).toBeTruthy();
     expect(document.querySelector("b")).toBeNull();
   });
 });
@@ -173,7 +185,7 @@ describe("preview", () => {
   });
 
   it("fixing a bad date enables the import", async () => {
-    await toPreview("Acme Test Co,Engineer,applied,remote,,10/06/2026,");
+    await toPreview("Acme Test Co,Engineer,applied,remote,,June 10,");
     expect(screen.getByText("Date applied: Pick a date: the pasted one could not be read.")).toBeTruthy();
     await userEvent.click(tick(1));
     expect(importButton().disabled).toBe(true);
@@ -182,9 +194,9 @@ describe("preview", () => {
   });
 
   it("a pasted date that is not YYYY-MM-DD shows as text and needs a pick, even when saved", async () => {
-    await toPreview("Acme Test Co,Engineer,saved,remote,,10/06/2026,");
+    await toPreview("Acme Test Co,Engineer,saved,remote,,June 10,");
     expect((screen.getByLabelText("Date applied, row 1") as HTMLInputElement).value).toBe("");
-    expect(screen.getByText("Pasted: 10/06/2026")).toBeTruthy();
+    expect(screen.getByText("Pasted: June 10")).toBeTruthy();
     expect(screen.getByText("Needs fix")).toBeTruthy();
     await userEvent.click(tick(1));
     expect(importButton().disabled).toBe(true);
@@ -212,18 +224,16 @@ describe("preview", () => {
 
   it("shows a server error without leaving the paste", async () => {
     preview = () => json(429, { detail: "Too many attempts. Try again later." });
-    open();
-    paste(A);
-    await userEvent.click(screen.getByRole("button", { name: "Preview" }));
+    await toColumns(A);
+    await next();
     expect(await screen.findByText("Too many attempts. Try again later.")).toBeTruthy();
-    expect(screen.getByLabelText("Pasted CSV")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Match the columns" })).toBeTruthy();
   });
 
   it("a 413 on the preview asks to split the paste", async () => {
     preview = () => json(413, { detail: "Request body is too large." });
-    open();
-    paste(A);
-    await userEvent.click(screen.getByRole("button", { name: "Preview" }));
+    await toColumns(A);
+    await next();
     expect(await screen.findByText(/split the paste/i)).toBeTruthy();
   });
 
@@ -261,12 +271,12 @@ describe("preview rules", () => {
     ).toBeTruthy();
   });
 
-  it("Back to paste clears the error banner", async () => {
+  it("Back clears the error banner", async () => {
     commit = () => json(409, { detail: "You can have at most 2000 applications. Import fewer rows." });
     await toPreview(A);
     await userEvent.click(importButton());
     await screen.findByText(/at most 2000/);
-    await userEvent.click(screen.getByRole("button", { name: "Back to paste" }));
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(screen.queryByText(/at most 2000/)).toBeNull();
   });
 });
@@ -293,13 +303,24 @@ describe("commit", () => {
     expect((screen.getByLabelText("Pasted CSV") as HTMLTextAreaElement).value).toBe("");
   });
 
-  it("keeps web storage empty through paste, preview and commit", async () => {
-    await toPreview(A);
+  it("keeps web storage empty through paste, columns, preview and commit", async () => {
+    const empty = () => {
+      expect(localStorage.length).toBe(0);
+      expect(sessionStorage.length).toBe(0);
+      expect(document.cookie).toBe("");
+    };
+    open();
+    paste(A);
+    empty();
+    await next();
+    await screen.findByRole("heading", { name: "Match the columns" });
+    empty();
+    await next();
+    await screen.findByText(/rows? ticked/);
+    empty();
     await userEvent.click(importButton());
     await screen.findByText(/Created/);
-    expect(localStorage.length).toBe(0);
-    expect(sessionStorage.length).toBe(0);
-    expect(document.cookie).toBe("");
+    empty();
   });
 
   it("409 shows the server's fixed text and keeps the preview", async () => {
@@ -432,5 +453,271 @@ describe("bare row", () => {
     expect(screen.queryByText("Needs fix")).toBeNull();
     expect(screen.getByText("Only company and job name")).toBeTruthy();
     expect(importButton().disabled).toBe(false);
+  });
+});
+
+describe("column step", () => {
+  const H4 = "company,job_name,status,date_applied";
+  const MODE_Q = "No work-mode column: set all rows to";
+  const DATE_Q = "Dates like 03/04/2026 are";
+
+  it("blocks Next with no company column until one is chosen", async () => {
+    await pasteTable("name,job_name,status\nAcme Test Co,Engineer,applied");
+    expect(screen.getByText("Map a column to company.")).toBeTruthy();
+    expect(nextButton().disabled).toBe(true);
+    await userEvent.selectOptions(col("name"), "company");
+    expect(screen.queryByText("Map a column to company.")).toBeNull();
+    expect(nextButton().disabled).toBe(false);
+  });
+
+  it("blocks Next with no job name column", async () => {
+    await pasteTable("company,title2,status\nAcme Test Co,Engineer,applied");
+    expect(screen.getByText("Map a column to job name.")).toBeTruthy();
+    expect(nextButton().disabled).toBe(true);
+  });
+
+  it("names a field mapped twice and blocks Next", async () => {
+    await pasteTable("company,job_name,status,stage\nAcme Test Co,Engineer,applied,applied");
+    expect(nextButton().disabled).toBe(false);
+    await userEvent.selectOptions(col("stage"), "status");
+    expect(screen.getByText("Only one column can be Status.")).toBeTruthy();
+    expect(nextButton().disabled).toBe(true);
+    await userEvent.selectOptions(col("stage"), "ignore");
+    expect(screen.queryByText("Only one column can be Status.")).toBeNull();
+    expect(nextButton().disabled).toBe(false);
+  });
+
+  it("lets remarks and source columns repeat", async () => {
+    await pasteTable("company,job_name,notes,comments,platform,site\nAcme Test Co,Engineer,a,b,c,d");
+    expect(col("notes").value).toBe("remarks");
+    expect(col("comments").value).toBe("remarks");
+    expect(col("platform").value).toBe("source");
+    expect(col("site").value).toBe("source");
+    expect(screen.queryByText(/Only one column can be/)).toBeNull();
+    expect(nextButton().disabled).toBe(false);
+  });
+
+  it("offers the nine targets", async () => {
+    await pasteTable(`${H4}\nAcme Test Co,Engineer,applied,2026-06-10`);
+    const opts = [...col("company").options].map((o) => [o.value, o.textContent]);
+    expect(opts).toEqual([
+      ["company", "Company"],
+      ["job_name", "Job name"],
+      ["status", "Status"],
+      ["mode_of_work", "Mode of work"],
+      ["job_url", "Job URL"],
+      ["date_applied", "Date applied"],
+      ["remarks", "Remarks"],
+      ["source", 'Remarks as "Source: …"'],
+      ["ignore", "Ignore"],
+    ]);
+  });
+
+  it("shows an unmapped header as Ignore", async () => {
+    await pasteTable(`${HEADER},Latest Update Date\n${A},2026-06-11`);
+    expect(col("Latest Update Date").value).toBe("ignore");
+  });
+
+  it("labels a blank header Column N", async () => {
+    await pasteTable("company,job_name,,status\nAcme Test Co,Engineer,x,applied");
+    expect(col("Column 3").value).toBe("ignore");
+  });
+
+  it("clips a long header and never shows it whole", async () => {
+    const long = "h".repeat(120);
+    await pasteTable(`company,job_name,${long}\nAcme Test Co,Engineer,x`);
+    expect(screen.getByLabelText(`${"h".repeat(40)}...`)).toBeTruthy();
+    expect(document.body.textContent).not.toContain(long);
+  });
+
+  it("reads status guesses from the mapping chosen on this step", async () => {
+    await pasteTable("company,job_name,state\nAcme Test Co,Engineer,Submitted");
+    await userEvent.selectOptions(col("state"), "status");
+    await next();
+    await screen.findByText(/rows? ticked/);
+    expect((screen.getByLabelText("Status, row 1") as HTMLSelectElement).value).toBe("applied");
+  });
+
+  describe("work mode", () => {
+    const NOMODE = `${H4}\nAcme Test Co,Engineer,applied,2026-06-10\nBeta Test Co,Designer,saved,`;
+
+    it("asks once for a default, On-site, and shows no mode chip in the preview", async () => {
+      await pasteTable(NOMODE);
+      expect(screen.getAllByLabelText(MODE_Q)).toHaveLength(1);
+      expect(col(MODE_Q).value).toBe("on_site");
+      expect(col(MODE_Q).selectedOptions[0].textContent).toBe("On-site");
+      await next();
+      await screen.findByText(/rows? ticked/);
+      expect(screen.queryByText("Mode set to on-site")).toBeNull();
+    });
+
+    it("sends the chosen default", async () => {
+      await pasteTable(NOMODE);
+      await userEvent.selectOptions(col(MODE_Q), "remote");
+      await next();
+      await screen.findByText(/rows? ticked/);
+      await userEvent.click(importButton());
+      await screen.findByText(/Created/);
+      expect(sent("/api/v1/import")[0].items.map((i) => i.mode_of_work)).toEqual(["remote", "remote"]);
+    });
+
+    it("is not asked when a mode column is mapped", async () => {
+      await pasteTable(`${HEADER}\n${A}`);
+      expect(screen.queryByLabelText(MODE_Q)).toBeNull();
+    });
+  });
+
+  describe("date order", () => {
+    const dates = (...d: string[]) => `${H4}\n${d.map((x, i) => `Co ${i + 1},Job ${i + 1},applied,${x}`).join("\n")}`;
+
+    it("asks once when the dates cannot settle the order, and blocks Next until answered", async () => {
+      await pasteTable(dates("03/04/2026", "05/06/2026"));
+      expect(screen.getAllByLabelText(DATE_Q)).toHaveLength(1);
+      expect(col(DATE_Q).value).toBe("");
+      expect([...col(DATE_Q).options].map((o) => o.textContent)).toEqual(expect.arrayContaining(["Day/month (3 April)", "Month/day (4 March)"]));
+      expect(screen.getByText("Choose how to read the dates.")).toBeTruthy();
+      expect(nextButton().disabled).toBe(true);
+      await userEvent.selectOptions(col(DATE_Q), "dmy");
+      expect(screen.queryByText("Choose how to read the dates.")).toBeNull();
+      expect(nextButton().disabled).toBe(false);
+      await next();
+      await screen.findByText(/rows? ticked/);
+      await userEvent.click(importButton());
+      await screen.findByText(/Created/);
+      expect(sent("/api/v1/import")[0].items.map((i) => i.date_applied)).toEqual(["2026-04-03", "2026-06-05"]);
+    });
+
+    it("month/day reads the same dates the other way", async () => {
+      await pasteTable(dates("03/04/2026"));
+      await userEvent.selectOptions(col(DATE_Q), "mdy");
+      await next();
+      await screen.findByText(/rows? ticked/);
+      expect((screen.getByLabelText("Date applied, row 1") as HTMLInputElement).value).toBe("2026-03-04");
+    });
+
+    it("a column settled by one value shows a caption and no question", async () => {
+      await pasteTable(dates("14/10/2026", "03/04/2026"));
+      expect(screen.getByText("Dates read as day/month")).toBeTruthy();
+      expect(screen.queryByLabelText(DATE_Q)).toBeNull();
+      expect(screen.queryByText("Choose how to read the dates.")).toBeNull();
+      expect(nextButton().disabled).toBe(false);
+      await next();
+      await screen.findByText(/rows? ticked/);
+      expect((screen.getByLabelText("Date applied, row 2") as HTMLInputElement).value).toBe("2026-04-03");
+    });
+
+    it("says month/day when a middle part above 12 settles it", async () => {
+      await pasteTable(dates("10/14/2026", "03/04/2026"));
+      expect(screen.getByText("Dates read as month/day")).toBeTruthy();
+    });
+
+    it("a conflict says so, sets no order and does not block Next", async () => {
+      await pasteTable(dates("14/10/2026", "10/14/2026"));
+      expect(
+        screen.getByText("Some dates read as day/month and others as month/day. Unclear ones need a pick in the preview."),
+      ).toBeTruthy();
+      expect(screen.queryByText(/^Dates read as/)).toBeNull();
+      expect(screen.queryByLabelText(DATE_Q)).toBeNull();
+      expect(nextButton().disabled).toBe(false);
+    });
+
+    it("an ISO-only column shows neither the caption nor the question", async () => {
+      await pasteTable(dates("2026-06-10", "2026-06-11"));
+      expect(screen.queryByText(/^Dates read as/)).toBeNull();
+      expect(screen.queryByLabelText(DATE_Q)).toBeNull();
+      expect(screen.queryByText("Choose how to read the dates.")).toBeNull();
+    });
+
+    it("ignores the dates of a skipped row when it settles the order", async () => {
+      // Row 2 has no company, so its 14/10/2026 is junk and must not settle the order for the kept 03/04/2026.
+      await pasteTable(`${H4}\nAcme Test Co,Engineer,applied,03/04/2026\n,Orphan,applied,14/10/2026`);
+      expect(screen.queryByText(/^Dates read as/)).toBeNull();
+      expect(screen.getAllByLabelText(DATE_Q)).toHaveLength(1);
+    });
+  });
+});
+
+describe("steps", () => {
+  it("Back from columns returns to paste with the text kept", async () => {
+    await toColumns(A);
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByRole("heading", { name: "Import applications" })).toBeTruthy();
+    expect((screen.getByLabelText("Pasted CSV") as HTMLTextAreaElement).value).toBe([HEADER, A].join("\n"));
+  });
+
+  it("Back from preview returns to columns with the changed mapping kept", async () => {
+    await toColumns(A);
+    await userEvent.selectOptions(col("remarks"), "ignore");
+    await next();
+    await screen.findByText(/rows? ticked/);
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByRole("heading", { name: "Match the columns" })).toBeTruthy();
+    expect(col("remarks").value).toBe("ignore");
+  });
+
+  it("each stage has its own heading", async () => {
+    open();
+    expect(screen.getByRole("heading", { name: "Import applications" })).toBeTruthy();
+    paste(A);
+    await next();
+    expect(await screen.findByRole("heading", { name: "Match the columns" })).toBeTruthy();
+    await next();
+    expect(await screen.findByRole("heading", { name: "Check the rows" })).toBeTruthy();
+    await userEvent.click(importButton());
+    expect(await screen.findByRole("heading", { name: "Import finished" })).toBeTruthy();
+  });
+
+  it("guards leaving on the columns step, not on the paste step", async () => {
+    const add = vi.spyOn(window, "addEventListener");
+    const guarded = () => add.mock.calls.some(([t]) => t === "beforeunload");
+    open();
+    paste(A);
+    expect(guarded()).toBe(false);
+    await next();
+    await screen.findByRole("heading", { name: "Match the columns" });
+    expect(guarded()).toBe(true);
+  });
+
+  it("a preview that fails stays on the columns step with the banner", async () => {
+    preview = () => json(429, { detail: "Too many attempts. Try again later." });
+    await toColumns(A);
+    await next();
+    expect(await screen.findByText("Too many attempts. Try again later.")).toBeTruthy();
+    expect(nextButton().disabled).toBe(false);
+  });
+});
+
+describe("skipped rows", () => {
+  const H = "company,job_name,status,date_applied";
+  const GOODROW = "Acme Test Co,Engineer,applied,2026-06-10";
+
+  it("says how many were skipped and shows no card for them", async () => {
+    open();
+    fireEvent.change(screen.getByLabelText("Pasted CSV"), {
+      target: { value: [H, GOODROW, ",Orphan,applied,2026-06-10", "## Summary,,,", "Applied,64,applied,2026-06-10"].join("\n") },
+    });
+    await next();
+    await next();
+    await screen.findByText(/rows? ticked/);
+    expect(screen.getByText("3 rows have no company or role, or come after a heading, and were skipped")).toBeTruthy();
+    expect(screen.getByText("1 of 1 rows ticked")).toBeTruthy();
+    expect(screen.queryByText("Orphan")).toBeNull();
+    expect(screen.queryByText("64")).toBeNull();
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+  });
+
+  it("uses the singular for one row", async () => {
+    open();
+    fireEvent.change(screen.getByLabelText("Pasted CSV"), { target: { value: [H, GOODROW, ",Orphan,applied,2026-06-10"].join("\n") } });
+    await next();
+    await next();
+    await screen.findByText(/rows? ticked/);
+    expect(screen.getByText("1 row has no company or role, or comes after a heading, and was skipped")).toBeTruthy();
+  });
+
+  it("shows no skipped line when nothing was skipped, and no Ignored columns note", async () => {
+    await toPreview(`${A}`);
+    expect(screen.queryByText(/skipped/)).toBeNull();
+    expect(screen.queryByText(/Ignored columns/)).toBeNull();
   });
 });
