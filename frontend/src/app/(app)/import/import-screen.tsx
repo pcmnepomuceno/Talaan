@@ -9,6 +9,7 @@ import { useToast } from "@/components/toast";
 import { clearCaches } from "@/lib/cache";
 import {
   buildRows,
+  columnCells,
   commitBody,
   commitImport,
   type Defaults,
@@ -19,18 +20,19 @@ import {
   SERVER_KEPT,
   statusWords,
   type Issue,
-  type StatusChoice,
 } from "@/lib/import";
 import type { ImportRow } from "@/lib/import";
+import type { Status } from "@/lib/types";
 import { guessColumns, type DateOrder, type Mode, type Target } from "@/lib/import-map";
 import { IMPORT_PROMPT } from "@/lib/import-prompt";
 import { useLeaveGuard } from "@/lib/use-leave-guard";
 import { ColumnStep } from "./column-step";
 import { PreviewList } from "./preview-list";
+import { type Choice, keepOf, StatusStep, type Word } from "./status-step";
 
 // Everything here lives in component state only: the pasted text, the rows and the answer are never
 // written to web storage, a cache or a URL.
-type Stage = "paste" | "columns" | "preview" | "result";
+type Stage = "paste" | "columns" | "statuses" | "preview" | "result";
 type Result = { created: number; tracked: number; repeat: number };
 
 const FIELD_LABELS = {
@@ -48,9 +50,12 @@ const issueText = (i: Issue) => `Row ${i.row + 1}${i.field ? `, ${FIELD_LABELS[i
 const HEADINGS: Record<Stage, string> = {
   paste: "Import applications",
   columns: "Match the columns",
+  statuses: "Match the statuses",
   preview: "Check the rows",
   result: "Import finished",
 };
+// The day/month answer, with what it answers: the date column and its cells. It is dropped when either changes.
+type Pick = { col: number; cells: string; order: DateOrder };
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export function ImportScreen() {
@@ -62,7 +67,12 @@ export function ImportScreen() {
   const [body, setBody] = useState<string[][]>([]);
   const [mapping, setMapping] = useState<Target[]>([]);
   const [mode, setMode] = useState<Mode>("on_site");
-  const [pick, setPick] = useState<DateOrder | "">("");
+  const [pick, setPick] = useState<Pick | null>(null);
+  const [order, setOrder] = useState<DateOrder | undefined>(undefined); // the date order the columns step settled
+  const [words, setWords] = useState<Word[]>([]);
+  const [choices, setChoices] = useState<Record<string, Choice>>({}); // by word key
+  const [statusMapped, setStatusMapped] = useState(false); // whether `choices` was built with a status column
+  const [date, setDate] = useState("");
   const [skipped, setSkipped] = useState(0);
   const [rows, setRows] = useState<ImportRow[]>([]);
   const [ticked, setTicked] = useState<boolean[]>([]);
@@ -74,7 +84,7 @@ export function ImportScreen() {
   const running = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
 
-  useLeaveGuard(stage === "columns" || stage === "preview");
+  useLeaveGuard(stage === "columns" || stage === "statuses" || stage === "preview");
   // A new stage replaces the content: put focus on its heading so a keyboard or screen reader user lands there.
   useEffect(() => heading.current?.focus(), [stage]);
 
@@ -98,18 +108,45 @@ export function ImportScreen() {
     setBody(read.body);
     setMapping(guessColumns(read.head));
     setMode("on_site");
-    setPick("");
+    setPick(null);
+    setChoices({});
+    setDate("");
     setBanner(null);
     setStage("columns");
   }
 
-  async function onColumns(defaults: Defaults) {
+  const dateKey = (m: Target[]) => ({ col: m.indexOf("date_applied"), cells: JSON.stringify(columnCells(body, m, "date_applied")) });
+
+  // Columns -> statuses: no request. Keep the choice of every word that still exists, give new words their guess.
+  function onColumns(defaults: Defaults) {
+    const found = statusWords(body, mapping);
+    const hasStatus = mapping.includes("status");
+    setChoices((prev) =>
+      Object.fromEntries(
+        found.map((w): [string, Choice] => [
+          w.key,
+          // The blank key means something else once a status column is (un)mapped, so nothing carries over then.
+          (statusMapped === hasStatus && prev[w.key]) || { status: w.guess ?? (hasStatus ? "" : "applied"), keepWord: null },
+        ]),
+      ),
+    );
+    setStatusMapped(hasStatus);
+    setWords(found);
+    setMode(defaults.mode ?? "on_site");
+    setOrder(defaults.dateOrder);
+    setBanner(null);
+    setStage("statuses");
+  }
+
+  async function onStatuses() {
     if (running.current) return;
     setBanner(null);
-    // The status guesses follow the mapping; a word with no guess stays a per-row fix.
-    const choices: Record<string, StatusChoice> = {};
-    for (const w of statusWords(body, mapping)) if (w.guess) choices[w.key] = { status: w.guess, keepWord: false };
-    const built = buildRows(head, body, mapping, choices, defaults);
+    const picked: Record<string, { status: Status; keepWord: boolean }> = {};
+    for (const w of words) {
+      const c = choices[w.key];
+      if (c?.status) picked[w.key] = { status: c.status, keepWord: keepOf(c, w.key) };
+    }
+    const built = buildRows(head, body, mapping, picked, { mode, dateOrder: order, date: date || undefined });
     if ("error" in built) {
       setBanner({ message: built.error, issues: [] });
       return;
@@ -145,6 +182,8 @@ export function ImportScreen() {
       setRows([]);
       setHead([]);
       setBody([]);
+      setWords([]);
+      setChoices({});
       setText("");
     } catch (e) {
       const { message, issues } = importErrorMessage(e, rowOf);
@@ -177,6 +216,10 @@ export function ImportScreen() {
     setHead([]);
     setBody([]);
     setMapping([]);
+    setWords([]);
+    setChoices({});
+    setDate("");
+    setPick(null);
     setSkipped(0);
     setResult(null);
   }
@@ -233,18 +276,43 @@ export function ImportScreen() {
               body={body}
               mapping={mapping}
               mode={mode}
-              pick={pick}
-              busy={busy}
+              pick={pick?.order ?? ""}
               onMapping={(m) => {
                 setMapping(m);
-                setPick("");
+                const k = dateKey(m);
+                setPick((p) => (p && p.col === k.col && p.cells === k.cells ? p : null));
               }}
               onMode={setMode}
-              onPick={setPick}
+              onPick={(o) => setPick(o ? { ...dateKey(mapping), order: o } : null)}
               onNext={onColumns}
               onBack={() => {
                 setBanner(null);
                 setStage("paste");
+              }}
+            />
+          </>
+        )}
+
+        {stage === "statuses" && (
+          <>
+            {banner && (
+              <div className="mt-4">
+                <Banner title={banner.message} />
+              </div>
+            )}
+            <StatusStep
+              words={words}
+              choices={choices}
+              hasStatus={mapping.includes("status")}
+              hasDate={mapping.includes("date_applied")}
+              date={date}
+              busy={busy}
+              onChoice={(key, patch) => setChoices((all) => ({ ...all, [key]: { ...all[key], ...patch } }))}
+              onDate={setDate}
+              onNext={onStatuses}
+              onBack={() => {
+                setBanner(null);
+                setStage("columns");
               }}
             />
           </>
@@ -306,7 +374,7 @@ export function ImportScreen() {
                 variant="ghost"
                 onClick={() => {
                   setBanner(null);
-                  setStage("columns");
+                  setStage("statuses");
                 }}
                 disabled={busy}
               >

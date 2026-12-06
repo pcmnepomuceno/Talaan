@@ -3,9 +3,12 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ImportScreen } from "../src/app/(app)/import/import-screen";
+import { stampLabel } from "../src/components/status-stamp";
 import { ToastProvider } from "../src/components/toast";
 import { IMPORT_PROMPT } from "../src/lib/import-prompt";
 import { cacheVersion } from "../src/lib/cache";
+import { STATUSES } from "../src/lib/types";
+import { asTsv, importSheet } from "./fixtures/import-sheet";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }), usePathname: () => "/import" }));
 
@@ -64,10 +67,23 @@ const toColumns = async (...rows: string[]) => {
   await next();
   await screen.findByRole("heading", { name: "Match the columns" });
 };
-const toPreview = async (...rows: string[]) => {
-  await toColumns(...rows);
+// Columns -> Next -> statuses -> Next -> preview.
+const toStatusesFromColumns = async () => {
+  await next();
+  await screen.findByRole("heading", { name: "Match the statuses" });
+};
+const toPreviewFromColumns = async () => {
+  await toStatusesFromColumns();
   await next();
   await screen.findByText(/rows? ticked/);
+};
+const toStatuses = async (...rows: string[]) => {
+  await toColumns(...rows);
+  await toStatusesFromColumns();
+};
+const toPreview = async (...rows: string[]) => {
+  await toColumns(...rows);
+  await toPreviewFromColumns();
 };
 // A paste with its own header; goes to the columns step.
 const pasteTable = async (text: string) => {
@@ -165,14 +181,18 @@ describe("preview", () => {
     expect(sent("/api/v1/import")[0].items[0]).toMatchObject({ allow_duplicate: true });
   });
 
-  it("a row with a missing status needs a fix: unticked, and the import is blocked until it is fixed", async () => {
-    await toPreview("Acme Test Co,Engineer,,remote,,2026-06-10,");
+  // The status step makes a missing status impossible here, so this uses a status picked there and a missing date.
+  it("a row with a missing date needs a fix: unticked, and the import is blocked until it is fixed", async () => {
+    await toStatuses("Acme Test Co,Engineer,,remote,,,");
+    await userEvent.selectOptions(screen.getByLabelText("(blank)"), "applied");
+    await next();
+    await screen.findByText(/rows? ticked/);
     expect(screen.getByText("Needs fix")).toBeTruthy();
-    expect(screen.getByText("Status: Choose a status.")).toBeTruthy();
+    expect(screen.getByText("Date applied: Required unless the status is saved.")).toBeTruthy();
     expect(tick(1).checked).toBe(false);
     await userEvent.click(tick(1)); // ticking is allowed...
     expect(importButton().disabled).toBe(true); // ...but the import is not
-    await userEvent.selectOptions(screen.getByLabelText("Status, row 1"), "applied");
+    await userEvent.selectOptions(screen.getByLabelText("Status, row 1"), "saved");
     expect(screen.queryByText("Needs fix")).toBeNull();
     expect(importButton().disabled).toBe(false);
   });
@@ -215,7 +235,7 @@ describe("preview", () => {
 
   it("Tick all valid rows ticks only rows with no error and no duplicate flag", async () => {
     preview = (b) => json(200, flags(b.items, { 1: { tracked: true } }));
-    await toPreview(A, A, B, "Gamma Test Co,Dev,,remote,,,");
+    await toPreview(A, A, B, "Gamma Test Co,Dev,applied,remote,,,");
     await userEvent.click(tick(1)); // untick a valid one
     await userEvent.click(screen.getByRole("button", { name: "Tick all valid rows" }));
     expect([1, 2, 3, 4].map((n) => tick(n).checked)).toEqual([true, false, true, false]);
@@ -224,15 +244,15 @@ describe("preview", () => {
 
   it("shows a server error without leaving the paste", async () => {
     preview = () => json(429, { detail: "Too many attempts. Try again later." });
-    await toColumns(A);
+    await toStatuses(A);
     await next();
     expect(await screen.findByText("Too many attempts. Try again later.")).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Match the columns" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Match the statuses" })).toBeTruthy();
   });
 
   it("a 413 on the preview asks to split the paste", async () => {
     preview = () => json(413, { detail: "Request body is too large." });
-    await toColumns(A);
+    await toStatuses(A);
     await next();
     expect(await screen.findByText(/split the paste/i)).toBeTruthy();
   });
@@ -314,6 +334,8 @@ describe("commit", () => {
     empty();
     await next();
     await screen.findByRole("heading", { name: "Match the columns" });
+    empty();
+    await toStatusesFromColumns();
     empty();
     await next();
     await screen.findByText(/rows? ticked/);
@@ -442,11 +464,11 @@ describe("bare row", () => {
   const BARE = "Acme Test Co,Engineer,,,,,";
 
   it("shows the chip, starts unticked, and a hand tick enables Import", async () => {
-    await toPreview(BARE);
+    await toStatuses(BARE);
+    await userEvent.selectOptions(screen.getByLabelText("(blank)"), "saved"); // a blank status is picked by hand on the status step
+    await next();
+    await screen.findByText(/rows? ticked/);
     expect(screen.getByText("Only company and job name")).toBeTruthy();
-    expect(tick(1).checked).toBe(false);
-    // The screen reads a blank status as an error until Phase 5 adds the status choice; pick one by hand.
-    await userEvent.selectOptions(screen.getByLabelText("Status, row 1"), "saved");
     expect(tick(1).checked).toBe(false);
     await userEvent.click(tick(1));
     expect(tick(1).checked).toBe(true);
@@ -533,9 +555,13 @@ describe("column step", () => {
   it("reads status guesses from the mapping chosen on this step", async () => {
     await pasteTable("company,job_name,state\nAcme Test Co,Engineer,Submitted");
     await userEvent.selectOptions(col("state"), "status");
-    await next();
-    await screen.findByText(/rows? ticked/);
-    expect((screen.getByLabelText("Status, row 1") as HTMLSelectElement).value).toBe("applied");
+    await toStatusesFromColumns();
+    expect((screen.getByLabelText("Submitted") as HTMLSelectElement).value).toBe("applied");
+  });
+
+  it("announces the step-level errors in an alert", async () => {
+    await pasteTable("name,job_name,status\nAcme Test Co,Engineer,applied");
+    expect(screen.getByText("Map a column to company.").closest('[role="alert"]')).not.toBeNull();
   });
 
   describe("work mode", () => {
@@ -546,16 +572,14 @@ describe("column step", () => {
       expect(screen.getAllByLabelText(MODE_Q)).toHaveLength(1);
       expect(col(MODE_Q).value).toBe("on_site");
       expect(col(MODE_Q).selectedOptions[0].textContent).toBe("On-site");
-      await next();
-      await screen.findByText(/rows? ticked/);
+      await toPreviewFromColumns();
       expect(screen.queryByText("Mode set to on-site")).toBeNull();
     });
 
     it("sends the chosen default", async () => {
       await pasteTable(NOMODE);
       await userEvent.selectOptions(col(MODE_Q), "remote");
-      await next();
-      await screen.findByText(/rows? ticked/);
+      await toPreviewFromColumns();
       await userEvent.click(importButton());
       await screen.findByText(/Created/);
       expect(sent("/api/v1/import")[0].items.map((i) => i.mode_of_work)).toEqual(["remote", "remote"]);
@@ -580,8 +604,7 @@ describe("column step", () => {
       await userEvent.selectOptions(col(DATE_Q), "dmy");
       expect(screen.queryByText("Choose how to read the dates.")).toBeNull();
       expect(nextButton().disabled).toBe(false);
-      await next();
-      await screen.findByText(/rows? ticked/);
+      await toPreviewFromColumns();
       await userEvent.click(importButton());
       await screen.findByText(/Created/);
       expect(sent("/api/v1/import")[0].items.map((i) => i.date_applied)).toEqual(["2026-04-03", "2026-06-05"]);
@@ -590,8 +613,7 @@ describe("column step", () => {
     it("month/day reads the same dates the other way", async () => {
       await pasteTable(dates("03/04/2026"));
       await userEvent.selectOptions(col(DATE_Q), "mdy");
-      await next();
-      await screen.findByText(/rows? ticked/);
+      await toPreviewFromColumns();
       expect((screen.getByLabelText("Date applied, row 1") as HTMLInputElement).value).toBe("2026-03-04");
     });
 
@@ -601,14 +623,24 @@ describe("column step", () => {
       expect(screen.queryByLabelText(DATE_Q)).toBeNull();
       expect(screen.queryByText("Choose how to read the dates.")).toBeNull();
       expect(nextButton().disabled).toBe(false);
-      await next();
-      await screen.findByText(/rows? ticked/);
+      await toPreviewFromColumns();
       expect((screen.getByLabelText("Date applied, row 2") as HTMLInputElement).value).toBe("2026-04-03");
     });
 
     it("says month/day when a middle part above 12 settles it", async () => {
       await pasteTable(dates("10/14/2026", "03/04/2026"));
       expect(screen.getByText("Dates read as month/day")).toBeTruthy();
+    });
+
+    it("the day/month answer survives a change to an unrelated column, and goes when the date column changes", async () => {
+      await pasteTable(`${H4},notes\nCo 1,Job 1,applied,03/04/2026,a\nCo 2,Job 2,applied,05/06/2026,b`);
+      await userEvent.selectOptions(col(DATE_Q), "dmy");
+      await userEvent.selectOptions(col("notes"), "ignore");
+      expect(col(DATE_Q).value).toBe("dmy");
+      expect(nextButton().disabled).toBe(false);
+      await userEvent.selectOptions(col("date_applied"), "ignore");
+      await userEvent.selectOptions(col("date_applied"), "date_applied");
+      expect(col(DATE_Q).value).toBe("");
     });
 
     it("a conflict says so, sets no order and does not block Next", async () => {
@@ -645,11 +677,12 @@ describe("steps", () => {
     expect((screen.getByLabelText("Pasted CSV") as HTMLTextAreaElement).value).toBe([HEADER, A].join("\n"));
   });
 
-  it("Back from preview returns to columns with the changed mapping kept", async () => {
+  it("Back from preview returns to statuses, and Back again to columns with the changed mapping kept", async () => {
     await toColumns(A);
     await userEvent.selectOptions(col("remarks"), "ignore");
-    await next();
-    await screen.findByText(/rows? ticked/);
+    await toPreviewFromColumns();
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByRole("heading", { name: "Match the statuses" })).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(screen.getByRole("heading", { name: "Match the columns" })).toBeTruthy();
     expect(col("remarks").value).toBe("ignore");
@@ -661,6 +694,8 @@ describe("steps", () => {
     paste(A);
     await next();
     expect(await screen.findByRole("heading", { name: "Match the columns" })).toBeTruthy();
+    await next();
+    expect(await screen.findByRole("heading", { name: "Match the statuses" })).toBeTruthy();
     await next();
     expect(await screen.findByRole("heading", { name: "Check the rows" })).toBeTruthy();
     await userEvent.click(importButton());
@@ -678,9 +713,16 @@ describe("steps", () => {
     expect(guarded()).toBe(true);
   });
 
-  it("a preview that fails stays on the columns step with the banner", async () => {
+  it("guards leaving on the statuses step too", async () => {
+    await toStatuses(A);
+    const leave = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(leave);
+    expect(leave.defaultPrevented).toBe(true);
+  });
+
+  it("a preview that fails stays on the statuses step with the banner", async () => {
     preview = () => json(429, { detail: "Too many attempts. Try again later." });
-    await toColumns(A);
+    await toStatuses(A);
     await next();
     expect(await screen.findByText("Too many attempts. Try again later.")).toBeTruthy();
     expect(nextButton().disabled).toBe(false);
@@ -697,8 +739,7 @@ describe("skipped rows", () => {
       target: { value: [H, GOODROW, ",Orphan,applied,2026-06-10", "## Summary,,,", "Applied,64,applied,2026-06-10"].join("\n") },
     });
     await next();
-    await next();
-    await screen.findByText(/rows? ticked/);
+    await toPreviewFromColumns();
     expect(screen.getByText("3 rows have no company or role, or come after a heading, and were skipped")).toBeTruthy();
     expect(screen.getByText("1 of 1 rows ticked")).toBeTruthy();
     expect(screen.queryByText("Orphan")).toBeNull();
@@ -710,8 +751,7 @@ describe("skipped rows", () => {
     open();
     fireEvent.change(screen.getByLabelText("Pasted CSV"), { target: { value: [H, GOODROW, ",Orphan,applied,2026-06-10"].join("\n") } });
     await next();
-    await next();
-    await screen.findByText(/rows? ticked/);
+    await toPreviewFromColumns();
     expect(screen.getByText("1 row has no company or role, or comes after a heading, and was skipped")).toBeTruthy();
   });
 
@@ -719,5 +759,179 @@ describe("skipped rows", () => {
     await toPreview(`${A}`);
     expect(screen.queryByText(/skipped/)).toBeNull();
     expect(screen.queryByText(/Ignored columns/)).toBeNull();
+  });
+});
+
+describe("status step", () => {
+  const WORDS = ["Submitted", "Under Review", "Rejected", "Action Required", "Interview / Exam", "(blank)"];
+  const DATE_LABEL = "No date-applied column: set all rows to";
+  const NO_STATUS = "No status column: set all rows to";
+  const row = (...cells: string[]) => cells.join("\t");
+  // "Application Status" and "Applied On" are aliases; "Platform" becomes a Source remark.
+  const sheet = (...rows: string[]) => [row("Company", "Role", "Application Status", "Applied On", "Platform"), ...rows].join("\n");
+  const toWords = async (...rows: string[]) => {
+    await pasteTable(sheet(...rows));
+    await toStatusesFromColumns();
+  };
+  const sel = (label: string) => screen.getByLabelText(label) as HTMLSelectElement;
+  const keep = (word: string) => screen.queryByRole("checkbox", { name: `Keep "${word}" in remarks` }) as HTMLInputElement | null;
+  const finish = async () => {
+    await next();
+    await screen.findByText(/rows? ticked/);
+    await userEvent.click(importButton());
+    await screen.findByText(/Created/);
+    return sent("/api/v1/import")[0].items;
+  };
+  const described = (el: HTMLElement) =>
+    (el.getAttribute("aria-describedby") ?? "").split(" ").map((id) => document.getElementById(id)?.textContent ?? "").join(" ");
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-06T04:00:00Z")); // noon in Manila: tomorrow is 2026-12-07
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("shows one row per distinct word of the fixture TSV, with its count and a guess", async () => {
+    await pasteTable(asTsv(importSheet()));
+    await toStatusesFromColumns();
+    expect(screen.getAllByRole("combobox")).toHaveLength(6);
+    expect(WORDS.map((w) => sel(w).value)).toEqual(["applied", "applied", "rejected", "applied", "interviewing", ""]);
+    expect(screen.getAllByText("15 rows")).toHaveLength(6);
+    expect([...sel("Submitted").options].map((o) => o.textContent)).toEqual(["Choose a status", ...STATUSES.map(stampLabel)]);
+  });
+
+  it("says 1 row for a single row", async () => {
+    await toWords(row("Acme Test Co", "Engineer", "Submitted", "2026-06-10", ""));
+    expect(screen.getByText("1 row")).toBeTruthy();
+  });
+
+  it("a blank word has an empty select and blocks Next until a status is chosen", async () => {
+    await pasteTable(asTsv(importSheet()));
+    await toStatusesFromColumns();
+    expect(sel("(blank)").value).toBe("");
+    expect(nextButton().disabled).toBe(true);
+    await userEvent.selectOptions(sel("(blank)"), "applied");
+    expect(nextButton().disabled).toBe(false);
+  });
+
+  it("keeps the word in remarks by default when the status differs from it, never for a blank", async () => {
+    await pasteTable(asTsv(importSheet()));
+    await toStatusesFromColumns();
+    expect(keep("Submitted")?.checked).toBe(true);
+    expect(keep("Interview / Exam")?.checked).toBe(true);
+    expect(keep("Rejected")?.checked).toBe(false); // the word already is the status
+    expect(screen.getAllByRole("checkbox")).toHaveLength(5); // no box for (blank)
+  });
+
+  it("does not keep a word that already is its status", async () => {
+    await toWords(row("Acme Test Co", "Engineer", "applied", "2026-06-10", ""));
+    expect(keep("applied")?.checked).toBe(false);
+  });
+
+  it("the keep default follows the chosen status until the box is touched", async () => {
+    await toWords(row("Acme Test Co", "Engineer", "Rejected", "2026-06-10", ""));
+    expect(keep("Rejected")?.checked).toBe(false);
+    await userEvent.selectOptions(sel("Rejected"), "applied");
+    expect(keep("Rejected")?.checked).toBe(true);
+    await userEvent.click(keep("Rejected")!);
+    await userEvent.selectOptions(sel("Rejected"), "rejected");
+    expect(keep("Rejected")?.checked).toBe(false);
+    await userEvent.selectOptions(sel("Rejected"), "applied");
+    expect(keep("Rejected")?.checked).toBe(false); // touched: no longer follows
+  });
+
+  it("a ticked keep puts the word in that row's remarks; unticking leaves it out", async () => {
+    await toWords(row("Acme Test Co", "Engineer", "Submitted", "2026-06-10", "LinkedIn"), row("Beta Test Co", "Designer", "applied", "2026-06-11", ""));
+    expect((await finish()).map((i) => i.remarks)).toEqual(["Source: LinkedIn. Status: Submitted", null]);
+  });
+
+  it("unticking keep leaves the word out of the remarks", async () => {
+    await toWords(row("Acme Test Co", "Engineer", "Submitted", "2026-06-10", "LinkedIn"));
+    await userEvent.click(keep("Submitted")!);
+    expect((await finish()).map((i) => i.remarks)).toEqual(["Source: LinkedIn"]);
+  });
+
+  it("with no status column there are no word rows, one select with Applied, and its choice is sent", async () => {
+    await pasteTable([row("Company", "Role", "Applied On"), row("Acme Test Co", "Engineer", "2026-06-10")].join("\n"));
+    await toStatusesFromColumns();
+    expect(screen.getAllByRole("combobox")).toHaveLength(1);
+    expect(sel(NO_STATUS).value).toBe("applied");
+    expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
+    await userEvent.selectOptions(sel(NO_STATUS), "screening");
+    expect((await finish()).map((i) => i.status)).toEqual(["screening"]);
+  });
+
+  describe("no date column", () => {
+    const noDate = (...rows: string[]) =>
+      pasteTable([row("Company", "Role", "Application Status"), ...rows].join("\n")).then(toStatusesFromColumns);
+    const ERR_REQUIRED = "Enter a date, or set every status to saved.";
+    const ERR_WINDOW = "Must be between 2000-01-01 and tomorrow.";
+    const date = () => screen.getByLabelText(DATE_LABEL) as HTMLInputElement;
+
+    it("is required, blocks Next, and says so in the control's description", async () => {
+      await noDate(row("Acme Test Co", "Engineer", "Submitted"));
+      expect(date().type).toBe("date");
+      expect(date().value).toBe("");
+      expect(nextButton().disabled).toBe(true);
+      expect(screen.getByText(ERR_REQUIRED)).toBeTruthy();
+      expect(date().getAttribute("aria-invalid")).toBe("true");
+      expect(described(date())).toContain(ERR_REQUIRED);
+    });
+
+    it("is not required when every status is saved", async () => {
+      await noDate(row("Acme Test Co", "Engineer", "Submitted"));
+      await userEvent.selectOptions(sel("Submitted"), "saved");
+      expect(screen.queryByText(ERR_REQUIRED)).toBeNull();
+      expect(nextButton().disabled).toBe(false);
+    });
+
+    it("blocks a date outside 2000-01-01 .. tomorrow", async () => {
+      await noDate(row("Acme Test Co", "Engineer", "Submitted"));
+      for (const bad of ["1999-12-31", "2026-12-08"]) {
+        fireEvent.change(date(), { target: { value: bad } });
+        expect(screen.getByText(ERR_WINDOW)).toBeTruthy();
+        expect(described(date())).toContain(ERR_WINDOW);
+        expect(nextButton().disabled).toBe(true);
+      }
+      fireEvent.change(date(), { target: { value: "2026-12-07" } }); // tomorrow in Manila
+      expect(screen.queryByText(ERR_WINDOW)).toBeNull();
+      expect(nextButton().disabled).toBe(false);
+    });
+
+    it("a valid date reaches every row's date_applied", async () => {
+      await noDate(row("Acme Test Co", "Engineer", "Submitted"), row("Beta Test Co", "Designer", "Rejected"));
+      fireEvent.change(date(), { target: { value: "2026-06-10" } });
+      expect((await finish()).map((i) => i.date_applied)).toEqual(["2026-06-10", "2026-06-10"]);
+    });
+
+    it("is not shown when a date column is mapped", async () => {
+      await toWords(row("Acme Test Co", "Engineer", "Submitted", "2026-06-10", ""));
+      expect(screen.queryByLabelText(DATE_LABEL)).toBeNull();
+    });
+  });
+
+  it("Back and forward keeps a status and a keep box changed by hand", async () => {
+    await toWords(row("Acme Test Co", "Engineer", "Submitted", "2026-06-10", ""));
+    await userEvent.selectOptions(sel("Submitted"), "screening");
+    await userEvent.click(keep("Submitted")!); // default on -> off
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    await screen.findByRole("heading", { name: "Match the columns" });
+    await toStatusesFromColumns();
+    expect(sel("Submitted").value).toBe("screening");
+    expect(keep("Submitted")?.checked).toBe(false);
+  });
+
+  it("recomputes the words after a mapping change: a gone word is dropped, a new one gets its guess", async () => {
+    await pasteTable([row("Company", "Role", "Stage 2", "Phase", "Applied On"), row("Acme Test Co", "Engineer", "Submitted", "Rejected", "2026-06-10")].join("\n"));
+    await userEvent.selectOptions(col("Stage 2"), "status");
+    await toStatusesFromColumns();
+    expect(sel("Submitted").value).toBe("applied");
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    await screen.findByRole("heading", { name: "Match the columns" });
+    await userEvent.selectOptions(col("Stage 2"), "ignore");
+    await userEvent.selectOptions(col("Phase"), "status");
+    await toStatusesFromColumns();
+    expect(screen.queryByLabelText("Submitted")).toBeNull();
+    expect(sel("Rejected").value).toBe("rejected");
   });
 });

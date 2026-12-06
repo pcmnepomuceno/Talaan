@@ -27,7 +27,6 @@ type Props = {
   mapping: Target[];
   mode: Mode;
   pick: DateOrder | "";
-  busy: boolean;
   onMapping: (m: Target[]) => void;
   onMode: (m: Mode) => void;
   onPick: (o: DateOrder | "") => void;
@@ -36,7 +35,7 @@ type Props = {
 };
 
 // Headers are shown as clipped React text only. Errors are fixed text: no cell value is ever repeated.
-export function ColumnStep({ head, body, mapping, mode, pick, busy, onMapping, onMode, onPick, onNext, onBack }: Props) {
+export function ColumnStep({ head, body, mapping, mode, pick, onMapping, onMode, onPick, onNext, onBack }: Props) {
   const errors = [
     ...(mapping.includes("company") ? [] : ["Map a column to company."]),
     ...(mapping.includes("job_name") ? [] : ["Map a column to job name."]),
@@ -58,7 +57,6 @@ export function ColumnStep({ head, body, mapping, mode, pick, busy, onMapping, o
             key={i}
             label={clip(h.trim()) || `Column ${i + 1}`}
             value={mapping[i]}
-            disabled={busy}
             onChange={(e) => onMapping(mapping.map((m, k) => (k === i ? (e.target.value as Target) : m)))}
           >
             {TARGETS.map((t) => (
@@ -70,7 +68,7 @@ export function ColumnStep({ head, body, mapping, mode, pick, busy, onMapping, o
         ))}
       </div>
       {errors.length > 0 && (
-        <div className="flex flex-col gap-1">
+        <div role="alert" className="flex flex-col gap-1">
           {errors.map((m) => (
             <p key={m} className="text-caption text-error-text">
               {m}
@@ -79,7 +77,7 @@ export function ColumnStep({ head, body, mapping, mode, pick, busy, onMapping, o
         </div>
       )}
       {!mapping.includes("mode_of_work") && (
-        <Select label="No work-mode column: set all rows to" value={mode} disabled={busy} onChange={(e) => onMode(e.target.value as Mode)}>
+        <Select label="No work-mode column: set all rows to" value={mode} onChange={(e) => onMode(e.target.value as Mode)}>
           {WORK_MODES.map((m) => (
             <option key={m.value} value={m.value}>
               {m.label}
@@ -98,7 +96,6 @@ export function ColumnStep({ head, body, mapping, mode, pick, busy, onMapping, o
           label="Dates like 03/04/2026 are"
           placeholder="Choose one"
           value={pick}
-          disabled={busy}
           error={pick ? undefined : "Choose how to read the dates."}
           onChange={(e) => onPick(e.target.value as DateOrder)}
         >
@@ -107,10 +104,10 @@ export function ColumnStep({ head, body, mapping, mode, pick, busy, onMapping, o
         </Select>
       )}
       <div className="flex flex-wrap gap-3">
-        <Button onClick={() => onNext({ mode, dateOrder: order })} disabled={blocked || busy}>
-          {busy ? "Checking…" : "Next"}
+        <Button onClick={() => onNext({ mode, dateOrder: order })} disabled={blocked}>
+          Next
         </Button>
-        <Button variant="ghost" onClick={onBack} disabled={busy}>
+        <Button variant="ghost" onClick={onBack}>
           Back
         </Button>
       </div>
