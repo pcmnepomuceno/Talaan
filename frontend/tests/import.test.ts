@@ -573,6 +573,18 @@ describe("heading cut", () => {
     expect(b.skipped).toBe(1);
   });
 
+  it("does not end the table at a lone cell that starts with a single #", () => {
+    const b = build([["Acme", "Dev"], ["# of rounds: 3"], ["Beta", "QA"]]);
+    expect(b.rows.map((r) => r.company)).toEqual(["Acme", "Beta"]);
+    expect(b.skipped).toBe(1);
+  });
+
+  it("does not end the table at ## without a space", () => {
+    const b = build([["Acme", "Dev"], ["##Notes"], ["Beta", "QA"]]);
+    expect(b.rows.map((r) => r.company)).toEqual(["Acme", "Beta"]);
+    expect(b.skipped).toBe(1);
+  });
+
   it("ends the table at a Markdown heading", () => {
     const b = build([["Acme", "Dev"], ["## Sheet name: Summary"], ["Beta", "QA"]]);
     expect(b.rows.map((r) => r.company)).toEqual(["Acme"]);
@@ -732,7 +744,7 @@ describe("what a dropped row leaves behind", () => {
     `,${SECRET},Submitted,${SECRET},`, // junk: no company
     `${SECRET},${SECRET} 12,Submitted,${SECRET},${SECRET}`, // kept, bad date
     `${SECRET},123 456,Submitted,2026-10-01,${SECRET}`, // a count
-    `# ${SECRET},,,,`, // heading: cuts the table
+    `## ${SECRET},,,,`, // heading: cuts the table
     `After ${SECRET},Role ${SECRET},Submitted,2026-10-01,`,
   ].join("\n");
 

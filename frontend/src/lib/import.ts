@@ -113,8 +113,9 @@ export type Defaults = { mode?: Mode; date?: string; dateOrder?: DateOrder };
 
 const cellAt = (cells: string[], i: number) => (i < 0 ? "" : (cells[i] ?? "").trim());
 
-// A Markdown heading ("## Sheet name: Summary"), not any text that starts with "#" ("#1 Staffing").
-const HEADING = /^#{1,6}\s/;
+// A Markdown heading of level 2 to 6 ("## Sheet name: Summary"), not any text that starts with "#" ("#1 Staffing",
+// "# of rounds: 3"); a level-1 "#" is a note as often as a title, so it does not end the table.
+const HEADING = /^#{2,6}\s/;
 
 /** The rows that count: a row whose only filled cell is a Markdown heading ends the table, and a row with no company
  *  or job name is junk. `skipped` counts both. */
