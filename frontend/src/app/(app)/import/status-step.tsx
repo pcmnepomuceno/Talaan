@@ -76,7 +76,7 @@ export function StatusStep({ words, choices, hasStatus, hasDate, date, busy, onC
                     <input
                       type="checkbox"
                       checked={keepOf(c, w.key)}
-                      disabled={busy}
+                      disabled={busy || !c.status}
                       onChange={(e) => onChoice(w.key, { keepWord: e.target.checked })}
                       className="size-5 shrink-0 accent-primary"
                     />

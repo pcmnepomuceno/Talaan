@@ -868,6 +868,14 @@ describe("status step", () => {
     expect((await finish()).map((i) => i.status)).toEqual(["screening"]);
   });
 
+  it("the keep box is disabled until a status is chosen", async () => {
+    await toWords(row("Acme Test Co", "Engineer", "Waiting on HM", "2026-06-10", ""));
+    expect(sel("Waiting on HM").value).toBe("");
+    expect(keep("Waiting on HM")?.disabled).toBe(true);
+    await userEvent.selectOptions(sel("Waiting on HM"), "screening");
+    expect(keep("Waiting on HM")?.disabled).toBe(false);
+  });
+
   describe("no kept row", () => {
     const NO_ROWS = "No row has both a company and a job name.";
 
