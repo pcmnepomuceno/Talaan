@@ -79,11 +79,18 @@ export function validateRow(r: Record<Field, string>, today: string): Partial<Re
   return e;
 }
 
+// An AI chat often answers in a code block. Only the first and the last non-blank lines are looked at: a
+// leading ``` (with an optional language tag) and a trailing ``` that stand alone on their line are removed,
+// and so is an unclosed leading one. A ``` anywhere else, a cell included, stays.
+const LEADING_FENCE = /^\s*```[A-Za-z0-9_-]*[ \t]*(?:\r\n|\n|\r|$)/;
+const TRAILING_FENCE = /(?:\r\n|\n|\r)[ \t]*```[ \t]*\s*$/;
+const stripFence = (text: string) => text.replace(LEADING_FENCE, "").replace(TRAILING_FENCE, "");
+
 /** CSV text -> rows. `now` is a clock for tests. */
 export function parsePaste(text: string, now: number = Date.now()): Paste {
   const fail = (error: string): Paste => ({ rows: [], unknownColumns: [], error });
   if (bytes(text) > MAX_BYTES) return fail(TOO_LARGE);
-  const { rows: table, unclosed } = parseCsv(text);
+  const { rows: table, unclosed } = parseCsv(stripFence(text));
   if (unclosed) return fail("A quoted field is never closed.");
   if (table.length === 0) return fail("Paste a CSV with a header line and at least one row.");
   const [head, ...body] = table;

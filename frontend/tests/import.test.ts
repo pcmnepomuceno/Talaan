@@ -308,3 +308,51 @@ describe("errors", () => {
     }
   });
 });
+
+describe("code fences", () => {
+  const plain = [HEADER, GOOD, "Beta Test Co,Designer,saved,hybrid,,,"].join("\n");
+  const want = parsePaste(plain, NOW);
+  const same = (text: string) => {
+    const p = parsePaste(text, NOW);
+    expect(p.error).toBeNull();
+    expect(p.rows).toEqual(want.rows);
+  };
+
+  it("reads the plain paste", () => {
+    expect(want.error).toBeNull();
+    expect(want.rows).toHaveLength(2);
+  });
+
+  it("strips a fence with and without a language tag", () => {
+    same(`\`\`\`\n${plain}\n\`\`\``);
+    same(`\`\`\`csv\n${plain}\n\`\`\``);
+    same(`\`\`\`Text-1_x\n${plain}\n\`\`\``);
+  });
+
+  it("strips fences with CRLF line endings and blank lines around them", () => {
+    same(`\`\`\`csv\r\n${plain.replaceAll("\n", "\r\n")}\r\n\`\`\`\r\n`);
+    same(`\n\n  \`\`\`csv  \n\n${plain}\n\n \`\`\` \n\n`);
+  });
+
+  it("strips an unclosed leading fence", () => {
+    same(`\`\`\`csv\n${plain}`);
+  });
+
+  it("leaves an unfenced paste unchanged", () => {
+    same(plain);
+  });
+
+  it("leaves a fence inside a cell alone", () => {
+    const cell = `${HEADER}\nAcme Test Co,Engineer,saved,remote,,,"use \`\`\`code\`\`\` here"\nBeta Test Co,Designer,saved,remote,,,"a\n\`\`\`\nb"`;
+    for (const text of [cell, `\`\`\`\n${cell}\n\`\`\``]) {
+      const p = parsePaste(text, NOW);
+      expect(p.error).toBeNull();
+      expect(p.rows.map((r) => r.remarks)).toEqual(["use ```code``` here", "a\n```\nb"]);
+    }
+  });
+
+  it("leaves a fence that is not alone on its line", () => {
+    expect(parsePaste(`\`\`\`csv extra\n${plain}`, NOW).error).not.toBeNull();
+    expect(parsePaste(`${plain}\nmore \`\`\``, NOW).rows).toHaveLength(3);
+  });
+});
