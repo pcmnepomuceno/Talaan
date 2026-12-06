@@ -146,6 +146,7 @@ export function statusWords(body: string[][], mapping: Target[]): { key: string;
   const out = new Map<string, { key: string; label: string; count: number; guess: Status | null }>();
   for (const cells of keptRows(body, mapping).kept) {
     const raw = cellAt(cells, st);
+    // A lone "-" or "?" normalizes to the blank word on purpose: AI tables use dashes for empty cells.
     const key = normHeader(raw);
     const w = out.get(key);
     if (w) w.count++;
