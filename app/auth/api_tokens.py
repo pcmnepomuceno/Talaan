@@ -2,8 +2,10 @@
 
 A token is created in the account page with the current password, shown once and stored only as
 its SHA-256. Bearer tokens are accepted by `token_auth` only, never by get_current_user, and
-`token_auth` never reads the session cookie. Never log a token, a token hash or an Authorization
-header, and never put one in an exception message: this module has no logger on purpose.
+`token_auth` never reads the session cookie. Exactly three routes accept a token: GET /token/self,
+POST /export (`export_user_id`, cookie fallback) and POST /suggestions (`suggestion_writer`, token
+only). Never log a token, a token hash or an Authorization header, and never put one in an
+exception message: this module has no logger on purpose.
 
 Lock order: create takes the user's row (FOR UPDATE), then reads and inserts token rows. A password
 reset and an account delete take the user row first too, so they queue behind or ahead of a create.
@@ -62,7 +64,7 @@ class TokenAuth:
     expires_at: datetime
 
 
-def _unauthorized() -> HTTPException:
+def unauthorized() -> HTTPException:
     """The one response for every bad token: malformed, unknown, expired, revoked, user gone."""
     return HTTPException(
         status_code=401,
@@ -81,7 +83,7 @@ def _fail(request: Request, db: Session) -> HTTPException:
             config.TOKEN_AUTH_IP_WINDOW_SECONDS,
         ),
     )
-    return _unauthorized()
+    return unauthorized()
 
 
 def token_auth(request: Request, db: Session, scope: str | None) -> TokenAuth:
@@ -141,6 +143,12 @@ def export_user_id(request: Request, db: Session = Depends(get_db)) -> int:
     if request.headers.getlist("authorization"):
         return token_auth(request, db, "export:read").user_id
     return get_current_user(request, db).id  # no commit has happened yet
+
+
+def suggestion_writer(request: Request, db: Session = Depends(get_db)) -> int:
+    """Who is calling POST /suggestions: a plain user id. Token only, no cookie fallback: a request
+    without an Authorization header gets token_auth's 401."""
+    return token_auth(request, db, "suggestions:write").user_id
 
 
 def _status(token: ApiToken, now: datetime) -> str:

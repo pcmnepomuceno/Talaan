@@ -4,7 +4,7 @@ Runs against DATABASE_URL. An admin-gated HTTP endpoint (app/auth/admin_invites.
 invite logic in app/auth/invites.py. The plaintext code is printed once by create-invite; it is
 not stored, logged, or shown again.
 
-`purge` also deletes API tokens that expired or were revoked more than 30 days ago.
+`purge` also deletes API tokens that expired or were revoked more than 30 days ago, and old suggestions.
 
 `create-reset-link EMAIL` works for any account, admins included (the HTTP endpoint refuses them).
 It prints the link's path, token included, once.
@@ -30,6 +30,8 @@ DEFAULT_EXPIRES_IN = "14d"
 RESET_TOKEN_RETENTION = timedelta(days=7)  # after creation, for used and expired links
 REQUEST_RETENTION = timedelta(days=30)  # invite requests, after creation
 API_TOKEN_RETENTION = timedelta(days=30)  # API tokens, after they expired or were revoked
+SUGGESTION_DECIDED_RETENTION = timedelta(days=90)  # accepted or dismissed, after decided_at
+SUGGESTION_PENDING_RETENTION = timedelta(days=60)  # after created_at
 MAX_HOURS = 365 * 24
 
 
@@ -56,7 +58,7 @@ def build_parser() -> argparse.ArgumentParser:
     create.add_argument("--expires-in", type=parse_expires_in, default=parse_expires_in(DEFAULT_EXPIRES_IN),
                         metavar="Nd|Nh", help="lifetime, default 14d (1h to 365d)")
 
-    sub.add_parser("purge", help="delete old rate-limit events, expired sessions, old reset links, invite requests and API tokens")
+    sub.add_parser("purge", help="delete old rate-limit events, expired sessions, old reset links, invite requests, API tokens and suggestions")
 
     sub.add_parser("list-invites", help="list invites (never shows codes or hashes)")
 
@@ -91,8 +93,13 @@ def _delete_in_batches(db: Session, table: str, condition: str, params: dict) ->
             return total
 
 
-def purge(db: Session) -> tuple[int, int, int, int, int]:
-    """(events, sessions, reset tokens, invite requests, API tokens deleted). API tokens go once they
+def purge(db: Session) -> tuple[int, int, int, int, int, int]:
+    """(events, sessions, reset tokens, invite requests, API tokens, suggestions deleted). Suggestions
+    go by status: accepted or dismissed ones SUGGESTION_DECIDED_RETENTION (90 days) after decided_at, so
+    a client re-sending the same source_key within that time still gets a duplicate instead of a new row;
+    pending ones
+    SUGGESTION_PENDING_RETENTION (60 days) after created_at, so stale rows cannot fill the 200-row
+    inbox cap and block new ones. API tokens go once they
     expired or were revoked at least API_TOKEN_RETENTION ago (so a token revoked long ago but with a
     far expiry goes too, and a recently revoked one stays). First, invite requests lose their
     plaintext code once the invite is used, expired or revoked; then requests created at least
@@ -132,7 +139,13 @@ def purge(db: Session) -> tuple[int, int, int, int, int]:
         db, "api_tokens", "expires_at <= :cutoff OR revoked_at <= :cutoff",
         {"cutoff": now - API_TOKEN_RETENTION},
     )
-    return events, sessions, resets, requests, tokens
+    suggestions = _delete_in_batches(
+        db, "suggestions",
+        "(status IN ('dismissed', 'accepted') AND decided_at <= :d90) "
+        "OR (status = 'pending' AND created_at <= :d60)",
+        {"d90": now - SUGGESTION_DECIDED_RETENTION, "d60": now - SUGGESTION_PENDING_RETENTION},
+    )
+    return events, sessions, resets, requests, tokens, suggestions
 
 
 def run(db: Session, argv: list[str]) -> int:
@@ -146,9 +159,9 @@ def run(db: Session, argv: list[str]) -> int:
         return 0
 
     if args.command == "purge":
-        events, sessions, resets, requests, tokens = purge(db)
+        events, sessions, resets, requests, tokens, suggestions = purge(db)
         print(f"Purged {events} rate_limit_events, {sessions} sessions, {resets} password_reset_tokens, "
-              f"{requests} invite_requests, {tokens} api_tokens")
+              f"{requests} invite_requests, {tokens} api_tokens, {suggestions} suggestions")
         return 0
 
     if args.command == "create-reset-link":

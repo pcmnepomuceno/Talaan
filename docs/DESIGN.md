@@ -10,7 +10,7 @@ This file is the single source of truth for Talaan's look. Screens must use thes
 - **Structural color**: the top app bar is a solid ink-blue band on every screen and the sign in screen opens with a larger ink-blue band. The page is warm paper. This is the color structure; do not add other colored blocks.
 - **Accent rule**: the orange stamp color is small and rare. It appears only in the logo's margin line, the Interviewing status, and nothing else.
 - **Aesthetic principles**:
-  - Zero gamification: no streaks, confetti, badges, scores or urgency prompts.
+  - Zero gamification: no streaks, confetti, badges, scores or urgency prompts. The one exception is the Inbox pending-count badge (6.7, 2026-12-04): a flat rectangle, not a pill, that counts suggestions waiting for a decision. It is work to do, not a reward.
   - No gradients, glow, glass, illustrations, mascots, accent stripes or decorative bars.
   - One typeface, three weights. Sentence case everywhere. No all-caps labels, no monospace labels, no eyebrow labels, no pill shapes, no status dots.
   - Hairline rules and 1px borders for structure. Shadows only on floating elements.
@@ -29,8 +29,8 @@ Screens may only show data that exists in the product. Never invent fields.
 - **Interview fields**: date and time (shown in PHT), mode (On-site, Online, Async), interviewer (optional), outcome (always present: Pending, Good or Bad; a new interview starts as Pending), notes.
 - **Account fields**: account name, email, password, invite code (sign up only).
 - **Not in v1, do not design**: notification bell, search field, per-status counts, "total" or "active interviews" summary banners, location or city, industry, interview "stage x of y", meeting links, draft state, profile photos, social login.
-- **Navigation**: exactly three destinations, `Applications`, `Interviews` and `Account` (v2.4; `Interviews` is the agenda of 8.8).
-- **Filtering** (v2.6): the list can be filtered by status (the select shows the status name, no counts) and by one extra view, "Needs follow-up" (6.4). That view's count line (6.5d) is the only count in the app; the ban on per-status counts stays.
+- **Navigation**: exactly four destinations, `Applications`, `Interviews`, `Inbox` and `Account` (v2.4; `Interviews` is the agenda of 8.8; `Inbox`, the suggestions inbox, added 2026-12-04).
+- **Filtering** (v2.6): the list can be filtered by status (the select shows the status name, no counts) and by one extra view, "Needs follow-up" (6.4). That view's count line (6.5d) and the Inbox pending-count badge (6.7) are the only counts in the app; the ban on per-status counts stays.
 
 ---
 
@@ -197,7 +197,8 @@ The agenda (8.8) groups interviews by Philippine calendar day. Each group is a s
 
 ### 6.7 Navigation
 - **Top app bar**: height 56, padding 0 16, bg `color-bar-bg`, text and icons `color-bar-text`, no border. Main screens show the logo mark and the wordmark "Talaan", together one link to `/applications` (status filter cleared) with the accessible name "Talaan, go to applications", a 44px-tall hit area and the global focus ring. The logo and wordmark in the 240px side navigation are the same link. The ink band on the login screen is not a link. Inner screens show a back arrow, the screen title (Bar Title) and, where needed, text buttons "Edit" and "Delete" on the right. No bell, no avatar, no user icon, no kebab menu, and no decorative page title such as "Ledger". Titles are sentence case.
-- **Bottom navigation (mobile)**: height 64, bg `color-surface-card`, top border 1px `color-border-subtle`, three items: `Applications`, `Interviews`, `Account`. Admin (8.9) is not a navigation item: it is reached only by the Account link (8.7). Active: icon and label `color-primary` on a `color-primary-tint` pill. Inactive: `color-text-secondary`.
+- **Bottom navigation (mobile)**: height 64, bg `color-surface-card`, top border 1px `color-border-subtle`, four items: `Applications`, `Interviews`, `Inbox`, `Account`. Admin (8.9) is not a navigation item: it is reached only by the Account link (8.7). Active: icon and label `color-primary` on a `color-primary-tint` pill. Inactive: `color-text-secondary`.
+- **Inbox badge** (2026-12-04; the one badge in the app): the number of pending suggestions, Caption Bold with tabular numbers, in a flat rectangle (`radius-xs`, height 20, min width 20), `color-primary` with `color-text-inverse` text (on the 240px ink side nav, `color-bar-text` with `color-bar-bg` text). Hidden while the count is 0 or unknown; above 99 it reads `99+`. Under 1280 it sits on the icon's top-right corner; from 1280 it follows the label. The link's accessible name carries the number (`Inbox, 5 to review`); the badge itself is hidden from assistive technology.
 - **Floating add button**: 56 x 56, `radius-fab`, bg `color-primary`, outline plus icon (`color-text-inverse`), shadow token, 16px from the right edge and 16px above the bottom nav. Accessible label "Add application". The list has bottom padding of at least 88px so the button never covers a row.
 
 ### 6.8 Bottom sheet and dialog
@@ -259,13 +260,13 @@ The admin screen (8.9). Existing tokens and components only: `LedgerSheet` (6.5)
 |---|---|---|
 | Mobile | under 768 | Single column, 16px gutter, bottom navigation, floating add button |
 | Tablet | 768 to 1279 | Single column list centered, max content width 640, left side navigation rail (88px, icons with labels beneath) replaces bottom nav |
-| Desktop | 1280 and up | Left side navigation (240px) with `Applications`, `Interviews` and `Account`. Applications screen is two panes: the ledger sheet (400px) and detail (fills the rest, max width 720). Selecting a row fills the detail pane; there is no separate detail page. |
+| Desktop | 1280 and up | Left side navigation (240px) with `Applications`, `Interviews`, `Inbox` and `Account`. Applications screen is two panes: the ledger sheet (400px) and detail (fills the rest, max width 720). Selecting a row fills the detail pane; there is no separate detail page. |
 
 - The Interviews agenda (8.8) is one centered column, max content width 640, at every width, with no detail pane. The Month view (6.13) keeps 640 under 1280 and widens to 960 from 1280 so each cell can carry two text lines; the screen header above it follows the same width. A row opens the application: at 1280 that is the two-pane Applications screen on that application, with `Applications` active in the navigation.
 - The add and edit forms (application and interview) are full-screen routes inside the app shell at every width, not dialogs (corrected in v2.3; v2.2 described a centered dialog that was never built).
 - Content max width on any screen is 1120.
 - The floating add button becomes a primary "Add application" button in the list header on desktop.
-- Desktop has no top bar. The 240px side navigation is solid `color-bar-bg` with the logo mark and wordmark at the top and three items (the active one on a `color-primary-tint` pill: `Applications`, `Interviews`, `Account`). The list pane header shows the title "Applications" and the "Add application" button. The detail pane header shows "Edit" and "Delete" text buttons. The selected row has a `color-primary-tint` fill with no accent stripe.
+- Desktop has no top bar. The 240px side navigation is solid `color-bar-bg` with the logo mark and wordmark at the top and four items (the active one on a `color-primary-tint` pill: `Applications`, `Interviews`, `Inbox`, `Account`). The list pane header shows the title "Applications" and the "Add application" button. The detail pane header shows "Edit" and "Delete" text buttons. The selected row has a `color-primary-tint` fill with no accent stripe.
 
 ---
 
@@ -349,8 +350,8 @@ The admin screen (8.9). Existing tokens and components only: `LedgerSheet` (6.5)
 - Don't use monospace or serif fonts anywhere.
 - Don't use gradients, glow, glass, soft decorative shadows, illustrations, mascots, accent stripes or decorative bars.
 - Don't use all-caps text, monospace text, eyebrow labels, pill badges or status dots.
-- Don't use progress bars, streaks, badges, scores, fake metrics or gamified counters.
-- Don't add navigation beyond `Applications`, `Interviews` and `Account`.
+- Don't use progress bars, streaks, badges, scores, fake metrics or gamified counters. The Inbox pending-count badge (6.7) is the one exception: it counts work waiting for a decision.
+- Don't add navigation beyond `Applications`, `Interviews`, `Inbox` and `Account`.
 - Don't use any font size below 14px.
 - Don't invent fields, features or colors that are not in this document.
 - Don't use the orange stamp color for anything except the logo margin line and the Interviewing status.

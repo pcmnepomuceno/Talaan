@@ -4,7 +4,7 @@ Contract first. Applications (milestone 3) and interviews (milestone 4) CRUD are
 
 ## Auth
 - Browsers: session cookie (30 days), see Cookie below.
-- Non-browser clients must not depend on cookies alone. Personal API tokens (see API tokens below) are sent as `Authorization: Bearer <token>`, but only two routes accept one: `GET /token/self` and `POST /export`. Every other route that needs a login needs the session cookie and answers 401 to a token alone. Public routes (`/login`, `/signup`, `/logout`, `/auth/reset-password`, `/invite-requests`, `/invite-requests/status`, `/health`, `/api/v1/health`, `/ping`) are unaffected.
+- Non-browser clients must not depend on cookies alone. Personal API tokens (see API tokens below) are sent as `Authorization: Bearer <token>`, but only three routes accept one: `GET /token/self`, `POST /export` and `POST /suggestions`. Every other route that needs a login needs the session cookie and answers 401 to a token alone. Public routes (`/login`, `/signup`, `/logout`, `/auth/reset-password`, `/invite-requests`, `/invite-requests/status`, `/health`, `/api/v1/health`, `/ping`) are unaffected.
 - Every `/api/v1` response, errors included, carries `Cache-Control: no-store` (one middleware).
 
 ## Routes
@@ -41,6 +41,11 @@ Contract first. Applications (milestone 3) and interviews (milestone 4) CRUD are
 | GET | `/tokens` | cookie session; `{"items": [...]}`, newest first, never the secret or its hash |
 | DELETE | `/tokens/{id}` | cookie session; 204; idempotent; 404 for another user's or a missing id |
 | GET | `/token/self` | Bearer token only (any scope); `{name, scopes, expires_at}` |
+| POST | `/suggestions` | Bearer token with `suggestions:write` only, never the cookie; body `{"items": [...]}`, at most 50; 200 with one result per item; see Suggestions |
+| GET | `/suggestions` | cookie session; `?status=pending\|accepted\|dismissed` (default `pending`); `{items, pending_count}`, newest first, capped at 200, not paginated |
+| GET | `/suggestions/count` | cookie session; `{"pending": n}` |
+| POST | `/suggestions/{id}/accept` | cookie session; optional body `{application_id}`; the suggestion item; see Suggestions |
+| POST | `/suggestions/{id}/dismiss` | cookie session; no body; the suggestion item; idempotent |
 | GET | `/health` | root (unversioned); DB check (`SELECT 1`); 503 on DB failure |
 | GET | `/ping` | root (unversioned); no DB; for uptime pinger |
 | GET | `/api/v1/health` | the same handler as `/health`, for the frontend's waking-up gate (the Next proxy forwards only `/api/*`); `200 {"status":"ok"}`, `503 {"detail":"Database unavailable"}`; no session, no rate limit, writes nothing |
@@ -48,7 +53,7 @@ Contract first. Applications (milestone 3) and interviews (milestone 4) CRUD are
 `/health` and `/ping` are unauthenticated and unversioned so pingers and Render checks survive version bumps (DECISIONS.md, 2026-10-20). `/api/v1/health` is an alias for the browser, not a move (DECISIONS.md, 2026-12-03).
 
 ## Status codes
-200 OK, 201 Created, 204 No Content (delete, logout), 401 not logged in or bad credentials, 404 not found **or not yours** (and every `/admin/invites`, `/admin/invite-requests` and `/admin/password-resets` route for a logged-in non-admin), 409 duplicate email, or on `POST /export` more records than the cap, or on `POST /tokens` 5 tokens already active, or on `/admin/invites` a used invite that cannot be revoked and the 50-unused cap, 422 validation, 429 rate limited, 403 wrong password on `/account/delete`, `POST /admin/invites` or `POST /admin/password-resets`, or a blocked cross-site request, 400 invalid invite code on `/signup`, invalid reset link on `/auth/reset-password` or a refused reset target, the invite request routes add 400 (invalid request link), 403 (wrong password on approve) and 409 (requests closed, request already decided, unused-invite cap), 503 `/health` and `/api/v1/health` when the database is unreachable, or `/invite-requests`, `/invite-requests/status`, approve, `/login`, `/signup`, `/account/delete`, `POST /admin/invites`, `POST /admin/password-resets`, `POST /auth/reset-password`, `POST /tokens`, `GET /token/self` and `POST /export` (a good cookie, or any token, good or bad) when the rate limiter cannot reach it (fail closed). On the token routes, 401 also means a missing, malformed, unknown, expired or revoked token, and 403 a token without the needed scope (or a wrong password on `POST /tokens`).
+200 OK, 201 Created, 204 No Content (delete, logout), 401 not logged in or bad credentials, 404 not found **or not yours** (and every `/admin/invites`, `/admin/invite-requests` and `/admin/password-resets` route for a logged-in non-admin), 409 duplicate email, or on `POST /export` more records than the cap, or on `POST /tokens` 5 tokens already active, or on `/admin/invites` a used invite that cannot be revoked and the 50-unused cap, or on a suggestion accept or dismiss a suggestion already decided, 413 a `POST /suggestions` body over 256 KiB, 422 validation, 429 rate limited, 403 wrong password on `/account/delete`, `POST /admin/invites` or `POST /admin/password-resets`, or a blocked cross-site request, 400 invalid invite code on `/signup`, invalid reset link on `/auth/reset-password` or a refused reset target, the invite request routes add 400 (invalid request link), 403 (wrong password on approve) and 409 (requests closed, request already decided, unused-invite cap), 503 `/health` and `/api/v1/health` when the database is unreachable, or `/invite-requests`, `/invite-requests/status`, approve, `/login`, `/signup`, `/account/delete`, `POST /admin/invites`, `POST /admin/password-resets`, `POST /auth/reset-password`, `POST /tokens`, `GET /token/self`, `POST /export` and `POST /suggestions` (a good cookie, or any token, good or bad) when the rate limiter cannot reach it (fail closed), and `POST /suggestions` or a suggestion accept when the user row lock fails. On the token routes, 401 also means a missing, malformed, unknown, expired or revoked token, and 403 a token without the needed scope (or a wrong password on `POST /tokens`).
 
 ## Errors
 FastAPI default: `{"detail": "message"}`. Validation errors (422) use FastAPI's `detail` list. Clients branch on status code, not on message text.
@@ -163,7 +168,7 @@ Inside Docker Compose (`docker compose up -d`), every request from the host reac
 Your IP must also have fewer than 5 login attempts in the last 15 minutes, or the per-IP limit (10) answers first (for example 20x 429). For a fresh IP every run, start the server with `TRUST_PROXY=true` and add `-H "X-Forwarded-For: 198.51.100.$((RANDOM % 250 + 1))"`. The same burst with 20 different emails from one IP must give exactly 10x 401 and 10x 429. Restart the server after pulling, because without `--reload` it keeps running the old code.
 
 ## API tokens
-A personal token lets a script of the user's own call two routes without a cookie. Tokens are created in Account (the web page calls `POST /tokens`); rules and reasons: docs/AUTH.md, DECISIONS.md 2026-12-02.
+A personal token lets a script of the user's own call three routes without a cookie. Tokens are created in Account (the web page calls `POST /tokens`); rules and reasons: docs/AUTH.md, DECISIONS.md 2026-12-02.
 
 **Scripts call the API directly**, not the Vercel site: base URL `https://talaan-0rhm.onrender.com/api/v1`. Send the token only in the `Authorization` header; nothing sends it in a URL or a query string. A token sent to the website (the Vercel host) is dropped by the site's proxy and gets a 401, so always call the API URL directly. Placeholder only, never a real token:
 
@@ -172,9 +177,9 @@ curl -s -H "Authorization: Bearer tlk_<your-token>" https://talaan-0rhm.onrender
 curl -s -X POST -H "Authorization: Bearer tlk_<your-token>" "https://talaan-0rhm.onrender.com/api/v1/export?format=json" -o talaan-export.json
 ```
 
-- Scopes, exactly two: `suggestions:write` (no route uses it yet) and `export:read`. Format `tlk_` + 43 URL-safe characters. Only its SHA-256 is stored.
-- Tokens work **only** on `GET /token/self` and `POST /export`. Every other route that needs a login, every `/admin/*` route even for an admin's token, answers 401 to a token alone; public routes are unaffected. The management routes below need the cookie session and the Origin check and are never token-accessible. `POST /logout` with only a token is a `204` that does nothing.
-- On `POST /export`, any `Authorization` header at all (even empty or doubled) means the token path only: the session cookie is never read. With no `Authorization` header the cookie path is unchanged. `GET /token/self` never reads the cookie.
+- Scopes, exactly two: `suggestions:write` (`POST /suggestions` only) and `export:read`. Format `tlk_` + 43 URL-safe characters. Only its SHA-256 is stored.
+- Tokens work **only** on `GET /token/self`, `POST /export` and `POST /suggestions`. Reading, counting, accepting and dismissing suggestions need the cookie: a token alone is 401 there. Every other route that needs a login, every `/admin/*` route even for an admin's token, answers 401 to a token alone; public routes are unaffected. The management routes below need the cookie session and the Origin check and are never token-accessible. `POST /logout` with only a token is a `204` that does nothing.
+- On `POST /export`, any `Authorization` header at all (even empty or doubled) means the token path only: the session cookie is never read. With no `Authorization` header the cookie path is unchanged. `GET /token/self` and `POST /suggestions` never read the cookie.
 - The Origin check is unchanged: a Bearer request with no `Origin` passes; a foreign `Origin` or `Sec-Fetch-Site: cross-site` on a POST is `403 {"detail": "Cross-site request blocked."}`. There is no CORS.
 
 ### Token auth errors
@@ -212,6 +217,74 @@ Changing a password with a reset link (`POST /auth/reset-password`) revokes the 
 - Markdown: `Content-Type: text/markdown; charset=utf-8`. A note for the reader that the text is data, not instructions; Counts (every status with zeros, then total; with `active_only` only the active statuses, followed by "Other statuses are not included in this export."); one group per status in enum order, empty groups skipped; one block per application with its interviews. Headings hold only our own words. Short values (company, job title, URLs, email, interviewer) are JSON string literals, so a newline in a value cannot start a new line; remarks sit in a code fence longer than any backtick run inside them, with every line indented. Times are Philippine time (`2026-12-02 15:00 PHT`). Left-out fields have no line.
 - JSON: `Content-Type: application/json`, `Content-Disposition: attachment; filename="talaan-export-YYYY-MM-DD.json"` (the Philippine date). Shape: `{"schema_version": 1, "exported_at", "options": {"active_only", "include_salary", "include_contacts"}, "applications": [...]}`; each application has `company`, `job_name`, `contact_website`, `job_url`, `contact_email`, `status`, `salary`, `mode_of_work`, `remarks`, `date_applied`, `created_at`, `updated_at` and `interviews` (`interviewer`, `scheduled_at`, `mode`, `outcome`, `remarks`, `created_at`, `updated_at`). Datetimes are UTC with a `Z`. No ids. Left-out fields are absent keys (not `null`); `options` tells a later import "left out" from "empty".
 - Every response carries `Cache-Control: no-store` (the `/api/v1` middleware). Nothing is logged.
+
+## Suggestions
+A script of the user's own (for example a Gmail Apps Script) pushes job events it extracted with a `suggestions:write` token. The user reviews them in the inbox and accepts or dismisses each one. Nothing touches the user's applications until an accept. Rules and reasons: docs/AUTH.md, DECISIONS.md 2026-12-04.
+
+### `POST /suggestions`
+Bearer token with the `suggestions:write` scope only. The session cookie is never read, so a cookie-only request is `401 {"detail": "Invalid or missing token."}` and a token without the scope (for example an `export:read`-only token) is `403 {"detail": "This token can't do that."}`; the other token auth errors (above) apply too. Token auth runs before the body is read, so an unauthenticated body is never read. Each call counts once against the token's 300 requests per hour (`token:<id>`), whatever the number of items. The Origin check applies (a script sends no `Origin`).
+
+Body: exactly `{"items": [...]}`. Checked in this order, before any item:
+- `413 {"detail": "Request body is too large."}` when `Content-Length` is over 256 KiB (262,144 bytes) or is not a plain number, before reading; and again while streaming, if the body grows past 256 KiB (the header can be absent or wrong).
+- `422` (FastAPI's `detail` list, `loc` `["body"]`, no input echoed) for invalid JSON (`Body must be valid JSON.`), a top level that is not exactly `{"items": list}` (`Body must be {"items": [...]}.`), or more than 50 items (`At most 50 items per request.`; the whole batch is refused).
+
+Send **20 items or fewer per call**. The caps are limits, not a target: smaller batches keep each request short and a retry cheap.
+
+Item fields (unknown fields are rejected, so there is no `subject`, `body` or email-address field):
+- `type`: required; `new_application`, `status_change` or `discovered_job`.
+- `company`, `job_title`: required; trimmed, 1 to 200 characters (the same rules as an application's `company` and `job_name`).
+- `proposed_status`: an application status. Required for `status_change`, not allowed for `discovered_job`, optional for `new_application` (an accept then uses `applied`).
+- `event_date`: optional `YYYY-MM-DD`, from 2000-01-01 to tomorrow in Philippine time.
+- `job_url`: optional; the rules of an application's `job_url` (see Job posting URL): `http` or `https`, at most 2,000 characters, trimmed, stored as sent; blank means none.
+- `source`: required; `gmail_script`, `job_alert`, `discord` or `api`.
+- `source_key`: the client's id for the event (for example a message id plus a rule), trimmed, 1 to 200 characters. Optional when `job_url` is present: the server then derives `url:<type>:<proposed_status or empty>:<sha256 hex of the normalized URL>` (the normalization under Job posting URL; the status is included only for `status_change`), so the same posting with other tracking parameters or a fragment gets the same key, while different events for one job (another type, or another status for a `status_change`) do not collide. The event date is not part of the key, so the same type, status and URL re-sent on another date is a duplicate by design. With neither, the item is rejected.
+- `rule_label`: optional; trimmed, 1 to 60 characters.
+- `from_domain`: optional; the sender's domain, trimmed and lowercased, at most 100 characters, a hostname such as `jobstreet.com`.
+
+Every text field rejects a NUL or a lone surrogate (never stripped). The server stores only the SHA-256 hex of `source_key` and never returns it.
+
+`200 {"results": [{"index", "status", "id"?, "errors"?}]}`: one result per item, in input order (`index` counts from 0). For each item the first rule that applies decides its `status`:
+1. `rejected`, with `errors: [{"field", "reason"}]`: the item failed validation. `field` is the field name, or `null` when the item is not a JSON object or carries an unknown field (an unknown field's name is never echoed). `reason` is the validator's fixed message and never contains the submitted value.
+2. `duplicate`: this user already has a suggestion with the same `source_key`, in any status (an accepted or dismissed one is kept 90 days, so it cannot come back in that time; a pending one is purged 60 days after it arrived, so a script's search window must be 60 days or shorter, otherwise an event whose pending row was purged comes back as a new card), or an earlier item in the same batch with that key was stored.
+3. `already_tracked` (`new_application` and `discovered_job` only): the user already has an application with the same URL key, or with the same company and job title (case-insensitive). Nothing is stored.
+4. `inbox_full`: the user already has 200 pending suggestions. Nothing is stored. **Retry later, and do not mark the source as processed**: the event is not in Talaan.
+5. `created`, with `id`: stored as pending.
+
+A later copy of an item answered `already_tracked` or `inbox_full` in the same batch gets the same answer again. The whole batch is one transaction, committed at the end.
+
+Matching (`status_change` only, always among the caller's own applications): first the applications whose URL key equals the item's. Exactly one attaches it; two or more attach nothing, with no fallback, because the URL is the stronger signal. When the URL matches nothing, or the item has no URL: company and job title, case-insensitive; exactly one match attaches it, otherwise nothing is attached and the user picks the application on accept. A `status_change` is never `already_tracked`.
+
+`401 {"detail": "Invalid or missing token."}` also when the account was deleted after the token check. `503` when the user row lock cannot reach the database.
+
+### Inbox routes
+`GET /suggestions`, `GET /suggestions/count`, `POST /suggestions/{id}/accept` and `POST /suggestions/{id}/dismiss` need the cookie session (`get_current_user`, which never reads `Authorization`), so a token alone, even with `suggestions:write`, is `401 {"detail": "Not authenticated"}`. A request with both a cookie and a token is decided by the cookie. Another user's or a missing suggestion is 404. Accept and dismiss go through the Origin check.
+
+A suggestion item: `{"id", "type", "status", "company", "job_title", "proposed_status", "event_date", "job_url", "source", "rule_label", "from_domain", "created_at", "decided_at", "accepted_application_id", "application"}`. `application` is the matched application as it is now while the item is pending, and the application the accept acted on (created, changed or chosen) once it is accepted, `{"id", "company", "job_name", "status"}`, or `null` (no match, deleted, or not the caller's). `accepted_application_id` is the application an accept created or changed (`null` until then, and again if that application is deleted). Never `user_id`, `source_key` or `job_url_key`.
+
+- `GET /suggestions?status=pending|accepted|dismissed` (default `pending`; anything else is 422): `200 {"items": [...], "pending_count": n}`, newest first (`created_at`, then `id`, descending), at most 200 items, not paginated. `pending_count` is always the pending count, whatever `status` is.
+- `GET /suggestions/count`: `200 {"pending": n}`.
+- `POST /suggestions/{id}/dismiss`, no body: a pending suggestion becomes `dismissed` with `decided_at`; one already dismissed is a 200 that changes nothing (`decided_at` kept). `404 {"detail": "Suggestion not found."}`, `409 {"detail": "Already decided."}` when it was accepted. `200` with the item.
+
+### `POST /suggestions/{id}/accept`
+Optional body `{"application_id": integer | null}` (unknown fields, or a value that is not a JSON integer, are 422). Applies the suggestion and marks it accepted, in one transaction, through the same create and update path (and validators) as `POST` and `PATCH /applications`:
+- `new_application`: creates an application with `company`, `job_name` from `job_title`, `job_url`, `status` = `proposed_status` or `applied`, `date_applied` = `event_date` (filled with today when empty, as on create) and `mode_of_work` `on_site`.
+- `discovered_job`: the same, with `status` `saved` and no `date_applied` (`event_date` is ignored).
+- For `new_application` and `discovered_job`, when the caller already has the job (an application with the same URL key first, otherwise the same company and job title, case-insensitive; the oldest wins), nothing is created: the suggestion is accepted and linked to that application, which is left as it is (a `saved` one is not moved to `applied`), and `already_tracked` is `true`.
+- `status_change`: sets the application's `status` to `proposed_status`. The target is `application_id` from the body when given, otherwise the matched one. A proposed status equal to the current one changes nothing on the application; the suggestion is still accepted.
+
+`200` with the item (`status` `accepted`, `decided_at` and `accepted_application_id` set) plus `already_tracked` (boolean; `true` only when a creating accept linked to an existing application). The list and dismiss responses do not have `already_tracked`. Errors, in the order they are checked:
+- `404 {"detail": "Suggestion not found."}`: missing, another user's, or an id out of range.
+- `401 {"detail": "Not authenticated"}`: the account was deleted after the cookie check. `503` when the user row lock cannot reach the database.
+- `422 {"detail": "Choose an application."}`: a `status_change` with no `application_id` and no match.
+- `404 {"detail": "Application not found."}`: the chosen or matched application is missing, deleted or not the caller's; nothing changes.
+- `422 {"detail": "Only a status change takes an application."}`: `application_id` on another type.
+- `404 {"detail": "Suggestion not found."}`: the suggestion was removed (for example purged) during the request.
+- `409 {"detail": "Already decided."}`: it is no longer pending. Of two accepts of the same suggestion, one gets 200 and the other 409, and only one application is created. Two accepts of different suggestions for the same job also create one application: creating accepts take the user row `FOR NO KEY UPDATE`, so they run one at a time and the second finds the first's row.
+- `422 {"detail": "This suggestion cannot be accepted."}`: the stored values fail the application validators.
+
+These 422s carry a plain string `detail`, unlike FastAPI's list (a bad body or path id still gives the list).
+
+The daily purge deletes accepted and dismissed suggestions 90 days after `decided_at` and pending ones 60 days after `created_at` (so stale rows cannot hold the 200 cap). Account deletion removes them all.
 
 ## Ownership
 Another user's application or interview returns **404, never 403**, so IDs cannot be probed. Ownership checks live in shared dependencies.

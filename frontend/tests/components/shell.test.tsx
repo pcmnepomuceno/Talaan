@@ -1,18 +1,26 @@
 // @vitest-environment jsdom
 import { render, screen, within } from "@testing-library/react";
-import { expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { AppBar, BarAction } from "../../src/components/app-bar";
 import { MainNav } from "../../src/components/main-nav";
 
 let path = "/applications";
 vi.mock("next/navigation", () => ({ usePathname: () => path }));
 
+// The nav asks for the inbox count on mount.
+beforeEach(() => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(JSON.stringify({ pending: 0 }), { status: 200 }));
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 const current = () => screen.getAllByRole("link").filter((l) => l.getAttribute("aria-current") === "page");
 
-it("nav has exactly Applications, Interviews and Account, labelled", () => {
+it("nav has exactly Applications, Interviews, Inbox and Account, labelled", () => {
   render(<MainNav />);
   const nav = screen.getByRole("navigation", { name: "Main" });
-  expect(within(within(nav).getByRole("list")).getAllByRole("link").map((l) => l.textContent)).toEqual(["Applications", "Interviews", "Account"]);
+  expect(within(within(nav).getByRole("list")).getAllByRole("link").map((l) => l.textContent)).toEqual(["Applications", "Interviews", "Inbox", "Account"]);
 });
 
 const LOGO = "Talaan, go to applications";
@@ -39,6 +47,7 @@ it.each([
   ["/applications", "Applications"],
   ["/applications/3", "Applications"],
   ["/interviews", "Interviews"],
+  ["/inbox", "Inbox"],
   ["/account", "Account"],
 ])("marks %s active", (p, label) => {
   path = p;

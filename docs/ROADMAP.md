@@ -1,12 +1,12 @@
 # Talaan Roadmap
 
-**Current milestone:** Steps 1 and 2 of the Current plan (2 Dec 2026, below): export, and personal API tokens (step 2 in progress on branch feat/api-tokens). Earlier status: The Chrome extension is approved and live on the Chrome Web Store (Unlisted, ID `icpdblljdbhfckncojpohbnfdkblgill`). A3 (invite requests, see Admin below) is in progress on branch feature/invite-requests. E3 (personal API tokens) is now step 2 of the Current plan. Deferred, not in any batch: drag to reschedule, adding an interview from a day, week or day views, application dates in the grid, subscription feed, a duration field, swipe actions, demo account, README screenshots.
+**Current milestone:** Step 3 of the Current plan (2 Dec 2026, below): the suggestions inbox (in progress on branch feat/suggestions). Steps 1 and 2 (export, and personal API tokens) are merged (#50 and #51). Earlier status: The Chrome extension is approved and live on the Chrome Web Store (Unlisted, ID `icpdblljdbhfckncojpohbnfdkblgill`). A3 (invite requests, see Admin below) is in progress on branch feature/invite-requests. E3 (personal API tokens) is now step 2 of the Current plan. Deferred, not in any batch: drag to reschedule, adding an interview from a day, week or day views, application dates in the grid, subscription feed, a duration field, swipe actions, demo account, README screenshots.
 
 ## Current plan (2 Dec 2026)
 
-1. Export: "Copy for AI chat" + JSON backup (this PR) (in progress)
-2. Personal API tokens (in progress, branch feat/api-tokens): create, list and revoke in Account; Bearer tokens on `GET /token/self` and `POST /export` only (docs/AUTH.md)
-3. Suggestions inbox (accept/dismiss, nothing applied automatically)
+1. Export: "Copy for AI chat" + JSON backup (merged, #50)
+2. Personal API tokens (merged, #51): create, list and revoke in Account; Bearer tokens on `GET /token/self` and `POST /export` only (docs/AUTH.md)
+3. Suggestions inbox (in progress, branch feat/suggestions): accept/dismiss, nothing applied automatically; `POST /suggestions` by a `suggestions:write` token, the inbox by cookie only (docs/API.md)
 4. Gmail Apps Script (runs in the user's own Google account, posts only extracted fields, Talaan never gets Gmail access)
 5. Discord daily digest (channel webhook + GitHub Actions cron)
 6. Job-alert email parsing (same script)
@@ -159,6 +159,7 @@ Talaan must be usable on desktop and mobile. The later Vercel frontend is respon
 - `local-env.cjs` (2026-11-18): on a cold start the e2e scripts sometimes report "next dev did not come up" or a signup timeout and pass on retry; consider a longer or readiness-based wait.
 - `eslint-config-next` (2026-11-18): still 16.4.3 while `next` is 16.4.6; align the two (separate change, dev-only).
 - `docs/FRONTEND.md` (2026-11-18): line 20 says chromium build 1243 wants Playwright 1.63.0, but the F9 entry in DECISIONS.md records 1.64.1 working with 1243 (confirmed again for the next 16.4.6 bump); fix the line. Also document the values used for the local e2e scripts: `NODE_PATH=~/.npm/_npx/e41f203b7505f1fb/node_modules`, `PW_CHROMIUM=~/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome`.
+- PR #53 review, finding 6 (2026-12-05): accept checks the suggestion's type and application (422) before the locked status check, so a suggestion already decided can answer 422 instead of 409 (for example a stale tab on an accepted status_change whose application was deleted). Move the status check ahead of the application 422s.
 
 ## Maintenance
 

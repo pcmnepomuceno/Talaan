@@ -11,7 +11,7 @@ Scope: `docs/ROADMAP.md`; read its **Current milestone** before a task. Referenc
 - Password hashing: `bcrypt` directly (`passlib` dropped: unmaintained, broken on bcrypt 5.x)
 - Docker: set `COOKIE_SECURE=false` in `.env` first (plain http), then `docker compose up -d` (db + api on :8000), then `docker compose run --rm api python -m alembic upgrade head` (never auto-run).
   The `api` service reads `.env` via `env_file` (`required: false`); its own `DATABASE_URL` wins. Inside Compose every host request comes from the bridge gateway IP, so all local clients share one rate-limit bucket: raise the `LOGIN_*`/`SIGNUP_*` limits in `.env` for local work.
-- Invites (admin CLI, uses `DATABASE_URL`): `python -m app.admin create-invite [--note TEXT] [--expires-in 14d]` (prints the code once), `list-invites`, `revoke-invite ID` (unused only), `create-reset-link EMAIL` (prints `/reset#<token>` once; any account), `purge` (old `rate_limit_events`, expired `sessions`, old used or expired `password_reset_tokens`, `invite_requests` (dead `code_plain` cleared, rows over 30 days deleted) and `api_tokens` expired or revoked over 30 days ago, batched, `SKIP LOCKED`; daily via `.github/workflows/purge.yml`). In Docker: `docker compose run --rm api python -m app.admin ...`.
+- Invites (admin CLI, uses `DATABASE_URL`): `python -m app.admin create-invite [--note TEXT] [--expires-in 14d]` (prints the code once), `list-invites`, `revoke-invite ID` (unused only), `create-reset-link EMAIL` (prints `/reset#<token>` once; any account), `purge` (old `rate_limit_events`, expired `sessions`, old used or expired `password_reset_tokens`, `invite_requests` (dead `code_plain` cleared, rows over 30 days deleted), `api_tokens` expired or revoked over 30 days ago, and `suggestions` (accepted or dismissed after 90 days, pending after 60), batched, `SKIP LOCKED`; daily via `.github/workflows/purge.yml`). In Docker: `docker compose run --rm api python -m app.admin ...`.
 - Run: `cp .env.example .env` (then set `COOKIE_SECURE=false` in `.env` for plain http; the default true is for production), `docker compose up -d db`, `pip install -r requirements-dev.txt`,
   `alembic upgrade head`, `uvicorn app.main:app --reload --no-proxy-headers`
   (`--no-proxy-headers` keeps uvicorn from rewriting the client address from `X-Forwarded-For`;
@@ -29,7 +29,7 @@ Tables, columns and ENUMs: docs/ARCHITECTURE.md (Schema section). FKs live on th
 Auth decisions (sessions, cookies, invites, rate limits, origin check, account deletion): docs/AUTH.md. Rules that always apply:
 - Every application and interview route scopes to the caller through `get_current_user` (`created_by`; interviews via their parent application).
 - Never log or return a plaintext invite code (only the one-time CLI print, the `POST /admin/invites` response, and the invite-request approve response and status-link answer; DECISIONS.md 2026-11-27). Admin routes return 404 to non-admins (`ADMIN_EMAILS`, docs/AUTH.md). Never use `SameSite=None`.
-- API tokens are accepted only on `GET /token/self` and `POST /export`, never on `/admin` or any other route. A token is never logged or returned except once, in the `POST /tokens` response (docs/AUTH.md).
+- API tokens are accepted only on `GET /token/self`, `POST /export` and `POST /suggestions`, never on `/admin` or any other route. A token is never logged or returned except once, in the `POST /tokens` response (docs/AUTH.md).
 - The session cookie's name and attributes live only in `app/auth/cookies.py`. Tokens never go in the response body or in web storage.
 - `BCRYPT_ROUNDS` stays fixed after launch; never lower it outside tests.
 - Production refuses to start with insecure config (`production_problems()` in `app/config.py`).
@@ -75,9 +75,10 @@ Domain packages (`app/`). Applications and interviews have CRUD. A middleware in
     app/applications/  models, schemas, router, dependencies (service planned)
     app/interviews/    models, schemas, router (incl. `GET /interviews` agenda, `_now()` is the clock tests pin), dependencies (service planned)
     app/export/        router (`POST /export`), render (Markdown and JSON, no DB)
+    app/suggestions/   models, schemas, router (POST by token; list/count/accept/dismiss by cookie), matching
     tests/             mirrors app/
 
-Routers mount under `/api/v1` (`/api/v1/signup`, `/login`, `/logout`, `/me`, `/export`, `/tokens`, `/token/self`).
+Routers mount under `/api/v1` (`/api/v1/signup`, `/login`, `/logout`, `/me`, `/export`, `/tokens`, `/token/self`, `/suggestions`).
 `/health` (SELECT 1, 503 on DB failure) and `/ping` (no DB) are unversioned at the root (`/health` also at `/api/v1/health` for the frontend gate).
 `alembic/env.py` imports each domain's `models` module; add new domains there.
 
