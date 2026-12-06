@@ -215,14 +215,20 @@ export type CommitResult = {
 
 export const commitImport = (body: { items: CommitItem[] }): Promise<CommitResult> => send<CommitResult>("/api/v1/import", body.items);
 
+// A commit with no answer (a network error or a timeout) may still have been committed by the server, and a blind
+// retry could create the rows sent with allow_duplicate a second time, so say so instead of "Try again".
+const LOST_COMMIT = "No answer from the server. The import may have gone through: check Applications before trying again.";
+
 /** The user-facing text for a failed preview or commit, and (for a 422) which row and field. `rowOf`
  *  maps a commit item to its row; the preview sends every row, so pass the identity there. `phase` picks the
  *  too-large text: a preview has no rows to untick, so it asks for a smaller paste. */
 export function importErrorMessage(e: unknown, rowOf: number[], phase: "preview" | "commit" = "commit"): { message: string; issues: Issue[] } {
   const tooMuch = phase === "preview" ? TOO_MUCH_PREVIEW : TOO_MUCH;
   if (!(e instanceof ApiError)) {
-    return { message: e instanceof Error && e.message === TOO_MUCH ? tooMuch : "Something went wrong. Try again.", issues: [] };
+    if (e instanceof Error && e.message === TOO_MUCH) return { message: tooMuch, issues: [] };
+    return { message: phase === "commit" ? LOST_COMMIT : "Something went wrong. Try again.", issues: [] };
   }
+  if (e.status === 0 && phase === "commit") return { message: LOST_COMMIT, issues: [] };
   if (e.status === 413) return { message: tooMuch, issues: [] };
   if (e.status === 409) return { message: e.detail, issues: [] }; // our own fixed text
   if (e.status === 422) {

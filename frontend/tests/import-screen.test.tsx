@@ -336,6 +336,16 @@ describe("commit", () => {
     expect(await screen.findByText(/Try again in about 2 minutes/)).toBeTruthy();
   });
 
+  it("a commit with no answer says the import may have gone through and keeps the preview", async () => {
+    commit = () => {
+      throw new TypeError("Failed to fetch");
+    };
+    await toPreview(A);
+    await userEvent.click(importButton());
+    expect(await screen.findByText(/check Applications before trying again/)).toBeTruthy();
+    expect(screen.getByText("1 of 1 rows ticked")).toBeTruthy();
+  });
+
   it("does not send twice on a double click", async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));

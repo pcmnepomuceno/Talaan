@@ -325,6 +325,14 @@ describe("errors", () => {
     expect(importErrorMessage(big, [0]).message).toMatch(/untick/i);
   });
 
+  it("a commit with no answer says to check Applications; a preview keeps its own text", () => {
+    const lost = new ApiError(0, "Network error");
+    expect(importErrorMessage(lost, [0], "commit").message).toMatch(/check Applications/);
+    expect(importErrorMessage(lost, [0]).message).toMatch(/check Applications/);
+    expect(importErrorMessage(lost, [0], "preview").message).toMatch(/isn.t responding/); // unchanged: a preview writes nothing
+    expect(importErrorMessage(new TypeError("x"), [0], "commit").message).toMatch(/check Applications/);
+  });
+
   it("413, 409, 429 and 422 get their own messages", async () => {
     expect(importErrorMessage(await fail(413, { detail: "Request body is too large." }), [0]).message).toMatch(/too much to send/i);
     const nine = "You can have at most 2000 applications. Import fewer rows.";
