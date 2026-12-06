@@ -104,3 +104,17 @@ it("keeps a CSV whose note line starts with a pipe as CSV", () => {
 it("keeps a comma table when a quoted header cell contains a pipe", () => {
   expect(parseCsv('a,"b|c"\n1,2').rows).toEqual([["a", "b|c"], ["1", "2"]]);
 });
+
+it("reads a TSV with CRLF line endings without carriage returns in cells", () => {
+  const { rows } = parseCsv("a\tb\r\n1\t2\r\n");
+  expect(rows).toEqual([["a", "b"], ["1", "2"]]);
+  expect(rows.flat().some((c) => c.includes("\r"))).toBe(false);
+});
+
+it("keeps an empty trailing cell in a TSV row", () => {
+  expect(parseCsv("a\tb\t\n1\t2\t3").rows[0]).toEqual(["a", "b", ""]);
+});
+
+it("keeps an empty last cell in a pipe row", () => {
+  expect(parseCsv("| h1 | h2 |\n|---|---|\n| a | |").rows[1]).toEqual(["a", ""]);
+});
