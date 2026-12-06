@@ -34,6 +34,15 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def check_event_window(v: date | None) -> date | None:
+    """2000-01-01 to tomorrow (Manila date); shared by event_date and the import's date_applied."""
+    if v is not None:
+        latest = _now().astimezone(MANILA).date() + timedelta(days=1)
+        if not MIN_EVENT_DATE <= v <= latest:
+            raise ValueError("Must be between 2000-01-01 and tomorrow.")
+    return v
+
+
 def _domain(v: str) -> str:
     if not _HOST.fullmatch(v):
         raise ValueError("Must be a domain name such as example.com.")
@@ -86,11 +95,7 @@ class SuggestionIn(BaseModel):
     @field_validator("event_date")
     @classmethod
     def _in_window(cls, v):
-        if v is not None:
-            latest = _now().astimezone(MANILA).date() + timedelta(days=1)
-            if not MIN_EVENT_DATE <= v <= latest:
-                raise ValueError("Must be between 2000-01-01 and tomorrow.")
-        return v
+        return check_event_window(v)
 
     @field_validator("source_key")
     @classmethod
