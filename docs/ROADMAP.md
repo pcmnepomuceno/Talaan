@@ -1,12 +1,13 @@
 # Talaan Roadmap
 
-**Current milestone:** Step 3 of the Current plan (2 Dec 2026, below): the suggestions inbox (in progress on branch feat/suggestions). Steps 1 and 2 (export, and personal API tokens) are merged (#50 and #51). Earlier status: The Chrome extension is approved and live on the Chrome Web Store (Unlisted, ID `icpdblljdbhfckncojpohbnfdkblgill`). A3 (invite requests, see Admin below) is in progress on branch feature/invite-requests. E3 (personal API tokens) is now step 2 of the Current plan. Deferred, not in any batch: drag to reschedule, adding an interview from a day, week or day views, application dates in the grid, subscription feed, a duration field, swipe actions, demo account, README screenshots.
+**Current milestone:** Step 3b of the Current plan (2 Dec 2026, below): import with preview (in progress on branch feat/import). Steps 1 to 3 (export, personal API tokens and the suggestions inbox) are merged (#50, #51 and #53). Earlier status: The Chrome extension is approved and live on the Chrome Web Store (Unlisted, ID `icpdblljdbhfckncojpohbnfdkblgill`). A3 (invite requests, see Admin below) is merged (#49). E3 (personal API tokens) is now step 2 of the Current plan. Deferred, not in any batch: drag to reschedule, adding an interview from a day, week or day views, application dates in the grid, subscription feed, a duration field, swipe actions, demo account, README screenshots.
 
 ## Current plan (2 Dec 2026)
 
 1. Export: "Copy for AI chat" + JSON backup (merged, #50)
 2. Personal API tokens (merged, #51): create, list and revoke in Account; Bearer tokens on `GET /token/self` and `POST /export` only (docs/AUTH.md)
-3. Suggestions inbox (in progress, branch feat/suggestions): accept/dismiss, nothing applied automatically; `POST /suggestions` by a `suggestions:write` token, the inbox by cookie only (docs/API.md)
+3. Suggestions inbox (merged, #53): accept/dismiss, nothing applied automatically; `POST /suggestions` by a `suggestions:write` token, the inbox by cookie only (docs/API.md)
+3b. Import with preview (in progress, branch feat/import): paste a CSV from your own AI chat, check every row in a preview, and only the ticked rows become applications; cookie only, 2000-application cap on import (docs/API.md, DECISIONS.md 2026-12-06)
 4. Gmail Apps Script (runs in the user's own Google account, posts only extracted fields, Talaan never gets Gmail access)
 5. Discord daily digest (channel webhook + GitHub Actions cron)
 6. Job-alert email parsing (same script)
@@ -54,7 +55,7 @@ Next.js app in `frontend/`, built from `docs/DESIGN.md`. Each milestone is merge
 
 - A2 (done 2026-11-26, merged in PR #47): admin-generated password reset links. A "Reset a password" section on `/admin`, the public `/reset` page, `python -m app.admin create-reset-link EMAIL`, two migrations (`f3a9c6d41b85` `password_reset_tokens`, then `a7c2e9d05b14` `created_by` CASCADE). Run the migrations against Neon before merging (docs/DEPLOY.md). No email is sent (DECISIONS.md 2026-11-26, docs/AUTH.md).
 
-- A3 (in progress, branch feature/invite-requests): invite requests. The public `/request` page with a private status link, a "Requests" section on `/admin` (approve with a password re-check, reject, delete), codes shown on the status link until used or expired, one migration (`b8d3f1a6c27e` `invite_requests`). Run the migration against Neon before merging (docs/DEPLOY.md). No email and no CAPTCHA (DECISIONS.md 2026-11-27, docs/AUTH.md).
+- A3 (merged, #49): invite requests. The public `/request` page with a private status link, a "Requests" section on `/admin` (approve with a password re-check, reject, delete), codes shown on the status link until used or expired, one migration (`b8d3f1a6c27e` `invite_requests`). Run the migration against Neon before merging (docs/DEPLOY.md). No email and no CAPTCHA (DECISIONS.md 2026-11-27, docs/AUTH.md).
 
 Friend trial checklist:
 - Invite 3 to 5 people, one code each. Create invites at `/admin` (note = the friend's name, 14 days); the CLI still works: `python -m app.admin create-invite --note "<name>" --expires-in 14d`.
@@ -83,6 +84,9 @@ Talaan must be usable on desktop and mobile. The later Vercel frontend is respon
 - Hardening (paused): account delete vs login can deadlock (`app/users/router.py:60`: delete locks the user row then limiter rows; login deletes its limiter row then takes a share lock (FOR SHARE) on the user row). Fix by taking a common order. Found in PR #47 review.
 - Hardening: the Account export buttons work before `/me` has loaded (Delete is disabled until it loads).
 - Hardening: leaving Account mid-export does not cancel it, so the copy or download still happens on the next page.
+- Hardening: dead `sm:` Tailwind classes. `tokens.css` defines only the `md` and `xl` breakpoints, so `sm:` does nothing: `sm:w-auto sm:self-start` on the submit buttons in `frontend/src/app/(app)/account/tokens-section.tsx` (line 316) and `frontend/src/app/(app)/admin/admin-screen.tsx` (lines 287 and 456), which therefore stay full width on wide screens. Use `md:` or a `flex-wrap` layout, and consider a test that fails on an `sm:` class. Found in the import review.
+- Hardening: a retry after a lost import commit response creates the rows sent with `allow_duplicate` a second time (rows not forced are skipped as tracked); this is mitigated by the message only, not by logic: the banner says to check Applications first on status 0, 502, 503 or 504, and the retry itself is unchanged. Re-run the preview before a retry. Found in the import review.
+- Hardening: in-app navigation (the AppBar back arrow, the main nav) does not warn about an edited import preview; only reloading or closing the tab does, and the screen says so. Found in the import review.
 - Hardening: GET /tokens limit: if added, always list active tokens first, then the newest others; a plain 'N most recent' limit could hide an old active token.
 - If the extension ever uses an access token (the old E3 idea), it must call the API host directly, not the website; that means changing its host_permissions and going through Chrome Web Store review again. Today it uses the session cookie through the website, which is unaffected.
 - Hardening (paused): after a reset, `/login?reset=1` redirects into the app when the browser has another live session, so "Password changed" never shows. Found in PR #47 review.

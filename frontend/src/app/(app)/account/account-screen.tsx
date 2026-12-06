@@ -132,6 +132,8 @@ export function AccountScreen() {
 
         <ExportSection />
 
+        <ImportSection />
+
         <section aria-labelledby="danger" className="mt-8 flex flex-col items-start gap-3 border-t border-border-subtle pt-6">
           <h2 id="danger" className="text-body-medium text-text-primary">
             Delete account
@@ -180,6 +182,22 @@ async function copyWhenReady(pending: Promise<string>): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+function ImportSection() {
+  return (
+    <section aria-labelledby="import" className="mt-8 flex flex-col items-start gap-3 border-t border-border-subtle pt-6">
+      <h2 id="import" className="text-body-medium text-text-primary">
+        Import applications
+      </h2>
+      <p className="text-body text-text-secondary">
+        Bring in a job list from your own AI chat. You check every row first, and only the rows you tick are saved.
+      </p>
+      <Button variant="secondary" href="/import">
+        Import applications
+      </Button>
+    </section>
+  );
 }
 
 // The export text lives only in this component's state: never web storage, never logged.

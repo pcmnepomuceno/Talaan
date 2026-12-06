@@ -18,7 +18,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 from sqlalchemy import and_, func, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
@@ -66,7 +66,7 @@ def _invalid(msg: str) -> RequestValidationError:
     )
 
 
-async def capped_json(request: Request) -> list:
+async def read_items(request: Request, max_items: int) -> list:
     """The `items` list, read at most MAX_BODY bytes: refused on a large Content-Length before
     reading, and again while streaming (the header can lie or be absent). Async is fine here: every
     call inside is non-blocking."""
@@ -90,17 +90,21 @@ async def capped_json(request: Request) -> list:
         and isinstance(data["items"], list)
     ):
         raise _invalid('Body must be {"items": [...]}.')
-    if len(data["items"]) > MAX_ITEMS:
-        raise _invalid(f"At most {MAX_ITEMS} items per request.")
+    if len(data["items"]) > max_items:
+        raise _invalid(f"At most {max_items} items per request.")
     return data["items"]
 
 
-def _rejected(e: ValidationError) -> dict:
+async def capped_json(request: Request) -> list:
+    return await read_items(request, MAX_ITEMS)
+
+
+def rejected_fields(e: ValidationError, model: type[BaseModel] = SuggestionIn) -> dict:
     errors = []
     for err in e.errors(include_url=False, include_input=False, include_context=False):
         last = err["loc"][-1] if err["loc"] else None
         # Only our own field names are echoed; an unknown key is the client's text.
-        field = last if last in SuggestionIn.model_fields else None
+        field = last if last in model.model_fields else None
         errors.append({"field": field, "reason": err["msg"]})
     return {"status": "rejected", "errors": errors}
 
@@ -140,7 +144,7 @@ def create_suggestions(
             valid.append((i, SuggestionIn.model_validate(raw)))
             results.append({})
         except ValidationError as e:
-            results.append(_rejected(e))
+            results.append(rejected_fields(e))
 
     # token_auth committed, so this is a fresh transaction.
     with rate_limit.fail_closed(db):

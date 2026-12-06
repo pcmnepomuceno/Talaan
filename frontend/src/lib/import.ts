@@ -1,0 +1,259 @@
+// Import with preview (app/imports/router.py): pasted CSV text -> rows -> preview flags -> commit.
+// Everything here is pure or goes through `request`; nothing is stored anywhere in the browser.
+// No message built here repeats a cell value: errors name the row number and the field only.
+import { addDays, isDay, phtToday } from "./calendar";
+import { parseCsv } from "./csv";
+import { ApiError, errorMessage, request } from "./http";
+import { STATUSES, WORK_MODES } from "./types";
+
+export const MAX_ROWS = 200;
+export const MAX_BYTES = 256 * 1024; // the API's body cap
+export const MIN_DATE = "2000-01-01"; // with "tomorrow in Manila", the window of app/suggestions/schemas.py check_event_window
+
+export const FIELDS = ["company", "job_name", "status", "mode_of_work", "job_url", "date_applied", "remarks"] as const;
+export type Field = (typeof FIELDS)[number];
+
+export type ImportRow = Record<Field, string> & {
+  modeDefaulted: boolean; // the paste had no mode: on_site was filled in and the screen says so
+  errors: Partial<Record<Field, string>>;
+  // Server errors on company, job_name, job_url and remarks (SERVER_KEPT): the user cannot edit these here, so a re-check of the
+  // editable fields must not drop them.
+  serverErrors: Partial<Record<Field, string>>;
+  tracked: boolean; // from the preview: the user already has this job
+  repeatOf: number | null; // from the preview: index of the first earlier row for the same job
+  pastedDate: string | null; // the pasted text of a date that was not a real YYYY-MM-DD; shown read-only on the card
+  cellCount: { got: number; want: number } | null; // set when the row's cell count differs from the header's
+};
+
+export type Paste = { rows: ImportRow[]; unknownColumns: string[]; error: string | null };
+
+const TOO_LARGE = "The paste is too large (over 256 KiB). Split it into smaller pastes.";
+const TOO_MUCH = "Too much to send at once. Untick some rows.";
+const TOO_MUCH_PREVIEW = "Too much to check at once. Split the paste into smaller pastes.";
+const VALUE_ERROR = /^Value error, /;
+// The fields the user cannot edit on the card, so a server error on them is kept.
+export const SERVER_KEPT: readonly Field[] = ["company", "job_name", "job_url", "remarks"];
+const bytes = (s: string) => new TextEncoder().encode(s).length;
+const chars = (s: string) => [...s].length;
+export const clip = (s: string, n = 40) => (chars(s) > n ? `${[...s].slice(0, n).join("")}...` : s);
+const NAME_MSG = "Required, up to 200 characters.";
+
+function checkText(v: string): string | null {
+  if (v.includes("\u0000")) return "Must not contain null characters.";
+  if (/\p{Surrogate}/u.test(v)) return "Must not contain invalid Unicode characters.";
+  return null;
+}
+
+function checkUrl(v: string): string | null {
+  if (!v) return null;
+  const bad = "Enter a full address starting with http:// or https://";
+  if (chars(v) > 2000) return "Must be 2,000 characters or fewer.";
+  if (/[\s\p{Cc}\p{Cs}]/u.test(v)) return bad;
+  try {
+    const u = new URL(v);
+    if ((u.protocol !== "http:" && u.protocol !== "https:") || !u.hostname || u.username || u.password) return bad;
+  } catch {
+    return bad;
+  }
+  return null;
+}
+
+/** Mirrors ImportRow (app/imports/schemas.py). `today` is the Manila day, "YYYY-MM-DD". */
+export function validateRow(r: Record<Field, string> & { pastedDate?: string | null }, today: string): Partial<Record<Field, string>> {
+  const e: Partial<Record<Field, string>> = {};
+  for (const f of ["company", "job_name"] as const) {
+    const v = r[f].trim();
+    e[f] = checkText(v) ?? (chars(v) >= 1 && chars(v) <= 200 ? undefined : NAME_MSG);
+  }
+  if (!(STATUSES as readonly string[]).includes(r.status)) e.status = "Choose a status.";
+  if (!WORK_MODES.some((m) => m.value === r.mode_of_work)) e.mode_of_work = "Choose a mode.";
+  const url = checkUrl(r.job_url);
+  if (url) e.job_url = url;
+  if (chars(r.remarks) > 5000) e.remarks = "Must be 5,000 characters or fewer.";
+  else {
+    const t = checkText(r.remarks);
+    if (t) e.remarks = t;
+  }
+  if (r.date_applied) {
+    if (!isDay(r.date_applied)) e.date_applied = "Use YYYY-MM-DD, a real date.";
+    else if (r.date_applied < MIN_DATE || r.date_applied > addDays(today, 1)) e.date_applied = "Must be between 2000-01-01 and tomorrow.";
+  } else if (r.pastedDate) {
+    e.date_applied = "Pick a date: the pasted one is not YYYY-MM-DD.";
+  } else if (r.status !== "saved") {
+    e.date_applied = "Required unless the status is saved.";
+  }
+  for (const k of Object.keys(e) as Field[]) if (e[k] === undefined) delete e[k];
+  return e;
+}
+
+// An AI chat often answers in a code block. Only the first and the last non-blank lines are looked at: a
+// leading ``` (with an optional language tag) and a trailing ``` that stand alone on their line are removed,
+// and so is an unclosed leading one. A ``` anywhere else, a cell included, stays.
+const LEADING_FENCE = /^\s*```[A-Za-z0-9_-]*[ \t]*(?:\r\n|\n|\r|$)/;
+const TRAILING_FENCE = /(?:\r\n|\n|\r)[ \t]*```[ \t]*\s*$/;
+const stripFence = (text: string) => text.replace(LEADING_FENCE, "").replace(TRAILING_FENCE, "");
+
+/** CSV text -> rows. `now` is a clock for tests. */
+export function parsePaste(text: string, now: number = Date.now()): Paste {
+  const fail = (error: string): Paste => ({ rows: [], unknownColumns: [], error });
+  if (bytes(text) > MAX_BYTES) return fail(TOO_LARGE);
+  const { rows: table, unclosed } = parseCsv(stripFence(text));
+  if (unclosed) return fail("A quoted field is never closed.");
+  if (table.length === 0) return fail("Paste a CSV with a header line and at least one row.");
+  const [head, ...body] = table;
+  const col = new Map<Field, number>();
+  const unknownColumns: string[] = [];
+  head.forEach((raw, i) => {
+    const name = raw.trim().toLowerCase();
+    const f = FIELDS.find((x) => x === name);
+    if (f === undefined) {
+      if (name) unknownColumns.push(clip(name));
+    } else if (!col.has(f)) col.set(f, i);
+  });
+  const missing = (["company", "job_name"] as const).filter((f) => !col.has(f));
+  if (missing.length) return fail(`The header line has no ${missing.join(" or ")} column.`);
+  if (body.length === 0) return fail("Paste a CSV with a header line and at least one row.");
+  if (body.length > MAX_ROWS) return fail(`Too many rows: import at most ${MAX_ROWS} at a time.`);
+  const today = phtToday(now);
+  const rows = body.map((cells): ImportRow => {
+    const get = (f: Field) => (cells[col.get(f) ?? -1] ?? "").trim();
+    const mode = get("mode_of_work").toLowerCase();
+    const d = get("date_applied");
+    const badDate = d !== "" && !isDay(d);
+    const r = {
+      company: get("company"),
+      job_name: get("job_name"),
+      status: get("status").toLowerCase(),
+      mode_of_work: mode || "on_site",
+      job_url: get("job_url"),
+      date_applied: badDate ? "" : d,
+      remarks: get("remarks"),
+    };
+    const pastedDate = badDate ? d : null;
+    return { ...r, modeDefaulted: !mode, errors: validateRow({ ...r, pastedDate }, today), serverErrors: {}, tracked: false, repeatOf: null, pastedDate, cellCount: cells.length === head.length ? null : { got: cells.length, want: head.length } };
+  });
+  return { rows, unknownColumns, error: null };
+}
+
+export type Issue = { row: number; field: Field | null; reason: string }; // row is 0-based
+
+/** A row's errors as issues (the screen shows row index + 1). */
+export const rowIssues = (r: ImportRow, row: number): Issue[] =>
+  (Object.entries(r.errors) as [Field, string][]).map(([field, reason]) => ({ row, field, reason }));
+
+/** Unticked when there is an error, an existing match, a repeat in the paste or extra cells (a stray comma lost text). */
+export const initialTick = (r: ImportRow) =>
+  Object.keys(r.errors).length === 0 && !r.tracked && r.repeatOf === null && !(r.cellCount && r.cellCount.got > r.cellCount.want);
+
+// --- requests ---------------------------------------------------------------------------------
+
+type PreviewResult = { index: number; tracked: boolean; repeat_of: number | null; errors: { field: string | null; reason: string }[] };
+
+/** Identity fields only: remarks, status and dates stay in the browser until commit. */
+export const previewBody = (rows: ImportRow[]) => ({
+  items: rows.map((r) => ({ company: r.company, job_name: r.job_name, job_url: r.job_url || null })),
+});
+
+export type CommitItem = {
+  company: string;
+  job_name: string;
+  status: string;
+  mode_of_work: string;
+  job_url: string | null;
+  date_applied: string | null;
+  remarks: string | null;
+  allow_duplicate: boolean;
+};
+
+/** The ticked rows; `rowOf[i]` is the row index of item i (a 422 `loc` counts items, not rows). */
+export function commitBody(rows: ImportRow[], ticked: boolean[]): { items: CommitItem[]; rowOf: number[] } {
+  const items: CommitItem[] = [];
+  const rowOf: number[] = [];
+  rows.forEach((r, i) => {
+    if (!ticked[i]) return;
+    rowOf.push(i);
+    items.push({
+      company: r.company,
+      job_name: r.job_name,
+      status: r.status,
+      mode_of_work: r.mode_of_work,
+      job_url: r.job_url || null,
+      date_applied: r.date_applied || null,
+      remarks: r.remarks || null,
+      allow_duplicate: r.tracked || r.repeatOf !== null,
+    });
+  });
+  return { items, rowOf };
+}
+
+function send<T>(path: string, items: unknown[]): Promise<T> {
+  const body = { items };
+  if (bytes(JSON.stringify(body)) > MAX_BYTES) return Promise.reject(new Error(TOO_MUCH));
+  return request<T>(path, { method: "POST", body });
+}
+
+/** Rows with the server's flags applied (and its identity errors, if the browser missed any). */
+export async function previewImport(rows: ImportRow[]): Promise<ImportRow[]> {
+  const { results } = await send<{ results: PreviewResult[] }>("/api/v1/import/preview", previewBody(rows).items);
+  return rows.map((r, i) => {
+    const s = results[i];
+    if (!s) return r;
+    const errors = { ...r.errors };
+    const serverErrors = { ...r.serverErrors };
+    for (const e of s.errors) {
+      const f = FIELDS.find((x) => x === e.field);
+      if (!f) continue;
+      const reason = e.reason.replace(VALUE_ERROR, "");
+      if (!errors[f]) errors[f] = reason;
+      if (SERVER_KEPT.includes(f)) serverErrors[f] = reason;
+    }
+    return { ...r, tracked: s.tracked, repeatOf: s.repeat_of, errors, serverErrors };
+  });
+}
+
+export type CommitResult = {
+  results: ({ index: number; status: "created"; id: number } | { index: number; status: "skipped"; reason: "tracked" | "repeat" })[];
+  created: number;
+};
+
+export const commitImport = (body: { items: CommitItem[] }): Promise<CommitResult> => send<CommitResult>("/api/v1/import", body.items);
+
+// A commit with no answer (a network error, a timeout, or a 502, 503 or 504 from the proxy) may still have been
+// committed by the server, and a blind retry could create the rows sent with allow_duplicate a second time, so say so instead of "Try again".
+const LOST_COMMIT = "No answer from the server. The import may have gone through: check Applications before trying again.";
+
+/** The user-facing text for a failed preview or commit, and (for a 422) which row and field. `rowOf`
+ *  maps a commit item to its row; the preview sends every row, so pass the identity there. `phase` picks the
+ *  too-large text: a preview has no rows to untick, so it asks for a smaller paste. */
+export function importErrorMessage(e: unknown, rowOf: number[], phase: "preview" | "commit" = "commit"): { message: string; issues: Issue[] } {
+  const tooMuch = phase === "preview" ? TOO_MUCH_PREVIEW : TOO_MUCH;
+  if (!(e instanceof ApiError)) {
+    if (e instanceof Error && e.message === TOO_MUCH) return { message: tooMuch, issues: [] };
+    return { message: phase === "commit" ? LOST_COMMIT : "Something went wrong. Try again.", issues: [] };
+  }
+  if (phase === "commit" && (e.status === 0 || e.status === 502 || e.status === 503 || e.status === 504)) return { message: LOST_COMMIT, issues: [] };
+  if (e.status === 413) return { message: tooMuch, issues: [] };
+  if (e.status === 409) return { message: e.detail, issues: [] }; // our own fixed text
+  if (e.status === 422) {
+    const issues = issuesFrom(e.detailRaw, rowOf);
+    // No row to point at (the whole body is wrong): the generic message.
+    return { message: issues.length ? "Fix the rows marked Needs fix, then try again." : "Something went wrong. Try again.", issues };
+  }
+  return { message: errorMessage(e) ?? "Something went wrong. Try again.", issues: [] };
+}
+
+/** FastAPI 422 detail -> issues; `loc` is ["body", "items", i, field?]. Anything else is skipped. */
+function issuesFrom(detail: unknown, rowOf: number[]): Issue[] {
+  if (!Array.isArray(detail)) return [];
+  const out: Issue[] = [];
+  for (const d of detail) {
+    const loc: unknown = d?.loc;
+    const msg: unknown = d?.msg;
+    if (!Array.isArray(loc) || loc[0] !== "body" || loc[1] !== "items" || typeof loc[2] !== "number" || typeof msg !== "string") continue;
+    const row = rowOf[loc[2]];
+    if (row === undefined) continue;
+    const field = FIELDS.find((f) => f === loc[3]) ?? null;
+    out.push({ row, field, reason: msg.replace(VALUE_ERROR, "") });
+  }
+  return out;
+}

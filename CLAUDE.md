@@ -76,9 +76,10 @@ Domain packages (`app/`). Applications and interviews have CRUD. A middleware in
     app/interviews/    models, schemas, router (incl. `GET /interviews` agenda, `_now()` is the clock tests pin), dependencies (service planned)
     app/export/        router (`POST /export`), render (Markdown and JSON, no DB)
     app/suggestions/   models, schemas, router (POST by token; list/count/accept/dismiss by cookie), matching
+    app/imports/       router (`POST /import/preview`, `POST /import`, both by cookie), schemas
     tests/             mirrors app/
 
-Routers mount under `/api/v1` (`/api/v1/signup`, `/login`, `/logout`, `/me`, `/export`, `/tokens`, `/token/self`, `/suggestions`).
+Routers mount under `/api/v1` (`/api/v1/signup`, `/login`, `/logout`, `/me`, `/export`, `/tokens`, `/token/self`, `/suggestions`, `/import`, `/import/preview`).
 `/health` (SELECT 1, 503 on DB failure) and `/ping` (no DB) are unversioned at the root (`/health` also at `/api/v1/health` for the frontend gate).
 `alembic/env.py` imports each domain's `models` module; add new domains there.
 
