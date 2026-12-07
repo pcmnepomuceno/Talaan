@@ -769,3 +769,63 @@ describe("what a dropped row leaves behind", () => {
     for (const s of spies) expect(s).not.toHaveBeenCalled();
   });
 });
+
+describe("placeholder cells", () => {
+  const head = ["Company", "Role", "Status", "Date", "Link", "Mode", "Notes", "Platform"];
+  const M: Target[] = ["company", "job_name", "status", "date_applied", "job_url", "mode_of_work", "remarks", "source"];
+  const applied = { "under review": { status: "applied", keepWord: false } } as const;
+  // company, job, status, date, link, mode, notes, platform
+  const line = (over: Partial<Record<number, string>> = {}) => {
+    const base = ["A", "B", "Under Review", "2026-10-01", "", "remote", "", ""];
+    return base.map((v, i) => over[i] ?? v);
+  };
+  const run = (body: string[][]) => {
+    const b = buildRows(head, body, M, applied, {}, SHEET_NOW);
+    if ("error" in b) throw new Error(b.error);
+    return b;
+  };
+
+  it("reads a dash in the link column as empty", () => {
+    const r = run([line({ 4: "-" })]).rows[0];
+    expect(r.job_url).toBe("");
+    expect(r.errors).toEqual({});
+    expect(initialTick(r)).toBe(true);
+  });
+
+  it("reads a dash in a notes column as empty", () => {
+    expect(run([line({ 6: "-" })]).rows[0].remarks).toBe("");
+  });
+
+  it("reads a dash in the date column as empty, not as a date that could not be read", () => {
+    const r = run([line({ 3: "-" })]).rows[0];
+    expect(r.pastedDate).toBeNull();
+    expect(r.errors.date_applied).toBe("Required unless the status is saved.");
+  });
+
+  it("reads N/A in the link column as empty", () => {
+    expect(run([line({ 4: "N/A" })]).rows[0].job_url).toBe("");
+    expect(run([line({ 4: " n/a " })]).rows[0].job_url).toBe("");
+  });
+
+  it("keeps real values that contain a dash or start with a digit", () => {
+    const rows = run([line({ 1: "Dev-Ops" }), line({ 1: "2D Artist" })]).rows;
+    expect(rows.map((r) => r.job_name)).toEqual(["Dev-Ops", "2D Artist"]);
+  });
+
+  it("puts a dash status in the blank word", () => {
+    const w = statusWords([line({ 2: "-" })], M);
+    expect(w.map((x) => [x.key, x.count])).toEqual([["", 1]]);
+  });
+
+  it("puts N/A, a dash and an empty status in one blank word", () => {
+    const w = statusWords([line({ 2: "-" }), line({ 2: "N/A" }), line({ 2: "" })], M);
+    expect(w.map((x) => [x.key, x.count])).toEqual([["", 3]]);
+    expect(w.some((x) => x.key === "n a")).toBe(false);
+  });
+
+  it("skips a row whose company or job name is N/A or a dash", () => {
+    const b = run([line(), line({ 0: "N/A" }), line({ 0: "-" }), line({ 1: "n/a" }), line({ 1: "—" })]);
+    expect(b.rows).toHaveLength(1);
+    expect(b.skipped).toBe(4);
+  });
+});

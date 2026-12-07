@@ -111,7 +111,12 @@ export function readPaste(text: string): { head: string[]; body: string[][] } | 
 export type StatusChoice = { status: Status; keepWord: boolean };
 export type Defaults = { mode?: Mode; date?: string; dateOrder?: DateOrder };
 
-const cellAt = (cells: string[], i: number) => (i < 0 ? "" : (cells[i] ?? "").trim());
+// AI and Sheets tables write -, — or N/A for an empty cell. That holds for company and job name too, so such a row is
+// skipped as junk rather than imported as a company called "N/A".
+const cellAt = (cells: string[], i: number) => {
+  const v = i < 0 ? "" : (cells[i] ?? "").trim();
+  return !/[\p{L}\p{N}]/u.test(v) || v.toLowerCase() === "n/a" ? "" : v;
+};
 
 // A Markdown heading of level 2 to 6 ("## Sheet name: Summary"), not any text that starts with "#" ("#1 Staffing",
 // "# of rounds: 3"); a level-1 "#" is a note as often as a title, so it does not end the table.
@@ -146,7 +151,7 @@ export function statusWords(body: string[][], mapping: Target[]): { key: string;
   const out = new Map<string, { key: string; label: string; count: number; guess: Status | null }>();
   for (const cells of keptRows(body, mapping).kept) {
     const raw = cellAt(cells, st);
-    // A lone "-" or "?" normalizes to the blank word on purpose: AI tables use dashes for empty cells.
+    // A lone "-", "?" or "N/A" is blank already (cellAt), so it joins the blank word: AI tables use them for empty cells.
     const key = normHeader(raw);
     const w = out.get(key);
     if (w) w.count++;
