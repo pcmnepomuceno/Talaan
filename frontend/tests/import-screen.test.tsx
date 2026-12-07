@@ -974,3 +974,14 @@ describe("status step", () => {
     expect(sel("Rejected").value).toBe("rejected");
   });
 });
+
+describe("notes cut", () => {
+  it("shows a Notes shortened chip when the joined notes exceed 5,000 characters", async () => {
+    const cell = (c: string) => c.repeat(2000);
+    const text = ["company,job_name,status,notes,comments,next steps", `Acme Test Co,Engineer,saved,${cell("a")},${cell("b")},${cell("c")}`].join("\n");
+    await pasteTable(text);
+    await toPreviewFromColumns();
+    expect(screen.getByText("Notes shortened")).toBeTruthy();
+    expect(screen.queryByText("Needs fix")).toBeNull();
+  });
+});

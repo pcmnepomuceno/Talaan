@@ -119,7 +119,7 @@ describe("rows", () => {
 
   it("remarks: up to 5000 characters", () => {
     expect(one(`A,B,saved,remote,,,${"x".repeat(5000)}`).errors.remarks).toBeUndefined();
-    expect(one(`A,B,saved,remote,,,${"x".repeat(5001)}`).errors.remarks).toBeDefined();
+    expect(one(`A,B,saved,remote,,,${"x".repeat(5001)}`).errors.remarks).toBeUndefined(); // buildRows cuts it instead
   });
 
   it("a non-saved row needs a date; a saved row may have none", () => {
@@ -827,5 +827,36 @@ describe("placeholder cells", () => {
     const b = run([line(), line({ 0: "N/A" }), line({ 0: "-" }), line({ 1: "n/a" }), line({ 1: "—" })]);
     expect(b.rows).toHaveLength(1);
     expect(b.skipped).toBe(4);
+  });
+});
+
+describe("joined remarks cut", () => {
+  const h = ["Company", "Role", "Notes", "Comments", "Next steps", "Status"];
+  const m: Target[] = ["company", "job_name", "remarks", "remarks", "remarks", "status"];
+  const keep = { "under review": { status: "applied", keepWord: true } } as const;
+  const build = (...notes: string[]) => {
+    const b = buildRows(h, [["A", "B", ...notes, "Under Review"]], m, keep, {}, SHEET_NOW);
+    if ("error" in b) throw new Error(b.error);
+    return b.rows[0];
+  };
+
+  it("cuts a join over 5,000 characters to 5,000 and says so", () => {
+    const r = build("a".repeat(2000), "b".repeat(2000), "c".repeat(2000));
+    expect(Array.from(r.remarks).length).toBe(5000);
+    expect(r.errors.remarks).toBeUndefined();
+    expect(r.remarksClipped).toBe(true);
+  });
+
+  it("never splits a surrogate pair at the cut", () => {
+    const r = build("a".repeat(2000), "b".repeat(2000), "x".repeat(995) + "😀😀");
+    expect(Array.from(r.remarks).at(-1)).toBe("😀");
+    expect(r.remarks.length).toBe(5001);
+    expect(r.errors.remarks).toBeUndefined();
+  });
+
+  it("leaves a join within 5,000 alone", () => {
+    const r = build("one", "two", "three");
+    expect(r.remarks).toBe("one. two. three. Status: Under Review");
+    expect(r.remarksClipped).toBe(false);
   });
 });

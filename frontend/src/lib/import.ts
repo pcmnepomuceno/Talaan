@@ -24,6 +24,7 @@ export type ImportRow = Record<Field, string> & {
   repeatOf: number | null; // from the preview: index of the first earlier row for the same job
   pastedDate: string | null; // the pasted text of a date that was not a real YYYY-MM-DD; shown read-only on the card
   cellCount: { got: number; want: number } | null; // set when the row's cell count differs from the header's
+  remarksClipped: boolean; // the joined remarks were cut to 5,000 characters
   bare: boolean; // the mapping has fields beyond company and job name and this row leaves all of them empty (a summary row such as "Status, Count"): starts unticked
 };
 
@@ -191,6 +192,9 @@ export function buildRows(
       ...all("source").map((i) => cellAt(cells, i)).filter(Boolean).map((v) => `Source: ${v}`),
       ...(choice?.keepWord && statusCell ? [`Status: ${statusCell}`] : []),
     ].filter(Boolean);
+    const joined = joinRemarks(parts);
+    const cps = Array.from(joined); // code points, so a surrogate pair is never split
+    const remarks = cps.length > 5000 ? cps.slice(0, 5000).join("") : joined;
     const r = {
       company: cellAt(cells, co),
       job_name: cellAt(cells, jn),
@@ -198,7 +202,7 @@ export function buildRows(
       mode_of_work: mo < 0 ? (defaults.mode ?? "on_site") : modeCell ? (normMode(modeCell) ?? modeCell.toLowerCase()) : "on_site",
       job_url: cellAt(cells, ur),
       date_applied: da < 0 ? (defaults.date ?? "") : (parsed ?? ""),
-      remarks: joinRemarks(parts),
+      remarks,
     };
     const pastedDate = da >= 0 && dateCell && !parsed ? dateCell : null;
     return {
@@ -210,6 +214,7 @@ export function buildRows(
       repeatOf: null,
       pastedDate,
       cellCount: cells.length === head.length ? null : { got: cells.length, want: head.length },
+      remarksClipped: cps.length > 5000,
       bare: extra.length > 0 && extra.every((i) => !cellAt(cells, i)),
     };
   });
