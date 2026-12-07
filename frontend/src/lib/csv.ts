@@ -2,7 +2,8 @@
 // It picks the delimiter itself: a Markdown pipe table (a line starting with "|" followed by a
 // separator row like |---|:-:|; earlier prose lines are dropped, edge pipes and the separator row
 // are removed, cells are trimmed), else tabs when the first non-blank line has one (Google Sheets),
-// else commas. The quote rule below is shared, except that tab pastes add the closing-quote check (see below).
+// else commas. Pipe pastes never quote (Markdown has no quoting, so a quote is a literal); comma and tab
+// pastes share the quote rule below, and tab pastes add the closing-quote check.
 // No dependency. Returns rows of fields as written (ragged rows stay ragged); a leading BOM and
 // blank lines are dropped. An unterminated quote runs to the end of the text and is reported in
 // `unclosed`, so the caller can refuse the paste instead of importing a swallowed tail.
@@ -11,7 +12,7 @@
 // stray quote (`27" monitor`) cannot swallow the commas and newlines that follow it.
 // In a tab paste a quote opens a field only when its closing quote ends the cell (next is a tab, a line
 // end or the end of the text), so `"Dream job" per recruiter` and a quote that never closes stay literal;
-// Sheets always quotes a cell with a quote this way. Comma and pipe pastes keep the plain rule.
+// Sheets always quotes a cell with a quote this way. Comma pastes keep the plain rule.
 const SEP_CELL = /^\s*:?-+:?\s*$/;
 
 // Cells of a trimmed "|" line without its edge pipes (detection only, quotes are not read).
@@ -85,7 +86,7 @@ export function parseCsv(text: string): { rows: string[][]; unclosed: boolean } 
         field += '"';
         i++;
       } else quoted = false;
-    } else if (c === '"' && fresh && (delim !== "\t" || closesCell(src, i))) {
+    } else if (c === '"' && !pipe && fresh && (delim !== "\t" || closesCell(src, i))) {
       field = "";
       quoted = true;
       fresh = false;

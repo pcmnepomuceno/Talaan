@@ -115,6 +115,20 @@ it("keeps an empty trailing cell in a TSV row", () => {
   expect(parseCsv("a\tb\t\n1\t2\t3").rows[0]).toEqual(["a", "b", ""]);
 });
 
+it("reads a quote in a pipe table as a literal, without merging rows", () => {
+  const r = parseCsv('| Company | Role |\n|---|---|\n| Acme | "Dream job |\n| Beta | 27" monitor |');
+  expect(r.rows).toEqual([
+    ["Company", "Role"],
+    ["Acme", '"Dream job'],
+    ["Beta", '27" monitor'],
+  ]);
+  expect(r.unclosed).toBe(false);
+});
+
+it("keeps the quotes of a pipe cell that starts with a quoted word", () => {
+  expect(parseCsv('| Company | Role |\n|---|---|\n| Acme | "Senior" Engineer |').rows[1]).toEqual(["Acme", '"Senior" Engineer']);
+});
+
 it("keeps an empty last cell in a pipe row", () => {
   expect(parseCsv("| h1 | h2 |\n|---|---|\n| a | |").rows[1]).toEqual(["a", ""]);
 });
