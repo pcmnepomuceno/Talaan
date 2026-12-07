@@ -116,11 +116,11 @@ export function ImportScreen() {
     setStage("columns");
   }
 
-  const dateKey = (m: Target[]) => ({ col: m.indexOf("date_applied"), cells: JSON.stringify(columnCells(body, m, "date_applied")) });
+  const dateKey = (m: Target[]) => ({ col: m.indexOf("date_applied"), cells: JSON.stringify(columnCells(head, body, m, "date_applied")) });
 
   // Columns -> statuses: no request. Keep the choice of every word that still exists, give new words their guess.
   function onColumns(defaults: Defaults) {
-    const found = statusWords(body, mapping);
+    const found = statusWords(head, body, mapping);
     const hasStatus = mapping.includes("status");
     setChoices((prev) =>
       Object.fromEntries(

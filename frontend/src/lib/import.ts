@@ -124,33 +124,36 @@ const cellAt = (cells: string[], i: number) => {
 const HEADING = /^#{2,6}\s/;
 
 /** The rows that count: a row whose only filled cell is a Markdown heading ends the table, and a row with no company
- *  or job name is junk. `skipped` counts both. */
-function keptRows(body: string[][], mapping: Target[]): { kept: string[][]; skipped: number } {
+ *  or job name is junk, and so is a row that repeats the header. `skipped` counts them all. */
+function keptRows(head: string[], body: string[][], mapping: Target[]): { kept: string[][]; skipped: number } {
   const co = mapping.indexOf("company");
   const jn = mapping.indexOf("job_name");
   const kept: string[][] = [];
+  const norm = (c: string) => c.trim().toLowerCase();
+  const header = head.map(norm);
   let cut = false;
   for (const cells of body) {
     if (!cut) {
       const filled = cells.map((_, k) => cellAt(cells, k)).filter(Boolean);
       cut = filled.length === 1 && HEADING.test(filled[0]);
     }
-    if (!cut && cellAt(cells, co) && cellAt(cells, jn)) kept.push(cells);
+    const repeat = cells.length === header.length && cells.every((c, k) => norm(c) === header[k]);
+    if (!cut && !repeat && cellAt(cells, co) && cellAt(cells, jn)) kept.push(cells);
   }
   return { kept, skipped: body.length - kept.length };
 }
 
 /** The cells of one mapped column over the kept rows (the first column mapped to `target`; none gives []). */
-export function columnCells(body: string[][], mapping: Target[], target: Target): string[] {
+export function columnCells(head: string[], body: string[][], mapping: Target[], target: Target): string[] {
   const i = mapping.indexOf(target);
-  return i < 0 ? [] : keptRows(body, mapping).kept.map((cells) => cellAt(cells, i));
+  return i < 0 ? [] : keptRows(head, body, mapping).kept.map((cells) => cellAt(cells, i));
 }
 
 /** The distinct status words of the kept rows, first seen first. No status column gives one blank entry. */
-export function statusWords(body: string[][], mapping: Target[]): { key: string; label: string; count: number; guess: Status | null }[] {
+export function statusWords(head: string[], body: string[][], mapping: Target[]): { key: string; label: string; count: number; guess: Status | null }[] {
   const st = mapping.indexOf("status");
   const out = new Map<string, { key: string; label: string; count: number; guess: Status | null }>();
-  for (const cells of keptRows(body, mapping).kept) {
+  for (const cells of keptRows(head, body, mapping).kept) {
     const raw = cellAt(cells, st);
     // A lone "-", "?" or "N/A" is blank already (cellAt), so it joins the blank word: AI tables use them for empty cells.
     const key = normHeader(raw);
@@ -173,7 +176,7 @@ export function buildRows(
   now: number = Date.now(),
 ): { rows: ImportRow[]; skipped: number } | { error: string } {
   if (!mapping.includes("company") || !mapping.includes("job_name")) return { error: "Map a column to company and one to job name." };
-  const { kept, skipped } = keptRows(body, mapping);
+  const { kept, skipped } = keptRows(head, body, mapping);
   if (kept.length > MAX_ROWS) return { error: `Too many rows: import at most ${MAX_ROWS} at a time.` };
   if (kept.length === 0) return { error: NO_ROWS };
   const first = (t: Target) => mapping.indexOf(t);

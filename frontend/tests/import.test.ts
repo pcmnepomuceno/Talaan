@@ -34,7 +34,7 @@ function parsePaste(text: string, now: number = Date.now()) {
   const { head, body } = read;
   const mapping = guessColumns(head);
   const choices: Record<string, StatusChoice> = {};
-  for (const w of statusWords(body, mapping)) if (w.guess) choices[w.key] = { status: w.guess, keepWord: false };
+  for (const w of statusWords(head, body, mapping)) if (w.guess) choices[w.key] = { status: w.guess, keepWord: false };
   const built = buildRows(head, body, mapping, choices, {}, now);
   if ("error" in built) return fail(built.error);
   const unknownColumns = head.flatMap((h, i) => (mapping[i] === "ignore" && h.trim() ? [clip(h.trim().toLowerCase())] : []));
@@ -464,7 +464,7 @@ function pipeline(text: string, blank: StatusChoice["status"] = "applied", defau
   const read = readPaste(text);
   if ("error" in read) throw new Error(read.error);
   const mapping = guessColumns(read.head);
-  const words = statusWords(read.body, mapping);
+  const words = statusWords(read.head, read.body, mapping);
   const choices = Object.fromEntries(words.map((w) => [w.key, { status: w.guess ?? blank, keepWord: false }]));
   const built = buildRows(read.head, read.body, mapping, choices, defaults, SHEET_NOW);
   if ("error" in built) throw new Error(built.error);
@@ -473,6 +473,16 @@ function pipeline(text: string, blank: StatusChoice["status"] = "applied", defau
 
 // A pipe table cannot hold a newline, so the fixture turns it into a space: compare remarks with whitespace collapsed.
 const flat = (rows: Built["rows"]) => rows.map((r) => ({ ...r, remarks: r.remarks.replace(/\s+/g, " ") }));
+
+describe("a repeated header row", () => {
+  it("is skipped and counted, and its words are not status words", () => {
+    const hdr = "| Company | Role | Status |\n|---|---|---|\n";
+    const r = pipeline(`${hdr}| Acme Test Co | Eng | Applied |\n\n${hdr}| Beta Test Co | Dev | Applied |`);
+    expect(r.rows.map((x) => x.company)).toEqual(["Acme Test Co", "Beta Test Co"]);
+    expect(r.skipped).toBe(1);
+    expect(r.words.map((w) => w.key)).not.toContain("status");
+  });
+});
 
 describe("readPaste", () => {
   it("returns the header and the body", () => {
@@ -641,7 +651,7 @@ describe("a paste that maps only company and job name", () => {
     const head2 = ["Company", "Role"];
     const body2 = [["Acme", "Dev"], ["Beta", "QA"], ["Gamma", "PM"]];
     const mapping: Target[] = ["company", "job_name"];
-    const choices = Object.fromEntries(statusWords(body2, mapping).map((w) => [w.key, { status: "applied" as const, keepWord: false }]));
+    const choices = Object.fromEntries(statusWords(head2, body2, mapping).map((w) => [w.key, { status: "applied" as const, keepWord: false }]));
     const b = buildRows(head2, body2, mapping, choices, { date: "2026-12-01" }, SHEET_NOW);
     if ("error" in b) throw new Error(b.error);
     expect(b.rows.map((r) => r.bare)).toEqual([false, false, false]);
@@ -826,12 +836,12 @@ describe("placeholder cells", () => {
   });
 
   it("puts a dash status in the blank word", () => {
-    const w = statusWords([line({ 2: "-" })], M);
+    const w = statusWords(head, [line({ 2: "-" })], M);
     expect(w.map((x) => [x.key, x.count])).toEqual([["", 1]]);
   });
 
   it("puts N/A, a dash and an empty status in one blank word", () => {
-    const w = statusWords([line({ 2: "-" }), line({ 2: "N/A" }), line({ 2: "" })], M);
+    const w = statusWords(head, [line({ 2: "-" }), line({ 2: "N/A" }), line({ 2: "" })], M);
     expect(w.map((x) => [x.key, x.count])).toEqual([["", 3]]);
     expect(w.some((x) => x.key === "n a")).toBe(false);
   });

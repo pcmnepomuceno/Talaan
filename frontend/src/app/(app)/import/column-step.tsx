@@ -44,7 +44,7 @@ export function ColumnStep({ head, body, mapping, mode, pick, onMapping, onMode,
           ...(mapping.includes("job_name") ? [] : ["Map a column to job name."]),
           ...SINGLE.filter((t) => mapping.filter((m) => m === t).length > 1).map((t) => `Only one column can be ${label(t)}.`),
         ];
-  const dates = mapping.includes("date_applied") ? dateOrder(columnCells(body, mapping, "date_applied")) : null;
+  const dates = mapping.includes("date_applied") ? dateOrder(columnCells(head, body, mapping, "date_applied")) : null;
   const ask = !!dates && !dates.order && !dates.conflict && dates.ambiguous > 0;
   const order = dates?.order ?? (ask && pick ? pick : undefined);
   const blocked = errors.length > 0 || (ask && !pick);
