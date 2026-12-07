@@ -214,7 +214,10 @@ export function InboxScreen() {
     decrementInboxCount();
     if (action === "accept") clearCaches();
     // An accept that created an application changes what the picker offers for other cards.
-    if (action === "accept" && s.type !== "status_change" && !alreadyTracked) reloadChoices();
+    if (action === "accept" && s.type !== "status_change" && !alreadyTracked) {
+      reloadChoices();
+      setAttempt((n) => n + 1); // the new application can flag the other cards
+    }
     toast.success(action === "accept" ? (alreadyTracked ? "Already in your applications" : ACCEPTED[s.type]) : "Dismissed");
   }
 
@@ -314,7 +317,7 @@ function SuggestionCard({
       )}
       {s.near && (
         <p className="text-caption text-text-secondary">
-          Might be the same as: {s.near.company} - {s.near.job_name}
+          {s.near.kind === "exact" ? "You already track this" : "Might be the same as"}: {s.near.company} - {s.near.job_name}
         </p>
       )}
       <p className="flex flex-wrap gap-x-3 text-caption text-text-muted">

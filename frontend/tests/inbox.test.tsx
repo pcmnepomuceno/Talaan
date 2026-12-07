@@ -132,13 +132,21 @@ describe("list", () => {
 
   it("shows a near match on the card that has one, and nothing when near is null", async () => {
     handlers[LIST] = listOf(
-      sug({ near: { id: 9, company: "Acme Corp", job_name: "Backend Engineer" } }),
+      sug({ near: { id: 9, company: "Acme Corp", job_name: "Backend Engineer", kind: "near" } }),
       sug({ id: 2, job_title: "QA engineer", near: null }),
     );
     mount();
     const first = await screen.findByRole("article", { name: /Frontend developer/ });
     expect(within(first).getByText("Might be the same as: Acme Corp - Backend Engineer")).toBeTruthy();
     expect(card(/QA engineer/).textContent).not.toContain("Might be the same as");
+  });
+
+  it("says you already track the job when the flag is exact", async () => {
+    handlers[LIST] = listOf(sug({ near: { id: 9, company: "Acme", job_name: "Frontend developer", kind: "exact" } }));
+    mount();
+    const c = await screen.findByRole("article", { name: /Frontend developer/ });
+    expect(within(c).getByText("You already track this: Acme - Frontend developer")).toBeTruthy();
+    expect(c.textContent).not.toContain("Might be the same as");
   });
 
   it("never renders a javascript: URL as a link", async () => {
@@ -167,7 +175,10 @@ describe("list", () => {
 
 describe("decisions", () => {
   it("accept removes the card, toasts, clears the count and focuses the next card", async () => {
-    handlers[LIST] = listOf(sug(), sug({ id: 2, job_title: "Backend developer" }));
+    const rest = sug({ id: 2, job_title: "Backend developer" });
+    let n = 0;
+    // The accept created an application, so the list reloads: the server no longer has card 1.
+    handlers[LIST] = () => (n++ === 0 ? listOf(sug(), rest)() : listOf(rest)());
     handlers[accept(1)] = () => json(200, sug({ status: "accepted" }));
     setList(undefined, { items: [], total: 0, nextOffset: 0 });
     mount();
@@ -181,6 +192,36 @@ describe("decisions", () => {
     expect(document.activeElement).toBe(within(card(/Backend developer/)).getByRole("heading"));
     expect(calls(accept(1))[0][1]?.body).toBeUndefined();
     expect(getList()).toBeUndefined();
+  });
+
+  it("an accept that created an application reloads the list, so a twin card gets its flag", async () => {
+    const twin = sug({ id: 2, job_title: "Backend developer", near: null });
+    let n = 0;
+    handlers[LIST] = () =>
+      n++ === 0
+        ? json(200, { items: [sug(), twin], pending_count: 2 })
+        : json(200, {
+            items: [{ ...twin, near: { id: 9, company: "Acme", job_name: "Backend developer", kind: "exact" } }],
+            pending_count: 1,
+          });
+    handlers[accept(1)] = () => json(200, { ...sug({ status: "accepted" }), already_tracked: false });
+    mount();
+    const c = await screen.findByRole("article", { name: /Frontend developer/ });
+    await userEvent.click(accepts(c));
+    expect(await screen.findByText("You already track this: Acme - Backend developer")).toBeTruthy();
+    expect(calls(LIST)).toHaveLength(2);
+  });
+
+  it("an accept that linked, and a dismiss, do not reload the list", async () => {
+    handlers[LIST] = listOf(sug(), sug({ id: 2, job_title: "Backend developer" }));
+    handlers[accept(1)] = () => json(200, { ...sug({ status: "accepted" }), already_tracked: true });
+    handlers[dismiss(2)] = () => json(200, sug({ id: 2, status: "dismissed" }));
+    mount();
+    await userEvent.click(accepts(await screen.findByRole("article", { name: /Frontend developer/ })));
+    await screen.findByText("Already in your applications");
+    await userEvent.click(within(card(/Backend developer/)).getByRole("button", { name: "Dismiss" }));
+    await screen.findByRole("heading", { name: "Nothing to review" });
+    expect(calls(LIST)).toHaveLength(1);
   });
 
   it("accept of a job already in the applications says so", async () => {
