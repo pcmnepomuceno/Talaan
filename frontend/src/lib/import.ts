@@ -231,6 +231,9 @@ export const rowIssues = (r: ImportRow, row: number): Issue[] =>
 export const initialTick = (r: ImportRow) =>
   Object.keys(r.errors).length === 0 && !r.tracked && r.repeatOf === null && !(r.cellCount && r.cellCount.got > r.cellCount.want) && !r.bare;
 
+/** What "Tick all valid rows" ticks: like initialTick, but bare rows count (the user asked for every valid row). */
+export const tickAllOk = (r: ImportRow) => initialTick({ ...r, bare: false });
+
 // --- requests ---------------------------------------------------------------------------------
 
 type PreviewResult = { index: number; tracked: boolean; repeat_of: number | null; errors: { field: string | null; reason: string }[] };

@@ -489,6 +489,16 @@ describe("bare row", () => {
     expect(screen.getByText("Only company and job name")).toBeTruthy();
     expect(importButton().disabled).toBe(false);
   });
+
+  it("Tick all valid rows ticks bare rows too, but not rows with errors", async () => {
+    await toStatuses(BARE, "Beta Test Co,Designer,,,,,", "Gamma Test Co,Writer,,,https://jobs.example.test/3,,", "Delta Test Co,Tester,,,not a link,,");
+    await userEvent.selectOptions(screen.getByLabelText("(blank)"), "saved");
+    await next();
+    await screen.findByText(/rows? ticked/);
+    expect([1, 2, 3, 4].map((n) => tick(n).checked)).toEqual([false, false, true, false]);
+    await userEvent.click(screen.getByRole("button", { name: "Tick all valid rows" }));
+    expect([1, 2, 3, 4].map((n) => tick(n).checked)).toEqual([true, true, true, false]);
+  });
 });
 
 describe("column step", () => {

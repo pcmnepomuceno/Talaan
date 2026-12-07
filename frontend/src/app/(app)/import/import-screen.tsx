@@ -15,6 +15,7 @@ import {
   type Defaults,
   importErrorMessage,
   initialTick,
+  tickAllOk,
   previewImport,
   readPaste,
   SERVER_KEPT,
@@ -347,7 +348,7 @@ export function ImportScreen() {
               <p role="status" className="text-body-medium text-text-primary">
                 {count} of {rows.length} rows ticked
               </p>
-              <Button variant="secondary" onClick={() => setTicked((t) => t.map((v, i) => v || initialTick(rows[i])))} disabled={busy}>
+              <Button variant="secondary" onClick={() => setTicked((t) => t.map((v, i) => v || tickAllOk(rows[i])))} disabled={busy}>
                 Tick all valid rows
               </Button>
             </div>
