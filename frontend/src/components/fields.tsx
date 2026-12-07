@@ -139,6 +139,7 @@ export function Textarea({
   label,
   helper,
   error,
+  alert,
   required,
   id,
   className = "",
@@ -146,7 +147,7 @@ export function Textarea({
 }: FieldProps & ComponentProps<"textarea">) {
   const fid = useFieldId(id);
   return (
-    <Field id={fid} label={label} required={required} helper={helper} error={error} className={className}>
+    <Field id={fid} label={label} required={required} helper={helper} error={error} alert={alert} className={className}>
       <textarea
         rows={4}
         {...props}
@@ -164,6 +165,7 @@ export function Select({
   label,
   helper,
   error,
+  alert,
   required,
   placeholder,
   id,
@@ -173,7 +175,7 @@ export function Select({
 }: FieldProps & ComponentProps<"select"> & { placeholder?: string }) {
   const fid = useFieldId(id);
   return (
-    <Field id={fid} label={label} required={required} helper={helper} error={error} className={className}>
+    <Field id={fid} label={label} required={required} helper={helper} error={error} alert={alert} className={className}>
       <div className="relative">
         <select
           {...props}
