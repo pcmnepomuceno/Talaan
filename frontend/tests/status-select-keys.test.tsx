@@ -70,7 +70,7 @@ it("a burst of arrow keys lands on the right option, one replace each, one fetch
   land(r, `status=${STATUSES[2]}`);
   await wait(`Co ${STATUSES[2]}`);
   expect(screen.queryByText(`Co ${STATUSES[0]}`)).toBeNull();
-  expect(listCalls().map((c) => c.path)).toEqual(["/applications?limit=50&offset=0", `/applications?limit=50&offset=0&status=${STATUSES[2]}`]);
+  expect(listCalls().map((c) => c.path)).toEqual(["/applications?limit=50&offset=0&sort=date_applied&order=desc", `/applications?limit=50&offset=0&status=${STATUSES[2]}&sort=date_applied&order=desc`]);
   expect(select().value).toBe(STATUSES[2]);
 });
 

@@ -12,6 +12,8 @@ import {
   getInterviews,
   lookupJobUrl,
   parseFilter,
+  parseSort,
+  listQs,
   parseId,
   parseStatus,
   updateApplication,
@@ -37,9 +39,34 @@ it("getApplications: path, page size 50, offset and status filter", async () => 
   await getApplications();
   await getApplications("applied", 50);
   expect(fake.calls.map((c) => c.path)).toEqual([
-    "/applications?limit=50&offset=0",
-    "/applications?limit=50&offset=50&status=applied",
+    "/applications?limit=50&offset=0&sort=date_applied&order=desc",
+    "/applications?limit=50&offset=50&status=applied&sort=date_applied&order=desc",
   ]);
+});
+
+it("getApplications sends the chosen sort and order, and neither for follow_up", async () => {
+  fake.on("GET", /follow_up=true/, () => json(200, { items: [], total: 0, limit: 50, offset: 0 }));
+  await getApplications("applied", 0, { sort: "company", order: "asc" });
+  await getApplications("follow_up", 0, { sort: "company", order: "asc" });
+  expect(fake.calls.map((c) => c.path)).toEqual([
+    "/applications?limit=50&offset=0&status=applied&sort=company&order=asc",
+    "/applications?limit=50&offset=0&follow_up=true",
+  ]);
+});
+
+it("parseSort: unknown or missing values become the default (date applied, newest first)", () => {
+  expect(parseSort(null, null)).toEqual({ sort: "date_applied", order: "desc" });
+  expect(parseSort("created_at", "up")).toEqual({ sort: "date_applied", order: "desc" });
+  expect(parseSort("company", "asc")).toEqual({ sort: "company", order: "asc" });
+  expect(parseSort("status", undefined)).toEqual({ sort: "status", order: "desc" });
+});
+
+it("listQs leaves out default values and keeps status", () => {
+  expect(listQs(undefined, { sort: "date_applied", order: "desc" })).toBe("");
+  expect(listQs("applied")).toBe("?status=applied");
+  expect(listQs("applied", { sort: "company", order: "asc" })).toBe("?status=applied&sort=company&order=asc");
+  expect(listQs("follow_up", { sort: "company", order: "desc" })).toBe("?status=follow_up&sort=company");
+  expect(listQs(undefined, { sort: "date_applied", order: "asc" })).toBe("?order=asc");
 });
 
 it("getApplications returns the page's rows and the filtered total", async () => {

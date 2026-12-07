@@ -32,7 +32,7 @@
 // Each of these sets the new state before notifying listeners, in one synchronous call, so no
 // caller has to win a race against React's next render.
 import { resetInboxCount } from "./inbox-count";
-import { type AgendaInterview, type Application, FOLLOW_UP, type Interview, type ListRow } from "./types";
+import { type AgendaInterview, type Application, DEFAULT_SORT, FOLLOW_UP, type Interview, type ListRow, type ListSort, type SortKey } from "./types";
 
 // nextOffset = the server offset of the next page: offset + rows the server sent, which can be more
 // than items.length when de-duplication dropped rows. Load more is offered while it is below total.
@@ -57,7 +57,9 @@ const listeners = new Set<(id?: number) => void>();
 let version = 0; // bumped by clearCaches() only: guards in-flight detail responses (lists: listStamp)
 const detailBumps = new Map<number, number>(); // per id, bumped by clearDetail() and replaceDetail(): guards in-flight detail responses
 
-export const listKey = (status?: string) => status ?? "all";
+// One list per filter and sort, "filter|sort|order". The follow-up view has its own order, so no sort.
+export const listKey = (status?: string, { sort, order }: ListSort = DEFAULT_SORT) =>
+  status === FOLLOW_UP ? FOLLOW_UP : `${status ?? "all"}|${sort}|${order}`;
 // Set by the first list or detail the server sent in this tab and never reset (a clear included):
 // once anything has loaded the API is awake, so the slow-start line (DESIGN.md 6.12) is not shown again.
 let loaded = false;
@@ -65,14 +67,14 @@ export const loadedOnce = () => loaded;
 /** Tests only: start again as a fresh tab. */
 export const forgetLoaded = () => void (loaded = false);
 
-export const getList = (status?: string) => lists.get(listKey(status));
-export const setList = (status: string | undefined, entry: ListEntry) => {
+export const getList = (status?: string, sort?: ListSort) => lists.get(listKey(status, sort));
+export const setList = (status: string | undefined, entry: ListEntry, sort?: ListSort) => {
   loaded = true;
-  lists.set(listKey(status), entry);
-  stale.delete(listKey(status));
+  lists.set(listKey(status, sort), entry);
+  stale.delete(listKey(status, sort));
 };
 /** The cached list may be out of date (the follow-up list after a write): refetch it, never append a page to it. */
-export const listStale = (status?: string) => stale.has(listKey(status));
+export const listStale = (status?: string, sort?: ListSort) => stale.has(listKey(status, sort));
 export const getDetail = (id: number) => details.get(id);
 export const setDetail = (id: number, entry: DetailEntry) => {
   loaded = true;
@@ -164,17 +166,12 @@ function releaseWaiters() {
 }
 
 // ---- status change: exact patch from the server's row (no clear, no refetch) ----
-// The list order is created_at desc, id desc (the API's ORDER BY), which a status never changes, so a
-// status change only moves the row in or out of the filtered lists. Each list is patched from its own
-// rows, or dropped when its result cannot be known.
+// The client never works out a position (the order is the server's, with its collation). A list keeps a
+// held row where it is while the values it is sorted by are unchanged; otherwise the list is dropped.
 
-/** a sorts before b in the list order; null when created_at cannot be compared exactly. */
-function sortsBefore(a: Application, b: Application): boolean | null {
-  const ta = Date.parse(a.created_at);
-  const tb = Date.parse(b.created_at);
-  if (Number.isNaN(ta) || Number.isNaN(tb)) return null;
-  return ta !== tb ? ta > tb : a.id > b.id;
-}
+/** What places a row in a list sorted by `sort`: the key, plus date_applied where it breaks ties. */
+const sortValue = (a: Application, sort: SortKey) =>
+  JSON.stringify(sort === "company" || sort === "status" ? [a[sort], a.date_applied] : [a[sort]]);
 
 /**
  * One list after the server returned `row` for a status change from `oldStatus`. Derived from the
@@ -182,40 +179,29 @@ function sortsBefore(a: Application, b: Application): boolean | null {
  * (the row is no longer held, so it may sit beyond the cursor). The list epoch (listFresh,
  * listStamp) is what makes sure no list is patched twice. Returns `entry` itself when nothing
  * changes, and undefined when the result cannot be known exactly (drop that list; it refetches).
- * `nextOffset` is the server offset of the next unsent row, so it moves with every row removed or
- * inserted before it.
- *   - all: a held row is replaced in place (order, total and cursor never depend on status).
+ * `nextOffset` is the server offset of the next unsent row, so it moves with every row removed
+ * before it. `key` is a listKey (a bare filter means the default sort).
+ *   - a held row that still belongs: replaced in place when its sort value is unchanged, else dropped.
  *   - a status list holding the row under another status: removed, total - 1, nextOffset - 1,
  *     whatever `oldStatus` says (another tab may have moved it already).
- *   - the row's new status: replaced if held; inserted at its sorted place inside the held rows or
- *     into a complete list (+1/+1); beyond the cursor of an incomplete list, dropped.
- *   - `oldStatus` not holding the row: unchanged when complete; dropped when incomplete (the row
- *     may sit beyond the cursor, and whether `total` still counts it cannot be known).
+ *   - the row's new status, not holding it: dropped.
+ *   - All or `oldStatus` not holding the row: unchanged when complete; dropped when incomplete (the
+ *     row may sit beyond the cursor: under All it may move into the held rows, and whether
+ *     `oldStatus`'s `total` still counts it cannot be known).
  */
 export function patchList(key: string, entry: ListEntry, row: Application, oldStatus: string): ListEntry | undefined {
-  const i = entry.items.findIndex((a) => a.id === row.id);
-  const replaced = () => ({ ...entry, items: entry.items.map((a) => (a.id === row.id ? row : a)) });
-  const complete = entry.nextOffset >= entry.total;
-  if (key === listKey()) return i === -1 ? entry : replaced();
-  if (i !== -1) {
-    if (key === row.status) return replaced();
+  const [filter, sort = DEFAULT_SORT.sort] = key.split("|") as [string, SortKey?];
+  const held = entry.items.find((a) => a.id === row.id);
+  if (held) {
+    if (filter === "all" || filter === row.status) {
+      if (sortValue(held, sort) !== sortValue(row, sort)) return undefined;
+      return { ...entry, items: entry.items.map((a) => (a.id === row.id ? row : a)) };
+    }
     return { items: entry.items.filter((a) => a.id !== row.id), total: Math.max(0, entry.total - 1), nextOffset: Math.max(0, entry.nextOffset - 1) };
   }
-  if (key === row.status) {
-    // The row joins this list. Its place among the held rows (or after all of them):
-    let at = entry.items.length;
-    for (let j = 0; j < entry.items.length; j++) {
-      const before = sortsBefore(row, entry.items[j]);
-      if (before === null) return undefined;
-      if (before) {
-        at = j;
-        break;
-      }
-    }
-    if (at === entry.items.length && !complete) return undefined;
-    return { items: [...entry.items.slice(0, at), row, ...entry.items.slice(at)], total: entry.total + 1, nextOffset: entry.nextOffset + 1 };
-  }
-  if (key === oldStatus && !complete) return undefined;
+  if (filter === row.status) return undefined;
+  // Not held: in an incomplete All list it may move into the loaded rows; the old status may no longer count it.
+  if ((filter === "all" || filter === oldStatus) && entry.nextOffset < entry.total) return undefined;
   return entry;
 }
 

@@ -76,7 +76,7 @@ function jobHost(raw: string | null): string | null {
   }
 }
 
-// Same company (case-insensitive) first, then the API's order (newest first); sort is stable.
+// Same company (case-insensitive) first, then the requested order (last updated first); sort is stable.
 function sameCompanyFirst(items: ApplicationChoice[], company: string) {
   const c = company.toLowerCase();
   const same = (a: ApplicationChoice) => Number(a.company.toLowerCase() === c);

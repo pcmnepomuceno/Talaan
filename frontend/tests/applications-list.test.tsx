@@ -48,7 +48,7 @@ it("first request is one page of 50 and shows Load more with 120 rows", async ()
   mount();
   await screen.findByRole("list", { name: "Applications" });
   expect(rowLinks()).toHaveLength(50);
-  expect(fake.calls[0].path).toBe("/applications?limit=50&offset=0");
+  expect(fake.calls[0].path).toBe("/applications?limit=50&offset=0&sort=date_applied&order=desc");
   expect(screen.getByRole("button", { name: "Load more" })).toBeTruthy();
 }, 15_000);
 
@@ -58,7 +58,7 @@ it("Load more appends the next page, announces it, focuses the first new row; hi
   await screen.findByRole("list", { name: "Applications" });
   await userEvent.click(screen.getByRole("button", { name: "Load more" }));
   await waitFor(() => expect(rowLinks()).toHaveLength(100));
-  expect(fake.calls.at(-1)!.path).toBe("/applications?limit=50&offset=50");
+  expect(fake.calls.at(-1)!.path).toBe("/applications?limit=50&offset=50&sort=date_applied&order=desc");
   expect(status().textContent).toBe("50 more applications loaded");
   // newest first: ids 120..71 on page 1, so the first new row is id 70
   expect(document.activeElement).toBe(rowLinks()[50]);
@@ -148,7 +148,7 @@ it.each(STATUSES)("status %s requests the server filter and shows only that stat
   mount();
   await screen.findByRole("list", { name: "Applications" });
   expect(rowLinks()).toHaveLength(1);
-  expect(fake.calls[0].path).toBe(`/applications?limit=50&offset=0&status=${s}`);
+  expect(fake.calls[0].path).toBe(`/applications?limit=50&offset=0&status=${s}&sort=date_applied&order=desc`);
 });
 
 it("empty versus no-match come from total and the active filter", async () => {

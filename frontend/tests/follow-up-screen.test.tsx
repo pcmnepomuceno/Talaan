@@ -132,7 +132,7 @@ it("row, add and back links keep ?status=follow_up", async () => {
 it("choosing the option moves to ?status=follow_up; the count is then announced once, in the existing status region", async () => {
   search = "";
   install(many(3));
-  fake.on("GET", /^\/applications\?limit=50&offset=0$/, () => json(200, { items: [makeApp(1)], total: 1, limit: 50, offset: 0 }), false);
+  fake.on("GET", /^\/applications\?limit=50&offset=0&sort=date_applied&order=desc$/, () => json(200, { items: [makeApp(1)], total: 1, limit: 50, offset: 0 }), false);
   const r = render(ui());
   await screen.findByRole("list", { name: "Applications" });
   expect(screen.getAllByRole("status")).toHaveLength(2); // the region and the slow-start note: no new live region
@@ -158,7 +158,7 @@ it("a normal list has no count line and no follow-up note", async () => {
   await screen.findByRole("list", { name: "Applications" });
   expect(screen.queryByText(/need a follow-up|needs a follow-up/)).toBeNull();
   expect(screen.queryByText(/days? ago/)).toBeNull();
-  expect(fake.calls[0].path).toBe("/applications?limit=50&offset=0&status=applied");
+  expect(fake.calls[0].path).toBe("/applications?limit=50&offset=0&status=applied&sort=date_applied&order=desc");
 });
 
 it("wording guard: no exclamation, urgency words or error-like token classes", async () => {

@@ -33,7 +33,7 @@ import {
   toInterviewPatchBody,
   toPatchBody,
 } from "./mappers";
-import { type AgendaInterview, type Application, type CalendarRange, FOLLOW_UP, type Interview, type ListFilter, type ListRow, STATUSES, type Status } from "./types";
+import { type AgendaInterview, type Application, type CalendarRange, DEFAULT_SORT, FOLLOW_UP, type Interview, type ListFilter, type ListRow, type ListSort, SORT_KEYS, STATUSES, type Status } from "./types";
 
 export const PAGE_SIZE = 50;
 export const INTERVIEWS_LIMIT = 100;
@@ -56,15 +56,34 @@ export const parseStatus = (raw: string | null | undefined): Status | undefined 
 export const parseFilter = (raw: string | null | undefined): ListFilter | undefined =>
   raw === FOLLOW_UP ? raw : parseStatus(raw);
 
+/** The sort from a query string; an unknown or missing value means that part of the default. */
+export const parseSort = (sort: string | null | undefined, order: string | null | undefined): ListSort => ({
+  sort: SORT_KEYS.find((k) => k === sort) ?? DEFAULT_SORT.sort,
+  order: order === "asc" || order === "desc" ? order : DEFAULT_SORT.order,
+});
+
+/** The query string every list, detail and form link carries ("" or "?..."); default values are left out. */
+export function listQs(filter?: ListFilter, { sort, order }: ListSort = DEFAULT_SORT): string {
+  const q = new URLSearchParams();
+  if (filter) q.set("status", filter);
+  if (sort !== DEFAULT_SORT.sort) q.set("sort", sort);
+  if (order !== DEFAULT_SORT.order) q.set("order", order);
+  return q.size ? `?${q}` : "";
+}
+
 /**
  * One page. `total` counts every row matching the filter, not just this page. A status (or none) lists
- * newest first; "follow_up" sends follow_up=true (the server's default of 7 days) and lists the quiet
+ * in the chosen sort; "follow_up" sends follow_up=true (the server's default of 7 days) and lists the quiet
  * `applied` rows, longest idle first, each with a `follow_up` part.
  */
-export async function getApplications(filter?: ListFilter, offset = 0): Promise<Page<ListRow>> {
+export async function getApplications(filter?: ListFilter, offset = 0, sort: ListSort = DEFAULT_SORT): Promise<Page<ListRow>> {
   const q = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(offset) });
   if (filter === FOLLOW_UP) q.set("follow_up", "true");
-  else if (filter) q.set("status", filter);
+  else {
+    if (filter) q.set("status", filter);
+    q.set("sort", sort.sort);
+    q.set("order", sort.order);
+  }
   return fromApiPage(await request<unknown>(`${BASE}?${q}`), filter === FOLLOW_UP ? fromApiFollowUpRow : fromApiApplication);
 }
 
