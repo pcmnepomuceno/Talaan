@@ -1,7 +1,8 @@
 """Job Application routes. Every route is scoped to the caller (`created_by`)."""
 
 from datetime import datetime, timezone
-from typing import Annotated, Any
+from enum import Enum
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Body, Depends, Query, status
 from fastapi.exceptions import RequestValidationError
@@ -49,7 +50,9 @@ def _now() -> datetime:
 
 
 def _bad(name: str, msg: str, where: str = "query") -> RequestValidationError:
-    return RequestValidationError([{"type": "value_error", "loc": (where, name), "msg": msg, "input": None}])
+    return RequestValidationError(
+        [{"type": "value_error", "loc": (where, name), "msg": msg, "input": None}]
+    )
 
 
 def _pht_day(col):
@@ -61,26 +64,65 @@ def _follow_up(db: DBSession, user: User, days: int):
     interview, in PHT days) is at least `days` days before today (PHT, computed here)."""
     now = _now()
     today = now.astimezone(MANILA).date()
-    applied_day = func.coalesce(JobApplication.date_applied, _pht_day(JobApplication.created_at))
+    applied_day = func.coalesce(
+        JobApplication.date_applied, _pht_day(JobApplication.created_at)
+    )
     interview_day = (
         select(_pht_day(func.max(Interview.scheduled_at)))
-        .where(Interview.job_application_id == JobApplication.id, Interview.scheduled_at < now)
+        .where(
+            Interview.job_application_id == JobApplication.id,
+            Interview.scheduled_at < now,
+        )
         .correlate(JobApplication)
         .scalar_subquery()
     )
     last_day = func.greatest(applied_day, interview_day)  # GREATEST ignores NULL
     idle = type_coerce(literal(today, Date) - last_day, Integer)
-    upcoming = exists().where(Interview.job_application_id == JobApplication.id, Interview.scheduled_at >= now)
-    q = (
-        db.query(JobApplication, idle, case((interview_day >= applied_day, "interview"), else_="applied"))
-        .filter(
-            JobApplication.created_by == user.id,
-            JobApplication.status == ApplicationStatus.APPLIED,
-            ~upcoming,
-            idle >= days,
-        )
+    upcoming = exists().where(
+        Interview.job_application_id == JobApplication.id, Interview.scheduled_at >= now
+    )
+    q = db.query(
+        JobApplication,
+        idle,
+        case((interview_day >= applied_day, "interview"), else_="applied"),
+    ).filter(
+        JobApplication.created_by == user.id,
+        JobApplication.status == ApplicationStatus.APPLIED,
+        ~upcoming,
+        idle >= days,
     )
     return q, last_day
+
+
+class SortKey(str, Enum):
+    DATE_APPLIED = "date_applied"
+    UPDATED_AT = "updated_at"
+    COMPANY = "company"
+    STATUS = "status"
+
+
+# The client picks a key from this table, never a column name. Status sorts in pipeline order (the
+# order of the Python enum), not alphabetically and not by the Postgres enum's implicit order.
+_SORT = {
+    SortKey.DATE_APPLIED: JobApplication.date_applied,
+    SortKey.UPDATED_AT: JobApplication.updated_at,
+    SortKey.COMPANY: func.lower(JobApplication.company),
+    SortKey.STATUS: case(
+        {s: i for i, s in enumerate(ApplicationStatus)}, value=JobApplication.status
+    ),
+}
+
+
+def _order_by(sort: SortKey, order: str) -> list:
+    """Rows without a date are last in both directions; id makes the order total, so paging is stable."""
+
+    def way(col):
+        return col.asc() if order == "asc" else col.desc()
+
+    # Many rows share a company or a status: newest applied first inside each.
+    grouped = sort in (SortKey.COMPANY, SortKey.STATUS)
+    ties = [JobApplication.date_applied.desc().nulls_last()] if grouped else []
+    return [way(_SORT[sort]).nulls_last(), *ties, way(JobApplication.id)]
 
 
 def _fill_date(row: JobApplication) -> None:
@@ -132,17 +174,31 @@ def list_applications(
     limit: int = Query(20, ge=1, le=100),
     offset: int = Query(0, ge=0, le=INT4_MAX),
     status: ApplicationStatus | None = None,
+    sort: SortKey | None = None,
+    order: Literal["asc", "desc"] | None = None,
     user: User = Depends(get_current_user),
     db: DBSession = Depends(get_db),
 ):
     if follow_up:
         if status is not None:
             raise _bad("status", "status cannot be combined with follow_up")
+        for name, value in (("sort", sort), ("order", order)):
+            if value is not None:
+                raise _bad(name, f"{name} cannot be combined with follow_up")
         q, last_day = _follow_up(db, user, 7 if days is None else days)
         total = q.with_entities(func.count(JobApplication.id)).scalar()
-        rows = q.order_by(last_day.asc(), JobApplication.id.asc()).limit(limit).offset(offset).all()
+        rows = (
+            q.order_by(last_day.asc(), JobApplication.id.asc())
+            .limit(limit)
+            .offset(offset)
+            .all()
+        )
         items = [
-            FollowUpItem(**ApplicationRead.model_validate(r).model_dump(), idle_days=i, last_activity=a)
+            FollowUpItem(
+                **ApplicationRead.model_validate(r).model_dump(),
+                idle_days=i,
+                last_activity=a,
+            )
             for r, i, a in rows
         ]
         return FollowUpPage(items=items, total=total, limit=limit, offset=offset)
@@ -153,7 +209,7 @@ def list_applications(
         q = q.filter(JobApplication.status == status)
     total = q.with_entities(func.count(JobApplication.id)).scalar()
     items = (
-        q.order_by(JobApplication.created_at.desc(), JobApplication.id.desc())
+        q.order_by(*_order_by(sort or SortKey.DATE_APPLIED, order or "desc"))
         .limit(limit)
         .offset(offset)
         .all()
@@ -176,20 +232,29 @@ def lookup_application(
         body = LookupBody.model_validate(payload)
     except ValidationError as e:
         errs = e.errors(include_url=False, include_input=False, include_context=False)
-        raise RequestValidationError([{**x, "loc": ("body", *x["loc"]), "input": None} for x in errs]) from None
+        raise RequestValidationError(
+            [{**x, "loc": ("body", *x["loc"]), "input": None} for x in errs]
+        ) from None
     try:
         cleaned = job_url.clean(body.url)
     except ValueError as e:
         raise _bad("url", str(e), "body") from None
     if cleaned is None:
-        raise _bad("url", "Enter a full address starting with http:// or https://", "body")
+        raise _bad(
+            "url", "Enter a full address starting with http:// or https://", "body"
+        )
     q = db.query(JobApplication).filter(
-        JobApplication.created_by == user.id, JobApplication.job_url_key == job_url.key(cleaned)
+        JobApplication.created_by == user.id,
+        JobApplication.job_url_key == job_url.key(cleaned),
     )
     if body.exclude_id is not None:
         q = q.filter(JobApplication.id != body.exclude_id)
     row = q.order_by(JobApplication.created_at.desc(), JobApplication.id.desc()).first()
-    return LookupResult(match=LookupMatch(id=row.id, job_name=row.job_name, company=row.company) if row else None)
+    return LookupResult(
+        match=LookupMatch(id=row.id, job_name=row.job_name, company=row.company)
+        if row
+        else None
+    )
 
 
 @router.get("/{application_id}", response_model=ApplicationRead)
