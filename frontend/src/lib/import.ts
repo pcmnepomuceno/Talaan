@@ -132,7 +132,7 @@ function keptRows(body: string[][], mapping: Target[]): { kept: string[][]; skip
   let cut = false;
   for (const cells of body) {
     if (!cut) {
-      const filled = cells.map((c) => c.trim()).filter(Boolean);
+      const filled = cells.map((_, k) => cellAt(cells, k)).filter(Boolean);
       cut = filled.length === 1 && HEADING.test(filled[0]);
     }
     if (!cut && cellAt(cells, co) && cellAt(cells, jn)) kept.push(cells);

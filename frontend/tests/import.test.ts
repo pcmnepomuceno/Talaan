@@ -597,6 +597,12 @@ describe("heading cut", () => {
     expect(b.rows.map((r) => r.company)).toEqual(["Acme"]);
     expect(b.skipped).toBe(2);
   });
+
+  it("ends the table at a heading row padded with placeholder cells", () => {
+    const b = build([["Acme", "Dev"], ["## Summary", "-"], ["Applied", "12"], ["Rejected", "3"]]);
+    expect(b.rows.map((r) => r.company)).toEqual(["Acme"]);
+    expect(b.skipped).toBe(3);
+  });
 });
 
 describe("bare rows", () => {
