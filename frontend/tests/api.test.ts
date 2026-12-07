@@ -14,6 +14,7 @@ import {
   parseFilter,
   parseSort,
   listQs,
+  listQsFromParams,
   parseId,
   parseStatus,
   updateApplication,
@@ -67,6 +68,11 @@ it("listQs leaves out default values and keeps status", () => {
   expect(listQs("applied", { sort: "company", order: "asc" })).toBe("?status=applied&sort=company&order=asc");
   expect(listQs("follow_up", { sort: "company", order: "desc" })).toBe("?status=follow_up&sort=company");
   expect(listQs(undefined, { sort: "date_applied", order: "asc" })).toBe("?order=asc");
+});
+
+it("listQsFromParams: a server page's searchParams keep the filter and sort; repeated or unknown values are ignored", () => {
+  expect(listQsFromParams({ status: "applied", sort: "company", order: "asc", x: "1" })).toBe("?status=applied&sort=company&order=asc");
+  expect(listQsFromParams({ status: ["applied", "saved"], sort: "nope" })).toBe("");
 });
 
 it("getApplications returns the page's rows and the filtered total", async () => {

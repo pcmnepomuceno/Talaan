@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getApplications } from "@/lib/api";
-import { getList, listFresh, listsSettled, listStale, listStamp, onApplicationStored, onCachesCleared, setList } from "@/lib/cache";
+import { getList, listFresh, listKey, listsSettled, listStale, listStamp, onApplicationStored, onCachesCleared, setList } from "@/lib/cache";
 import { followUpCount } from "@/lib/format";
-import { FOLLOW_UP, type ListFilter, type ListRow } from "@/lib/types";
+import { DEFAULT_SORT, FOLLOW_UP, type ListFilter, type ListRow, type ListSort } from "@/lib/types";
 
-// One filter (a status tab or the follow-up view) = one cached list, fetched 50 at a time from the server (the API pages and
+// One filter (a status tab or the follow-up view) and sort = one cached list, fetched 50 at a time from the server (the API pages and
 // filters). Cached rows show at once while page 1 is refetched; the fresh page 1 then REPLACES the
 // entry, dropping any extra pages the user had loaded, because their offsets may have shifted.
 // A full clear (clearCaches) empties the cache and refetches the current tab; a status change
@@ -41,12 +41,12 @@ export function appendUnique<T extends { id: number }>(existing: T[], incoming: 
 /** How long "N more applications loaded" stays in the live region before it is cleared. */
 export const ANNOUNCE_MS = 5000;
 
-export function useApplicationList(status: ListFilter | undefined) {
+export function useApplicationList(status: ListFilter | undefined, { sort, order }: ListSort = DEFAULT_SORT) {
   const [tick, setTick] = useState(0);
   const [fetched, setFetched] = useState<Fetched | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const [focusId, setFocusId] = useState<number | null>(null);
-  const key = `${status ?? "all"}:${tick}`;
+  const key = `${listKey(status, { sort, order })}:${tick}`;
 
   // The screen's live region falls back to this text after every loading message, so it must not
   // outlive the moment it describes: cleared on a tab switch or refetch (new key), after
@@ -90,18 +90,18 @@ export function useApplicationList(status: ListFilter | undefined) {
   // or refetch when the list on screen was dropped, or is the follow-up list (marked stale, never
   // patched: its old rows stay on screen while page 1 is refetched).
   const [, setPatched] = useState(0);
-  useEffect(() => onApplicationStored(() => (status !== FOLLOW_UP && getList(status) ? setPatched((n) => n + 1) : setTick((n) => n + 1))), [status]);
+  useEffect(() => onApplicationStored(() => (status !== FOLLOW_UP && getList(status, { sort, order }) ? setPatched((n) => n + 1) : setTick((n) => n + 1))), [status, sort, order]);
 
   useEffect(() => {
     let live = true;
     const s = listStamp();
     // Requested before a write, or landing during a status write: ask again once the writes end.
     const again = () => void listsSettled().then(() => live && setTick((n) => n + 1));
-    getApplications(status).then(
+    getApplications(status, 0, { sort, order }).then(
       (page) => {
         if (!live) return;
         if (!listFresh(s)) return again();
-        setList(status, { ...page, nextOffset: page.items.length });
+        setList(status, { ...page, nextOffset: page.items.length }, { sort, order });
         setFetched({ key, failed: false, refreshFailed: false, more: "idle" });
         if (status === FOLLOW_UP && page.total > 0 && !countSaid.current) {
           countSaid.current = true;
@@ -111,14 +111,14 @@ export function useApplicationList(status: ListFilter | undefined) {
       () => {
         if (!live) return;
         if (!listFresh(s)) return again();
-        const cached = !!getList(status);
+        const cached = !!getList(status, { sort, order });
         setFetched({ key, failed: !cached, refreshFailed: cached, more: "idle" });
       },
     );
     return () => {
       live = false;
     };
-  }, [status, key]);
+  }, [status, sort, order, key]);
 
   // Stable: the screen's focus effect lists it as a dependency and must run once per focus request.
   const clearFocus = useCallback(() => setFocusId(null), []);
@@ -130,7 +130,7 @@ export function useApplicationList(status: ListFilter | undefined) {
 
   const loadMore = useCallback(async () => {
     const at = keyRef.current;
-    if (!getList(status) || moreBusy.current) return;
+    if (!getList(status, { sort, order }) || moreBusy.current) return;
     moreBusy.current = true;
     setAnnouncement("");
     const mark = (more: Fetched["more"]) => setFetched((f) => (f && f.key === at ? { ...f, more } : f));
@@ -140,16 +140,16 @@ export function useApplicationList(status: ListFilter | undefined) {
       // A page that may straddle a status write is asked again once, from the patched cursor.
       for (let attempt = 0; ; attempt++) {
         await listsSettled();
-        const cur = getList(status);
+        const cur = getList(status, { sort, order });
         if (!here() || !cur) return;
-        if (listStale(status)) {
+        if (listStale(status, { sort, order })) {
           // Known out of date (an interview write, a status change, or a failed refetch): ask for page 1, append nothing.
           mark("idle");
           setTick((n) => n + 1);
           return;
         }
         const s = listStamp();
-        const page = await getApplications(status, cur.nextOffset);
+        const page = await getApplications(status, cur.nextOffset, { sort, order });
         if (!here()) return;
         if (!listFresh(s)) {
           if (attempt === 0) continue;
@@ -161,11 +161,11 @@ export function useApplicationList(status: ListFilter | undefined) {
         if (added === 0) {
           // Nothing new: the offsets shifted under us. Stop offering Load more (nextOffset = total)
           // and refetch page 1, which replaces this entry with a fresh start.
-          setList(status, { items, total: page.total, nextOffset: page.total });
+          setList(status, { items, total: page.total, nextOffset: page.total }, { sort, order });
           setTick((n) => n + 1);
           return;
         }
-        setList(status, { items, total: page.total, nextOffset: cur.nextOffset + page.items.length });
+        setList(status, { items, total: page.total, nextOffset: cur.nextOffset + page.items.length }, { sort, order });
         mark("idle");
         setAnnouncement(`${added} more ${added === 1 ? "application" : "applications"} loaded`);
         setFocusId(items[cur.items.length].id);
@@ -176,13 +176,13 @@ export function useApplicationList(status: ListFilter | undefined) {
     } finally {
       moreBusy.current = false;
     }
-  }, [status]);
+  }, [status, sort, order]);
 
   let view: ListView;
-  const rows = getList(status);
+  const rows = getList(status, { sort, order });
   // A stale entry whose outcome belongs to this key but not to a refetch of it (the filter was left and re-entered
   // before another list landed) is still refreshing; a failed refetch keeps its banner.
-  if (fetched?.key === key && (!listStale(status) || fetched.refreshFailed)) {
+  if (fetched?.key === key && (!listStale(status, { sort, order }) || fetched.refreshFailed)) {
     view = fetched.failed
       ? { kind: "failed" }
       : rows

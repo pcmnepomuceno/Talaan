@@ -71,6 +71,12 @@ export function listQs(filter?: ListFilter, { sort, order }: ListSort = DEFAULT_
   return q.size ? `?${q}` : "";
 }
 
+/** listQs for a server page's `searchParams`, so the form pages carry the filter and sort back. */
+export function listQsFromParams(params: Record<string, string | string[] | undefined>): string {
+  const one = (k: string) => (typeof params[k] === "string" ? params[k] : undefined);
+  return listQs(parseFilter(one("status")), parseSort(one("sort"), one("order")));
+}
+
 /**
  * One page. `total` counts every row matching the filter, not just this page. A status (or none) lists
  * in the chosen sort; "follow_up" sends follow_up=true (the server's default of 7 days) and lists the quiet

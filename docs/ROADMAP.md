@@ -1,13 +1,14 @@
 # Talaan Roadmap
 
-**Current milestone:** Step 3b of the Current plan (2 Dec 2026, below): import with preview (in progress on branch feat/import). Steps 1 to 3 (export, personal API tokens and the suggestions inbox) are merged (#50, #51 and #53). Earlier status: The Chrome extension is approved and live on the Chrome Web Store (Unlisted, ID `icpdblljdbhfckncojpohbnfdkblgill`). A3 (invite requests, see Admin below) is merged (#49). E3 (personal API tokens) is now step 2 of the Current plan. Deferred, not in any batch: drag to reschedule, adding an interview from a day, week or day views, application dates in the grid, subscription feed, a duration field, swipe actions, demo account, README screenshots.
+**Current milestone:** Step 3c of the Current plan (2 Dec 2026, below): sort the Applications list (in progress on branch feat/applications-sort). Steps 1 to 3b (export, personal API tokens, the suggestions inbox and import with preview) are merged (#50, #51, #53, #54 and #55). Earlier status: The Chrome extension is approved and live on the Chrome Web Store (Unlisted, ID `icpdblljdbhfckncojpohbnfdkblgill`). A3 (invite requests, see Admin below) is merged (#49). E3 (personal API tokens) is now step 2 of the Current plan. Deferred, not in any batch: drag to reschedule, adding an interview from a day, week or day views, application dates in the grid, subscription feed, a duration field, swipe actions, demo account, README screenshots.
 
 ## Current plan (2 Dec 2026)
 
 1. Export: "Copy for AI chat" + JSON backup (merged, #50)
 2. Personal API tokens (merged, #51): create, list and revoke in Account; Bearer tokens on `GET /token/self` and `POST /export` only (docs/AUTH.md)
 3. Suggestions inbox (merged, #53): accept/dismiss, nothing applied automatically; `POST /suggestions` by a `suggestions:write` token, the inbox by cookie only (docs/API.md)
-3b. Import with preview (in progress, branch feat/import): paste a CSV from your own AI chat, check every row in a preview, and only the ticked rows become applications; cookie only, 2000-application cap on import (docs/API.md, DECISIONS.md 2026-12-06)
+3b. Import with preview (merged, #54 and #55): paste a CSV from your own AI chat, check every row in a preview, and only the ticked rows become applications; cookie only, 2000-application cap on import (docs/API.md, DECISIONS.md 2026-12-06)
+3c. Sort the Applications list (in progress, branch feat/applications-sort): by date applied, last updated, company or status, either direction, sorted by the server and kept in the URL
 4. Gmail Apps Script (runs in the user's own Google account, posts only extracted fields, Talaan never gets Gmail access)
 5. Discord daily digest (channel webhook + GitHub Actions cron)
 6. Job-alert email parsing (same script)
@@ -97,6 +98,7 @@ Talaan must be usable on desktop and mobile. The later Vercel frontend is respon
 - Hardening: the 5,000-character remarks cut drops the kept "Status: X" first because it is joined last; consider putting it first or cutting only the notes. Found in the PR 55 review.
 - Hardening: e2e-agenda expects three nav links (Inbox was added in PR 53); e2e-calendar fails two checks and crashes on main too, root cause not found.
 - Hardening: GET /tokens limit: if added, always list active tokens first, then the newest others; a plain 'N most recent' limit could hide an old active token.
+- Hardening: choosing a sort before a status change has landed in the URL undoes the status change (each list control builds its URL from the other's current URL value, `(ledger)/screen.tsx`). Found in the step 3c review.
 - If the extension ever uses an access token (the old E3 idea), it must call the API host directly, not the website; that means changing its host_permissions and going through Chrome Web Store review again. Today it uses the session cookie through the website, which is unaffected.
 - Hardening (paused): after a reset, `/login?reset=1` redirects into the app when the browser has another live session, so "Password changed" never shows. Found in PR #47 review.
 - A1 follow-ups (2026-11-21): no user management (list, disable or delete accounts), no audit log of who created or revoked an invite, and an unpaginated invite list (add paging if it grows). Email verification is the way to close the `ADMIN_EMAILS` limit (an address with no account yet can be claimed by anyone holding a valid invite; docs/AUTH.md).

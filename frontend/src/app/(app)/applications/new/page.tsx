@@ -1,12 +1,10 @@
 import type { Metadata } from "next";
 import { ApplicationForm } from "@/components/application-form";
-import { parseFilter } from "@/lib/api";
+import { listQsFromParams } from "@/lib/api";
 
 export const metadata: Metadata = { title: "Add application", robots: { index: false } };
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ status?: string | string[] }> }) {
-  // Keep the list filter on the round trip: list -> Add -> Save/Cancel lands on the same filtered list.
-  const raw = (await searchParams).status;
-  const status = parseFilter(typeof raw === "string" ? raw : undefined);
-  return <ApplicationForm qs={status ? `?status=${status}` : ""} />;
+export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  // Keep the list filter and sort on the round trip: list -> Add -> Save/Cancel lands on the same list.
+  return <ApplicationForm qs={listQsFromParams(await searchParams)} />;
 }

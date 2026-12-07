@@ -2,9 +2,11 @@
 import { act, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { ApplicationDetail } from "../src/app/(app)/applications/(ledger)/[id]/detail";
 import { ApplicationsScreen } from "../src/app/(app)/applications/(ledger)/screen";
 import { ANNOUNCE_MS, useApplicationList } from "../src/app/(app)/applications/(ledger)/use-list";
 import { ToastProvider } from "../src/components/toast";
+import { changeStatus } from "../src/lib/api";
 import { clearCaches, forgetLoaded, getList } from "../src/lib/cache";
 import { STATUSES } from "../src/lib/types";
 import { type Fake, installFake, json, makeApp } from "./helpers/fake-api";
@@ -433,4 +435,85 @@ it("rows never show a posting link, even when the row carries a job_url", async 
   expect(rowLinks()).toHaveLength(3);
   expect(screen.queryByText(/Open posting/)).toBeNull();
   expect(document.querySelector('a[href^="https://jobs.example.ph"]')).toBeNull();
+});
+
+// ---- sort (kept in the URL with the status filter) ----
+const sortSelect = () => screen.queryByRole("combobox", { name: "Sort by" });
+
+it("choosing Company replaces the URL, keeping the status", async () => {
+  setup(3);
+  search = "status=applied";
+  mount();
+  await screen.findByRole("list", { name: "Applications" });
+  expect(sortSelect()).not.toBeNull();
+  await userEvent.selectOptions(sortSelect()!, "company");
+  expect(replace).toHaveBeenCalledWith("/applications?status=applied&sort=company&order=asc");
+});
+
+it("changing the status keeps the sort", async () => {
+  setup(3);
+  search = "sort=company&order=asc";
+  mount();
+  await screen.findByRole("list", { name: "Applications" });
+  await userEvent.selectOptions(screen.getByRole("combobox", { name: "Status" }), "applied");
+  expect(replace).toHaveBeenCalledWith("/applications?status=applied&sort=company&order=asc");
+});
+
+it("the URL's sort is requested, and row, add and Show all links carry it", async () => {
+  setup(2);
+  search = "status=applied&sort=company&order=asc";
+  mount();
+  await screen.findByRole("list", { name: "Applications" });
+  expect(fake.calls[0].path).toBe("/applications?limit=50&offset=0&status=applied&sort=company&order=asc");
+  expect(rowLinks()[0].getAttribute("href")).toBe("/applications/2?status=applied&sort=company&order=asc");
+  expect(screen.getAllByRole("link", { name: "Add application" })[0].getAttribute("href")).toBe("/applications/new?status=applied&sort=company&order=asc");
+});
+
+it("an empty filtered list's Show all keeps the sort", async () => {
+  setup(2);
+  search = "status=ghosted&sort=company&order=asc";
+  mount();
+  await screen.findByText("No applications with this status.");
+  expect(screen.getByRole("link", { name: "Show all" }).getAttribute("href")).toBe("/applications?sort=company&order=asc");
+});
+
+it("the detail's links carry the sort", async () => {
+  setup(1);
+  search = "sort=company&order=asc";
+  params = { id: "1" };
+  render(
+    <ToastProvider>
+      <ApplicationsScreen>
+        <ApplicationDetail />
+      </ApplicationsScreen>
+    </ToastProvider>,
+  );
+  const add = await screen.findAllByRole("link", { name: "Add interview" });
+  expect(add[0].getAttribute("href")).toBe("/applications/1/interviews/new?sort=company&order=asc");
+});
+
+it("the follow-up view has no sort control", async () => {
+  setup(1);
+  const first = mount();
+  await screen.findByRole("list", { name: "Applications" });
+  expect(sortSelect()).not.toBeNull();
+  first.unmount();
+  search = "status=follow_up&sort=company";
+  fake.on("GET", /follow_up=true/, () => json(200, { items: [], total: 0, limit: 50, offset: 0 }));
+  mount();
+  await screen.findByText("Nothing to follow up on right now.");
+  expect(sortSelect()).toBeNull();
+});
+
+it("under a status sort a status change drops the list on screen, and it is refetched", async () => {
+  setup(3);
+  const byStatus = { sort: "status", order: "asc" } as const;
+  const { result } = renderHook(() => useApplicationList(undefined, byStatus));
+  await waitFor(() => expect(result.current.view.kind).toBe("ready"));
+  const gets = () => fake.callsTo("GET", /sort=status/).length;
+  const before = gets();
+  expect(before).toBe(1);
+  await act(() => changeStatus(1, "offered", "applied"));
+  await waitFor(() => expect(gets()).toBe(before + 1));
+  await waitFor(() => expect(result.current.view.kind === "ready" && result.current.view.items.find((a) => a.id === 1)?.status).toBe("offered"));
 });

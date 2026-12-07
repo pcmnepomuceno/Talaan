@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { parseId, parseFilter } from "@/lib/api";
+import { listQsFromParams, parseId } from "@/lib/api";
 import { AppBar } from "@/components/app-bar";
 import { NotFoundState } from "@/components/not-found-state";
 import { NewInterviewScreen } from "./new-screen";
@@ -11,12 +11,10 @@ export default async function Page({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ status?: string | string[] }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { id } = await params;
-  const raw = (await searchParams).status;
-  const status = parseFilter(typeof raw === "string" ? raw : undefined);
-  const qs = status ? `?status=${status}` : "";
+  const qs = listQsFromParams(await searchParams);
   const n = parseId(id);
   if (n === null) {
     return (

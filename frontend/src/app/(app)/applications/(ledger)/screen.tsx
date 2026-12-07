@@ -9,14 +9,15 @@ import { DeleteConfirm } from "@/components/dialog";
 import { EmptyState } from "@/components/empty-state";
 import { Icon } from "@/components/icon";
 import { LoadError } from "@/components/load-error";
+import { SortControl } from "@/components/sort-control";
 import { type Filter, StatusFilter } from "@/components/status-filter";
 import { ApplicationRow, LedgerSheet, LedgerSkeleton } from "@/components/ledger";
 import { useToast } from "@/components/toast";
 import { WakingUp } from "@/components/waking-up";
-import { deleteApplication, parseFilter } from "@/lib/api";
+import { deleteApplication, listQs, parseFilter, parseSort } from "@/lib/api";
 import { loadedOnce } from "@/lib/cache";
 import { followUpCount, followUpLabel } from "@/lib/format";
-import { FOLLOW_UP } from "@/lib/types";
+import { FOLLOW_UP, type ListSort } from "@/lib/types";
 import { type DetailState, useApplicationDetail } from "./use-detail";
 import { useApplicationList } from "./use-list";
 
@@ -36,13 +37,15 @@ export function ApplicationsScreen({ children }: { children: ReactNode }) {
   const router = useRouter();
   const toast = useToast();
   const id = useParams<{ id?: string }>().id;
-  const status = parseFilter(useSearchParams().get("status"));
-  const qs = status ? `?status=${status}` : "";
+  const search = useSearchParams();
+  const status = parseFilter(search.get("status"));
+  const sort = parseSort(search.get("sort"), search.get("order"));
+  const qs = listQs(status, sort);
 
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const { view, retry, loadMore, announcement, clearAnnouncement, focusId, clearFocus } = useApplicationList(status);
+  const { view, retry, loadMore, announcement, clearAnnouncement, focusId, clearFocus } = useApplicationList(status, sort);
   const listRef = useRef<HTMLDivElement>(null);
 
   // After "Load more" the button may disappear (end of list): focus the first new row instead.
@@ -64,7 +67,9 @@ export function ApplicationsScreen({ children }: { children: ReactNode }) {
   const wakePending = (view.kind === "loading" || (hasDetail && state.kind === "loading")) && !loadedOnce();
 
   const base = hasDetail ? `/applications/${id}` : "/applications";
-  const onFilter = (f: Filter) => router.replace(f === "all" ? base : `${base}?status=${f}`);
+  const showAll = `${base}${listQs(undefined, sort)}`;
+  const onFilter = (f: Filter) => router.replace(`${base}${listQs(f === "all" ? undefined : f, sort)}`);
+  const onSort = (s: ListSort) => router.replace(`${base}${listQs(status, s)}`);
 
   async function confirmDelete() {
     if (!ready) return;
@@ -135,7 +140,11 @@ export function ApplicationsScreen({ children }: { children: ReactNode }) {
           <div className="hidden xl:block">
             <WakingUp pending={wakePending} />
           </div>
-          <StatusFilter value={status ?? "all"} onChange={onFilter} />
+          {/* Stacked on a phone, one row from 768; the 400px list pane from 1280 is too narrow, so it wraps there. */}
+          <div className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-end">
+            <StatusFilter value={status ?? "all"} onChange={onFilter} />
+            {status !== FOLLOW_UP && <SortControl value={sort} onChange={onSort} className="md:min-w-72 md:max-w-sm md:flex-1" />}
+          </div>
           <div className="mt-3" ref={listRef}>
             {view.kind === "loading" ? (
               <LedgerSkeleton silent />
@@ -147,7 +156,7 @@ export function ApplicationsScreen({ children }: { children: ReactNode }) {
                   title="Nothing to follow up on right now."
                   message="Applications at Applied with no activity for 7 days or more, and no interview ahead, show here."
                   action={
-                    <Button variant="secondary" href={base}>
+                    <Button variant="secondary" href={showAll}>
                       Show all
                     </Button>
                   }
@@ -163,7 +172,7 @@ export function ApplicationsScreen({ children }: { children: ReactNode }) {
                   title="No applications with this status."
                   message="Choose another status or show all applications."
                   action={
-                    <Button variant="secondary" href={base}>
+                    <Button variant="secondary" href={showAll}>
                       Show all
                     </Button>
                   }

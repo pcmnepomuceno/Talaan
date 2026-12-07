@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { parseFilter } from "@/lib/api";
+import { listQsFromParams } from "@/lib/api";
 import { EditInterviewScreen } from "./edit-screen";
 
 export const metadata: Metadata = { title: "Edit interview", robots: { index: false } };
@@ -9,10 +9,8 @@ export default async function Page({
   searchParams,
 }: {
   params: Promise<{ id: string; interviewId: string }>;
-  searchParams: Promise<{ status?: string | string[] }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { id, interviewId } = await params;
-  const raw = (await searchParams).status;
-  const status = parseFilter(typeof raw === "string" ? raw : undefined);
-  return <EditInterviewScreen id={id} interviewId={interviewId} qs={status ? `?status=${status}` : ""} />;
+  return <EditInterviewScreen id={id} interviewId={interviewId} qs={listQsFromParams(await searchParams)} />;
 }
