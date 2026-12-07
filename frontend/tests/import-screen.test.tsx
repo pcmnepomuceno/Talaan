@@ -778,6 +778,14 @@ describe("skipped rows", () => {
     expect(screen.getAllByRole("listitem")).toHaveLength(1);
   });
 
+  it("shows no skipped line for blank rows", async () => {
+    open();
+    fireEvent.change(screen.getByLabelText("Pasted table"), { target: { value: [H, GOODROW, ",,,", ",,,", " , , , "].join("\n") } });
+    await next();
+    await toPreviewFromColumns();
+    expect(screen.queryByText(/were skipped|was skipped/)).toBeNull();
+  });
+
   it("uses the singular for one row", async () => {
     open();
     fireEvent.change(screen.getByLabelText("Pasted table"), { target: { value: [H, GOODROW, ",Orphan,applied,2026-06-10"].join("\n") } });

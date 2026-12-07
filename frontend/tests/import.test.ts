@@ -475,6 +475,20 @@ function pipeline(text: string, blank: StatusChoice["status"] = "applied", defau
 // A pipe table cannot hold a newline, so the fixture turns it into a space: compare remarks with whitespace collapsed.
 const flat = (rows: Built["rows"]) => rows.map((r) => ({ ...r, remarks: r.remarks.replace(/\s+/g, " ") }));
 
+describe("blank rows", () => {
+  const good = Array.from({ length: 10 }, (_, i) => `Co ${i + 1}\tDev\tapplied`);
+
+  it("are neither kept nor counted", () => {
+    const p = pipeline(["company\tjob_name\tstatus", ...good, ...Array(40).fill("\t\t")].join("\n"));
+    expect([p.rows.length, p.skipped]).toEqual([10, 0]);
+  });
+
+  it("do not hide a row that has only a note", () => {
+    const p = pipeline("company,job_name,status,notes\nAcme Test Co,Dev,applied,\n,,,Call back on Monday");
+    expect([p.rows.length, p.skipped]).toEqual([1, 1]);
+  });
+});
+
 describe("a repeated header row", () => {
   it("is skipped and counted, and its words are not status words", () => {
     const hdr = "| Company | Role | Status |\n|---|---|---|\n";
@@ -535,7 +549,7 @@ describe("a sheet pasted as TSV, a pipe table or CSV", () => {
 
   it("keeps the 90 applications and skips the heading, the title, the count rows and the empty rows", () => {
     expect(tsv.rows).toHaveLength(DATA_ROWS);
-    expect(tsv.skipped).toBe(12); // heading, title, Status/Count, 6 count rows, 3 empty rows
+    expect(tsv.skipped).toBe(9); // heading, title, Status/Count, 6 count rows (the 3 empty rows are not counted)
     expect(tsv.rows.every((r) => r.errors.status === undefined)).toBe(true);
     expect(tsv.rows.every((r) => Object.keys(r.errors).length === 0)).toBe(true);
     expect(tsv.rows.every((r) => !r.company.startsWith("#") && r.company !== "Status" && r.company !== "Total")).toBe(true);
@@ -552,7 +566,7 @@ describe("a summary block with no heading row", () => {
 
   it("keeps the count rows but none of them can be ticked (blank read as applied)", () => {
     const { rows, skipped } = pipeline(text, "applied");
-    expect(skipped).toBe(3); // only the empty rows
+    expect(skipped).toBe(0); // blank rows are not counted
     expect(rows.filter(initialTick).map((r) => r.company)).toEqual(northwind);
     const counts = rows.filter((r) => !r.company.startsWith("Northwind"));
     expect(counts).toHaveLength(7);
@@ -751,7 +765,7 @@ describe("buildRows", () => {
 
   it("refuses 201 kept rows and accepts 200 kept rows plus 5 junk rows", () => {
     const row = (i: number) => [`Co ${i}`, `Job ${i}`, "Under Review", "2026-10-01", "", "", "", ""];
-    const junk = ["", "", "", "", "", "", "", ""];
+    const junk = ["", "", "", "", "", "", "Call back on Monday", ""];
     expect(buildRows(head, Array.from({ length: 201 }, (_, i) => row(i)), M, applied, {}, SHEET_NOW)).toEqual({ error: "Too many rows: import at most 200 at a time." });
     const ok = run([...Array.from({ length: 200 }, (_, i) => row(i)), junk, junk, junk, junk, junk], M, applied);
     expect(ok.rows).toHaveLength(200);

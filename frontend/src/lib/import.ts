@@ -124,7 +124,7 @@ const cellAt = (cells: string[], i: number) => {
 const HEADING = /^#{2,6}\s/;
 
 /** The rows that count: a row whose only filled cell is a Markdown heading ends the table, and a row with no company
- *  or job name is junk, and so is a row that repeats the header. `skipped` counts them all. */
+ *  or job name is junk, and so is a row that repeats the header. `skipped` counts them all, but not blank rows (no real cell). */
 function keptRows(head: string[], body: string[][], mapping: Target[]): { kept: string[][]; skipped: number } {
   const co = mapping.indexOf("company");
   const jn = mapping.indexOf("job_name");
@@ -132,15 +132,16 @@ function keptRows(head: string[], body: string[][], mapping: Target[]): { kept: 
   const norm = (c: string) => c.trim().toLowerCase();
   const header = head.map(norm);
   let cut = false;
+  let skipped = 0;
   for (const cells of body) {
-    if (!cut) {
-      const filled = cells.map((_, k) => cellAt(cells, k)).filter(Boolean);
-      cut = filled.length === 1 && HEADING.test(filled[0]);
-    }
+    const filled = cells.map((_, k) => cellAt(cells, k)).filter(Boolean);
+    if (filled.length === 0) continue;
+    if (!cut) cut = filled.length === 1 && HEADING.test(filled[0]);
     const repeat = cells.length === header.length && cells.every((c, k) => norm(c) === header[k]);
     if (!cut && !repeat && cellAt(cells, co) && cellAt(cells, jn)) kept.push(cells);
+    else skipped++;
   }
-  return { kept, skipped: body.length - kept.length };
+  return { kept, skipped };
 }
 
 /** The cells of one mapped column over the kept rows (the first column mapped to `target`; none gives []). */
