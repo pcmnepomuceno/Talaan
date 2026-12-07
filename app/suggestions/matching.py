@@ -4,6 +4,7 @@ another user's application never matches. The URL key is the stronger signal. Fo
 and title; an accept that would create (tracked_application) links the oldest instead."""
 
 import unicodedata
+from typing import NamedTuple
 
 from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.orm import Session
@@ -99,32 +100,60 @@ def title_key(job_title: str) -> frozenset[str]:
     return frozenset(_words(job_title))  # word order is ignored; every word counts
 
 
-def index_rows(rows) -> dict:
-    """(id, company, job_name) rows, oldest first, grouped by title key."""
-    index: dict = {}
-    for app_id, company, job_name in rows:
-        index.setdefault(title_key(job_name), []).append(
+class Index(NamedTuple):
+    titles: dict  # title key -> [(id, company words, company, job_name)], oldest first
+    urls: dict  # url key -> application, first (oldest) wins
+    names: dict  # (lower(company), lower(job_name)) -> application, first wins
+
+
+def _found(app_id: int, company: str, job_name: str) -> dict:
+    return {"id": app_id, "company": company, "job_name": job_name}
+
+
+def index_rows(rows) -> Index:
+    """(id, company, job_name[, job_url_key]) rows, oldest first."""
+    index = Index({}, {}, {})
+    for app_id, company, job_name, *rest in rows:
+        index.titles.setdefault(title_key(job_name), []).append(
             (app_id, company_words(company), company, job_name)
         )
+        found = _found(app_id, company, job_name)
+        if rest and rest[0]:
+            index.urls.setdefault(rest[0], found)
+        index.names.setdefault((company.lower(), job_name.lower()), found)
     return index
 
 
-def near_index(db: Session, user_id: int) -> dict:
-    """All of the caller's applications for near_match, in one query and with no lock.
-    ponytail: fetches every row (soft ceiling 2000; manual create is uncapped); filter on the
-    title in SQL if it shows up in timings."""
+def near_index(db: Session, user_id: int) -> Index:
+    """All of the caller's applications for exact_match and near_match, in one query and with no
+    lock. ponytail: fetches every row (soft ceiling 2000; manual create is uncapped); filter on
+    the title in SQL if it shows up in timings."""
     return index_rows(
         db.execute(
-            select(JobApplication.id, JobApplication.company, JobApplication.job_name)
+            select(
+                JobApplication.id,
+                JobApplication.company,
+                JobApplication.job_name,
+                JobApplication.job_url_key,
+            )
             .where(JobApplication.created_by == user_id)
             .order_by(JobApplication.id)
         )
     )
 
 
-def near_match(index: dict, company: str, job_title: str) -> dict | None:
+def exact_match(
+    index: Index, url_key: str | None, company: str, job_title: str
+) -> dict | None:
+    """The application an accept would link to (tracked_application's rule): the oldest with this
+    URL key, else the oldest with this company and title (any case)."""
+    found = index.urls.get(url_key) if url_key else None
+    return found or index.names.get((company.lower(), job_title.lower()))
+
+
+def near_match(index: Index, company: str, job_title: str) -> dict | None:
     """The oldest application with the same title words and a company whose words are equal to,
-    or a subset of, these (either way). Exact matches (any case) are is_tracked's, not near."""
+    or a subset of, these (either way). Exact matches (any case) are not near; see exact_match."""
     words = company_words(company)
     title = title_key(job_title)
     # lower(), not casefold(): it agrees with Postgres lower() for nearly all text (not Greek final
@@ -133,7 +162,7 @@ def near_match(index: dict, company: str, job_title: str) -> dict | None:
     # A different job URL is not evidence of a different job (one posting has different URLs on
     # different boards), so near_match ignores the URL.
     exact = (company.lower(), job_title.lower())
-    for app_id, other, other_company, other_name in index.get(title, ()):
+    for app_id, other, other_company, other_name in index.titles.get(title, ()):
         # An empty set is a subset of everything, so it never matches.
         if (
             title
@@ -142,5 +171,5 @@ def near_match(index: dict, company: str, job_title: str) -> dict | None:
             and (words <= other or other <= words)
             and (other_company.lower(), other_name.lower()) != exact
         ):
-            return {"id": app_id, "company": other_company, "job_name": other_name}
+            return _found(app_id, other_company, other_name)
     return None

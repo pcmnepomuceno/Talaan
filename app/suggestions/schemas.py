@@ -133,6 +133,7 @@ class NearApplication(BaseModel):
     id: int
     company: str
     job_name: str
+    kind: Literal["exact", "near"]  # exact: an accept would link to it
 
 
 class SuggestionRead(BaseModel):

@@ -82,12 +82,19 @@ def change(db, user_id, app_id=None, proposed=ApplicationStatus.INTERVIEWING, **
 
 
 def add_app(
-    db, owner_id, status=ApplicationStatus.APPLIED, company="Acme", date_applied=None
+    db,
+    owner_id,
+    status=ApplicationStatus.APPLIED,
+    company="Acme",
+    date_applied=None,
+    job_name="Developer",
+    job_url_key=None,
 ):
     row = JobApplication(
         date_applied=date_applied,
         company=company,
-        job_name="Developer",
+        job_name=job_name,
+        job_url_key=job_url_key,
         status=status,
         mode_of_work=ModeOfWork.REMOTE,
         created_by=owner_id,
@@ -236,7 +243,58 @@ def test_list_flags_near_for_pending_new_application(authed, db, user, kind):
         "id": app_id,
         "company": "Acme Inc",
         "job_name": "Developer",
+        "kind": "near",
     }
+
+
+def test_list_flags_exact_after_a_twin_was_accepted(authed, db, user):
+    first = add_sug(db, user.id)
+    second = add_sug(db, user.id)
+    ok(accept(authed, first))
+    (created,) = apps(db, user.id)
+    (item,) = ok(authed.get(URL))["items"]
+    assert item["id"] == second
+    assert item["near"] == {
+        "id": created.id,
+        "company": "Acme",
+        "job_name": "Developer",
+        "kind": "exact",
+    }
+
+
+def test_list_exact_beats_an_older_near(authed, db, user):
+    add_app(db, user.id, company="Acme Inc")
+    exact_id = add_app(db, user.id, company="Acme")
+    add_sug(db, user.id)
+    (item,) = ok(authed.get(URL))["items"]
+    assert item["near"] == {
+        "id": exact_id,
+        "company": "Acme",
+        "job_name": "Developer",
+        "kind": "exact",
+    }
+
+
+def test_list_url_key_match_is_exact_whatever_the_title(authed, db, user):
+    app_id = add_app(
+        db, user.id, company="Other", job_name="Staff Role", job_url_key="k1"
+    )
+    add_sug(db, user.id, job_url_key="k1")
+    (item,) = ok(authed.get(URL))["items"]
+    assert item["near"] == {
+        "id": app_id,
+        "company": "Other",
+        "job_name": "Staff Role",
+        "kind": "exact",
+    }
+    assert "job_url_key" not in item and "k1" not in authed.get(URL).text
+
+
+def test_list_never_shows_other_users_exact_application(authed, db, user, other):
+    add_app(db, other.id, company="Acme", job_url_key="k1")
+    add_sug(db, user.id, job_url_key="k1")
+    (item,) = ok(authed.get(URL))["items"]
+    assert "near" in item and item["near"] is None
 
 
 def test_list_status_change_has_no_near(authed, db, user):
