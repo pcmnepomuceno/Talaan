@@ -130,6 +130,17 @@ describe("list", () => {
     expect(unmatched.textContent).toContain("Rule: application received");
   });
 
+  it("shows a near match on the card that has one, and nothing when near is null", async () => {
+    handlers[LIST] = listOf(
+      sug({ near: { id: 9, company: "Acme Corp", job_name: "Backend Engineer" } }),
+      sug({ id: 2, job_title: "QA engineer", near: null }),
+    );
+    mount();
+    const first = await screen.findByRole("article", { name: /Frontend developer/ });
+    expect(within(first).getByText("Might be the same as: Acme Corp - Backend Engineer")).toBeTruthy();
+    expect(card(/QA engineer/).textContent).not.toContain("Might be the same as");
+  });
+
   it("never renders a javascript: URL as a link", async () => {
     handlers[LIST] = listOf(sug({ job_url: "javascript:alert(1)" }));
     mount();

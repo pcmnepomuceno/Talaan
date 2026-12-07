@@ -312,6 +312,11 @@ function SuggestionCard({
           Application: {s.application.job_name}, {s.application.company}
         </p>
       )}
+      {s.near && (
+        <p className="text-caption text-text-secondary">
+          Might be the same as: {s.near.company} - {s.near.job_name}
+        </p>
+      )}
       <p className="flex flex-wrap gap-x-3 text-caption text-text-muted">
         <span>{TYPE_LABELS[s.type]}</span>
         {date && (
