@@ -31,11 +31,18 @@ from app.auth import rate_limit
 from app.auth.api_tokens import suggestion_writer, unauthorized
 from app.auth.dependencies import get_current_user
 from app.database import get_db
-from app.suggestions.matching import is_tracked, match_application, tracked_application
+from app.suggestions.matching import (
+    is_tracked,
+    match_application,
+    near_index,
+    near_match,
+    tracked_application,
+)
 from app.suggestions.models import Suggestion, SuggestionStatus, SuggestionType
 from app.suggestions.schemas import (
     AcceptBody,
     AcceptRead,
+    NearApplication,
     SuggestionApplication,
     SuggestionCount,
     SuggestionIn,
@@ -244,7 +251,9 @@ def _items(db: Session, user_id: int, *where, limit: int | None = None):
     items = []
     for s, app_id, company, job_name, app_status in db.execute(q):
         fields = {
-            f: getattr(s, f) for f in SuggestionRead.model_fields if f != "application"
+            f: getattr(s, f)
+            for f in SuggestionRead.model_fields
+            if f not in ("application", "near")
         }
         application = None
         if app_id is not None:
@@ -266,6 +275,12 @@ def list_suggestions(
     db: Session = Depends(get_db),
 ):
     items = _items(db, user.id, Suggestion.status == status, limit=LIST_LIMIT)
+    if status == SuggestionStatus.PENDING:
+        index = near_index(db, user.id)  # once per request, not per item
+        for item in items:
+            if item.type != SuggestionType.STATUS_CHANGE:
+                found = near_match(index, item.company, item.job_title)
+                item.near = NearApplication(**found) if found else None
     return SuggestionList(items=items, pending_count=_pending_count(db, user.id))
 
 

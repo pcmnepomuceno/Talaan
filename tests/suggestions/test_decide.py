@@ -187,6 +187,7 @@ def test_list_item_fields_and_matched_application(authed, db, user):
         "decided_at",
         "accepted_application_id",
         "application",
+        "near",
     }
     assert item["id"] == sid
     assert item["type"] == "status_change"
@@ -222,6 +223,47 @@ def test_list_never_joins_another_users_application(authed, db, user, other):
     (item,) = ok(authed.get(URL))["items"]
     assert item["application"] is None
     assert "Secret" not in authed.get(URL).text
+
+
+@pytest.mark.parametrize(
+    "kind", [SuggestionType.NEW_APPLICATION, SuggestionType.DISCOVERED_JOB]
+)
+def test_list_flags_near_for_pending_new_application(authed, db, user, kind):
+    app_id = add_app(db, user.id, company="Acme Inc")
+    add_sug(db, user.id, kind, company="Acme Corporation")
+    (item,) = ok(authed.get(URL))["items"]
+    assert item.get("near") == {
+        "id": app_id,
+        "company": "Acme Inc",
+        "job_name": "Developer",
+    }
+
+
+def test_list_status_change_has_no_near(authed, db, user):
+    add_app(db, user.id, company="Acme Inc")
+    change(db, user.id, company="Acme Corporation")
+    (item,) = ok(authed.get(URL))["items"]
+    assert "near" in item and item["near"] is None
+
+
+def test_list_near_never_shows_other_users_application(authed, db, user, other):
+    add_app(db, other.id, company="Acme Secret Inc")
+    add_sug(db, user.id, company="Acme Secret Corp")
+    (item,) = ok(authed.get(URL))["items"]
+    assert "near" in item and item["near"] is None
+    assert "Acme Secret Inc" not in authed.get(URL).text
+
+
+@pytest.mark.parametrize(
+    "decide,status", [(accept, "accepted"), (dismiss, "dismissed")]
+)
+def test_accept_response_near_is_null(authed, db, user, decide, status):
+    add_app(db, user.id, company="Acme Inc")
+    sid = add_sug(db, user.id, company="Acme Corporation")
+    body = ok(decide(authed, sid))
+    assert "near" in body and body["near"] is None
+    (item,) = ok(authed.get(f"{URL}?status={status}"))["items"]
+    assert item["near"] is None
 
 
 def test_count(authed, db, user, other):
