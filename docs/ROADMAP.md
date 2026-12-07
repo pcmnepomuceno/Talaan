@@ -90,6 +90,9 @@ Talaan must be usable on desktop and mobile. The later Vercel frontend is respon
 - Hardening: check the kept-row count (200 cap) when leaving the column step, not after the status step. Found in the PR 55 review.
 - Hardening: a Markdown row without a closing pipe loses an empty last cell, and an escaped `\|` splits a cell. Found in the PR 55 review.
 - Hardening: the import date pattern accepts mixed separators such as 2026-06/10. Found in the PR 55 review.
+- Hardening: a Sheets or Excel copy with a title line first is read as a comma paste, because tabs are detected from the first non-blank line only; the column step then shows one column. Found in the PR 55 review.
+- Hardening: going Back from the import preview and pressing Next again discards the preview edits (ticks, dates picked by hand, status and mode fixes). Found in the PR 55 review.
+- Hardening: going Back to the paste step and pressing Next with the same text resets the column mapping, the day/month pick and the status choices to the guesses. Found in the PR 55 review.
 - Hardening: GET /tokens limit: if added, always list active tokens first, then the newest others; a plain 'N most recent' limit could hide an old active token.
 - If the extension ever uses an access token (the old E3 idea), it must call the API host directly, not the website; that means changing its host_permissions and going through Chrome Web Store review again. Today it uses the session cookie through the website, which is unaffected.
 - Hardening (paused): after a reset, `/login?reset=1` redirects into the app when the browser has another live session, so "Password changed" never shows. Found in PR #47 review.
