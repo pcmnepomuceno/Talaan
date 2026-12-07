@@ -945,3 +945,14 @@
 - **No migration:** nothing is stored; the flag is worked out per request.
 - **Deferred:** a flag in the status-change application picker, which is a client-side list and would need re-ranking.
 - **Rejected:** edit-distance libraries, LLM matching, storing the match on the suggestion, and merging automatically.
+
+---
+
+# Decision: Exact before near in the inbox, and `lower()` decides exactness
+- **Date:** 2026-12-07
+- **Decision:** a pending inbox card first looks for the application an accept would link to (the stored job URL key, then company and job name with `lower()`, oldest first) and flags it with `kind: "exact"` ("You already track this: <company> - <job name>"). Only then does it look for a near match (`kind: "near"`). The import preview `near` is unchanged and has no `kind`.
+- **Why:** the inbox list never ran the tracked check, so a card for a job that was already tracked got no flag, or a near flag for a different application than the one an accept links to. Two pending cards for the same job showed the problem after the first was accepted.
+- **`lower()` for exactness:** `near_match` skipped exact pairs with `casefold()`, but the SQL check uses `lower()`; "Straße GmbH" against "STRASSE GmbH" was neither tracked nor flagged. Now both use `lower()`, and the word comparison keeps `casefold()`.
+- **A different job URL is not a signal:** it is not used to rule a near match out, because the same posting has different URLs on different boards.
+- **Frontend:** an accept that created an application reloads the pending list, so the other cards get the flag. Known limit: a card whose decision is in flight can briefly come back and then get a 409, which removes it with a banner, and the reload's `pending_count` can also leave the badge one too high until the next refresh.
+- **`lower()` is not exactly Postgres `lower()`:** they agree for nearly all text, except Greek final sigma and Turkish dotted I (Python lowercases 'ΟΔΟΣ' to 'οδος' and 'İ' to 'i̇'); such a pair is then neither tracked nor flagged exact, which is the same gap as before for those letters.
