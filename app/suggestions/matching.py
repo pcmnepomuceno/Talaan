@@ -127,7 +127,12 @@ def near_match(index: dict, company: str, job_title: str) -> dict | None:
     or a subset of, these (either way). Exact matches (any case) are is_tracked's, not near."""
     words = company_words(company)
     title = title_key(job_title)
-    exact = (company.casefold(), job_title.casefold())
+    # lower(), not casefold(): it agrees with Postgres lower() for nearly all text (not Greek final
+    # sigma or Turkish dotted I: Python lowercases 'ΟΔΟΣ' to 'οδος' and 'İ' to 'i̇'), so a row is
+    # tracked or flagged.
+    # A different job URL is not evidence of a different job (one posting has different URLs on
+    # different boards), so near_match ignores the URL.
+    exact = (company.lower(), job_title.lower())
     for app_id, other, other_company, other_name in index.get(title, ()):
         # An empty set is a subset of everything, so it never matches.
         if (
@@ -135,7 +140,7 @@ def near_match(index: dict, company: str, job_title: str) -> dict | None:
             and words
             and other
             and (words <= other or other <= words)
-            and (other_company.casefold(), other_name.casefold()) != exact
+            and (other_company.lower(), other_name.lower()) != exact
         ):
             return {"id": app_id, "company": other_company, "job_name": other_name}
     return None

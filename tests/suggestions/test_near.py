@@ -79,3 +79,10 @@ def test_oldest_wins():
         ("Acme LLC", "Backend Engineer"),
     ]
     assert near(existing, "Acme Corp") == found(2, "Acme Ltd")
+
+
+def test_exactness_is_lower_like_the_sql_check():
+    # Postgres lower('Straße') is 'straße', not 'strasse', so is_tracked says "not tracked" here;
+    # the casefolded words are equal, so this must be flagged as near.
+    got = near([("Straße GmbH", "Backend Engineer")], "STRASSE GmbH")
+    assert got == found(1, "Straße GmbH")

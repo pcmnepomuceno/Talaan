@@ -87,6 +87,18 @@ def test_near_match_is_flagged(client, db, me):
     }
 
 
+def test_sharp_s_company_is_near_not_tracked(client, db, me):
+    # SQL lower() keeps 'ß', so this is not tracked; the casefolded words match, so it is near.
+    row = add_app(db, me, company="Straße GmbH", job_name="Engineer 1")
+    r = results(post(client, [pre(1, company="STRASSE GmbH")]))
+    assert r[0]["tracked"] is False
+    assert r[0]["near"] == {
+        "id": row.id,
+        "company": "Straße GmbH",
+        "job_name": "Engineer 1",
+    }
+
+
 def test_tracked_row_has_no_near(client, db, me):
     add_app(db, me, company="Acme Inc", job_name="Engineer 1")
     add_app(db, me, company="Acme Corp", job_name="Engineer 1")  # exact match
