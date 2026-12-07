@@ -5,6 +5,7 @@ import { addDays, isDay, phtToday } from "./calendar";
 import { parseCsv } from "./csv";
 import { ApiError, errorMessage, request } from "./http";
 import { guessStatus, normHeader, normMode, parseDate, type DateOrder, type Mode, type Target } from "./import-map";
+import type { NearApplication } from "./suggestions";
 import { STATUSES, WORK_MODES, type Status } from "./types";
 
 export const MAX_ROWS = 200;
@@ -22,6 +23,7 @@ export type ImportRow = Record<Field, string> & {
   serverErrors: Partial<Record<Field, string>>;
   tracked: boolean; // from the preview: the user already has this job
   repeatOf: number | null; // from the preview: index of the first earlier row for the same job
+  near: NearApplication | null; // from the preview: an application that might be the same job (a flag only)
   pastedDate: string | null; // the pasted text of a date that was not a real YYYY-MM-DD; shown read-only on the card
   cellCount: { got: number; want: number } | null; // set when the row's cell count differs from the header's
   remarksClipped: boolean; // the joined remarks were cut to 5,000 characters
@@ -216,6 +218,7 @@ export function buildRows(
       serverErrors: {},
       tracked: false,
       repeatOf: null,
+      near: null,
       pastedDate,
       cellCount: cells.length === head.length ? null : { got: cells.length, want: head.length },
       remarksClipped: cps.length > 5000,
@@ -231,16 +234,16 @@ export type Issue = { row: number; field: Field | null; reason: string }; // row
 export const rowIssues = (r: ImportRow, row: number): Issue[] =>
   (Object.entries(r.errors) as [Field, string][]).map(([field, reason]) => ({ row, field, reason }));
 
-/** Unticked when there is an error, an existing match, a repeat in the paste, extra cells (a stray comma lost text) or a bare row. */
+/** Unticked when there is an error, an existing or near match, a repeat in the paste, extra cells (a stray comma lost text) or a bare row. */
 export const initialTick = (r: ImportRow) =>
-  Object.keys(r.errors).length === 0 && !r.tracked && r.repeatOf === null && !(r.cellCount && r.cellCount.got > r.cellCount.want) && !r.bare;
+  Object.keys(r.errors).length === 0 && !r.tracked && r.repeatOf === null && !r.near && !(r.cellCount && r.cellCount.got > r.cellCount.want) && !r.bare;
 
 /** What "Tick all valid rows" ticks: like initialTick, but bare rows count (the user asked for every valid row). */
 export const tickAllOk = (r: ImportRow) => initialTick({ ...r, bare: false });
 
 // --- requests ---------------------------------------------------------------------------------
 
-type PreviewResult = { index: number; tracked: boolean; repeat_of: number | null; errors: { field: string | null; reason: string }[] };
+type PreviewResult = { index: number; tracked: boolean; repeat_of: number | null; near: NearApplication | null; errors: { field: string | null; reason: string }[] };
 
 /** Identity fields only: remarks, status and dates stay in the browser until commit. */
 export const previewBody = (rows: ImportRow[]) => ({
@@ -300,7 +303,7 @@ export async function previewImport(rows: ImportRow[]): Promise<ImportRow[]> {
       if (!errors[f]) errors[f] = reason;
       if (SERVER_KEPT.includes(f)) serverErrors[f] = reason;
     }
-    return { ...r, tracked: s.tracked, repeatOf: s.repeat_of, errors, serverErrors };
+    return { ...r, tracked: s.tracked, repeatOf: s.repeat_of, near: s.near, errors, serverErrors };
   });
 }
 

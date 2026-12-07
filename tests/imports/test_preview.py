@@ -3,6 +3,7 @@
 import logging
 
 import pytest
+from sqlalchemy import Engine, event
 
 from app import config
 from app.applications import job_url
@@ -47,7 +48,7 @@ def test_a_bearer_token_is_401(client, db, me):
 
 def test_untracked_row(client, me):
     assert results(post(client, [pre()])) == [
-        {"index": 0, "tracked": False, "repeat_of": None, "errors": []}
+        {"index": 0, "tracked": False, "repeat_of": None, "errors": [], "near": None}
     ]
 
 
@@ -73,6 +74,69 @@ def test_another_users_application_is_not_tracked(client, db, users):
     as_user(client, "tok-a")
     add_app(db, users[1], company="Acme Test Co", job_name="Engineer 3")
     assert results(post(client, [pre(3, job_url=...)]))[0]["tracked"] is False
+
+
+def test_near_match_is_flagged(client, db, me):
+    row = add_app(db, me, company="Acme Inc", job_name="Engineer 1")
+    r = results(post(client, [pre(1, company="Acme Corporation")]))
+    assert r[0]["tracked"] is False
+    assert r[0].get("near") == {
+        "id": row.id,
+        "company": "Acme Inc",
+        "job_name": "Engineer 1",
+    }
+
+
+def test_sharp_s_company_is_near_not_tracked(client, db, me):
+    # SQL lower() keeps 'ß', so this is not tracked; the casefolded words match, so it is near.
+    row = add_app(db, me, company="Straße GmbH", job_name="Engineer 1")
+    r = results(post(client, [pre(1, company="STRASSE GmbH")]))
+    assert r[0]["tracked"] is False
+    assert r[0]["near"] == {
+        "id": row.id,
+        "company": "Straße GmbH",
+        "job_name": "Engineer 1",
+    }
+
+
+def test_tracked_row_has_no_near(client, db, me):
+    add_app(db, me, company="Acme Inc", job_name="Engineer 1")
+    add_app(db, me, company="Acme Corp", job_name="Engineer 1")  # exact match
+    r = results(post(client, [pre(1, company="Acme Corp")]))
+    assert r[0]["tracked"] is True
+    assert "near" in r[0] and r[0]["near"] is None
+
+
+def test_repeated_and_invalid_rows_have_no_near(client, db, me):
+    add_app(db, me, company="Acme Inc", job_name="Engineer 1")
+    again = pre(1, company="Acme Corp")
+    r = results(post(client, [again, again, pre(2, company="")]))
+    assert [x["repeat_of"] for x in r] == [None, 0, None]
+    assert all("near" in x for x in r)
+    assert [x["near"] is None for x in r] == [False, True, True]
+
+
+def test_another_users_application_is_never_near(client, db, users):
+    as_user(client, "tok-a")
+    add_app(db, users[1], company="Acme Inc", job_name="Engineer 3")
+    r = results(post(client, [pre(3, company="Acme Corp")]))
+    assert "near" in r[0] and r[0]["near"] is None
+
+
+def test_near_uses_one_query(client, db, me):
+    add_app(db, me, company="Acme Inc", job_name="Engineer 1")
+    fetches = []
+
+    def record(conn, cursor, statement, parameters, context, executemany):
+        if "job_applications.company" in statement and "EXISTS" not in statement:
+            fetches.append(statement)
+
+    event.listen(Engine, "before_cursor_execute", record)
+    try:
+        results(post(client, [pre(i, company="Acme Corp") for i in range(3)]))
+    finally:
+        event.remove(Engine, "before_cursor_execute", record)
+    assert len(fetches) == 1
 
 
 def test_repeat_of_inside_the_paste(client, me):

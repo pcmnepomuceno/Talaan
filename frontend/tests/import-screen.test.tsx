@@ -171,6 +171,16 @@ describe("preview", () => {
     expect(screen.getByText("1 of 3 rows ticked")).toBeTruthy();
   });
 
+  it("shows a near match as a chip; the row starts unticked and can be ticked", async () => {
+    const near = { id: 9, company: "Acme Corp", job_name: "Backend Engineer" };
+    preview = (b) => json(200, flags(b.items, { 0: { near } }));
+    await toPreview(A, B);
+    expect(screen.getByText("Might be the same as: Acme Corp - Backend Engineer")).toBeTruthy();
+    expect(tick(1).checked).toBe(false);
+    await userEvent.click(tick(1));
+    expect(tick(1).checked).toBe(true);
+  });
+
   it("says that only reloading or closing the tab is guarded", async () => {
     await toPreview(A);
     expect(

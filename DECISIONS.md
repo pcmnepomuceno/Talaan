@@ -932,3 +932,27 @@
 - **Narrows the in-place status change of 2026-11-09** (as restated on 2026-11-10, "Patch in place, no refetch": "At 1280 the list pane keeps its rows, its Load more pages and its scroll"). That now holds only while the cached list is kept. A list is dropped and refetched, with a skeleton and without its extra pages, when the row's sort value changes, when the row joins a filtered list, or when an incomplete All or old-status list does not hold the row. The 2026-11-10 rule that inserts a joining row at its place is replaced by the drop. Those entries stay as written.
 - **No index:** the query already filters on the indexed `created_by`, and one user has at most a few thousand rows (the import cap is 2000), which Postgres sorts in memory. Alternative considered: an index on `(created_by, <key>)` per key; rejected as four indexes that would barely help.
 - **Follow-up view:** it keeps its own order (quietest first), so `sort` or `order` with `follow_up=true` is 422.
+
+---
+
+# Decision: Flag near duplicates, never block them
+- **Date:** 2026-12-07
+- **Decision:** the import preview and the pending inbox cards name one of the caller's applications that might be the same job ("Might be the same as: <company> - <job name>"). For flagging only, this supersedes the exact-only "Duplicates" bullet of "Import with preview" (2026-12-06) and the "server-side fuzzy matching" rejection of "Import guesses the mapping, the user confirms it once". Both entries stay as written.
+- **Rule:** company and job title are compared as sets of words after NFKC and case folding, with `.` and the straight or curly apostrophe removed and other punctuation read as a space. Titles must have the same words: order is ignored and every word counts, so "Engineer, Backend" matches "Backend Engineer" but "Senior Software Engineer" does not match "Software Engineer". Company words drop inc, incorporated, corp, corporation, co, company, ltd, limited, llc, pte, plc and the, and must then be equal or one a subset of the other. An empty set never matches, because it would be a subset of everything. Exact matches stay with the existing tracked check, and the oldest application wins.
+- **"Philippines" and "PH" are kept:** the subset rule already covers "Accenture" against "Accenture Philippines", and dropping them would turn "PH Bank" into "bank".
+- **Flag only:** the import commit, `POST /suggestions` and accept are unchanged. A flagged import row starts unticked and a ticked one is created like any other. False positives (a shared company word) are acceptable because nothing is decided for the user.
+- **One query per request:** the caller's applications are read once and matched in memory, instead of one scan per row.
+- **No migration:** nothing is stored; the flag is worked out per request.
+- **Deferred:** a flag in the status-change application picker, which is a client-side list and would need re-ranking.
+- **Rejected:** edit-distance libraries, LLM matching, storing the match on the suggestion, and merging automatically.
+
+---
+
+# Decision: Exact before near in the inbox, and `lower()` decides exactness
+- **Date:** 2026-12-07
+- **Decision:** a pending inbox card first looks for the application an accept would link to (the stored job URL key, then company and job name with `lower()`, oldest first) and flags it with `kind: "exact"` ("You already track this: <company> - <job name>"). Only then does it look for a near match (`kind: "near"`). The import preview `near` is unchanged and has no `kind`.
+- **Why:** the inbox list never ran the tracked check, so a card for a job that was already tracked got no flag, or a near flag for a different application than the one an accept links to. Two pending cards for the same job showed the problem after the first was accepted.
+- **`lower()` for exactness:** `near_match` skipped exact pairs with `casefold()`, but the SQL check uses `lower()`; "Straße GmbH" against "STRASSE GmbH" was neither tracked nor flagged. Now both use `lower()`, and the word comparison keeps `casefold()`.
+- **A different job URL is not a signal:** it is not used to rule a near match out, because the same posting has different URLs on different boards.
+- **Frontend:** an accept that created an application reloads the pending list, so the other cards get the flag. Known limit: a card whose decision is in flight can briefly come back and then get a 409, which removes it with a banner, and the reload's `pending_count` can also leave the badge one too high until the next refresh.
+- **`lower()` is not exactly Postgres `lower()`:** they agree for nearly all text, except Greek final sigma and Turkish dotted I (Python lowercases 'ΟΔΟΣ' to 'οδος' and 'İ' to 'i̇'); such a pair is then neither tracked nor flagged exact, which is the same gap as before for those letters.

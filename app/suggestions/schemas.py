@@ -127,6 +127,15 @@ class SuggestionApplication(BaseModel):
     status: ApplicationStatus
 
 
+class NearApplication(BaseModel):
+    """One of the caller's applications that might be the same job. A flag only."""
+
+    id: int
+    company: str
+    job_name: str
+    kind: Literal["exact", "near"]  # exact: an accept would link to it
+
+
 class SuggestionRead(BaseModel):
     id: int
     type: SuggestionType
@@ -143,6 +152,7 @@ class SuggestionRead(BaseModel):
     decided_at: datetime | None
     accepted_application_id: int | None
     application: SuggestionApplication | None
+    near: NearApplication | None = None  # filled by the list, for pending new jobs only
 
 
 class AcceptRead(SuggestionRead):

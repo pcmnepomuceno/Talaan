@@ -6,6 +6,12 @@ import type { Status } from "./types";
 export type SuggestionType = "new_application" | "status_change" | "discovered_job";
 export type SuggestionSource = "gmail_script" | "job_alert" | "discord" | "api";
 
+// One of the user's applications that might be the same job. A flag only: nothing is blocked or merged.
+export type NearApplication = { id: number; company: string; job_name: string };
+// An inbox flag also says which kind: "exact" is the application an accept would link to. (The import
+// preview's near has no kind, so it keeps NearApplication.)
+export type SuggestionNear = NearApplication & { kind: "exact" | "near" };
+
 export type Suggestion = {
   id: number;
   type: SuggestionType;
@@ -22,6 +28,7 @@ export type Suggestion = {
   decided_at: string | null;
   accepted_application_id: number | null;
   application: { id: number; company: string; job_name: string; status: Status } | null;
+  near: SuggestionNear | null; // set only on pending new_application and discovered_job list items
 };
 
 // The two 404 details of accept/dismiss. The backend defines the same values in app/suggestions/router.py

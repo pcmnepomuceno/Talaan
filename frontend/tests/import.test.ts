@@ -253,6 +253,22 @@ describe("ticks", () => {
   });
 });
 
+describe("might be the same", () => {
+  const near = { id: 9, company: "Acme Corp", job_name: "Backend Engineer" };
+
+  it("previewImport copies near onto the row", async () => {
+    reply(200, { results: [{ index: 0, tracked: false, repeat_of: null, near, errors: [] }] });
+    const [out] = await previewImport([one(GOOD)]);
+    expect(out.near).toEqual(near);
+  });
+
+  it("a near row starts unticked, and ticking it sends allow_duplicate false", () => {
+    const row = { ...one(GOOD), near };
+    expect(initialTick(row)).toBe(false);
+    expect(commitBody([row], [true]).items[0].allow_duplicate).toBe(false);
+  });
+});
+
 describe("requests", () => {
   it("the preview body has company, job_name and job_url only", () => {
     const rows = paste(GOOD, "A,B,saved,remote,,,").rows;
