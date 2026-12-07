@@ -36,11 +36,14 @@ type Props = {
 
 // Headers are shown as clipped React text only. Errors are fixed text: no cell value is ever repeated.
 export function ColumnStep({ head, body, mapping, mode, pick, onMapping, onMode, onPick, onNext, onBack }: Props) {
-  const errors = [
-    ...(mapping.includes("company") ? [] : ["Map a column to company."]),
-    ...(mapping.includes("job_name") ? [] : ["Map a column to job name."]),
-    ...SINGLE.filter((t) => mapping.filter((m) => m === t).length > 1).map((t) => `Only one column can be ${label(t)}.`),
-  ];
+  const errors =
+    head.length === 1
+      ? ["Only one column was found. Include the header row and paste again."]
+      : [
+          ...(mapping.includes("company") ? [] : ["Map a column to company."]),
+          ...(mapping.includes("job_name") ? [] : ["Map a column to job name."]),
+          ...SINGLE.filter((t) => mapping.filter((m) => m === t).length > 1).map((t) => `Only one column can be ${label(t)}.`),
+        ];
   const dates = mapping.includes("date_applied") ? dateOrder(columnCells(body, mapping, "date_applied")) : null;
   const ask = !!dates && !dates.order && !dates.conflict && dates.ambiguous > 0;
   const order = dates?.order ?? (ask && pick ? pick : undefined);

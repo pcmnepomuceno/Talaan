@@ -571,6 +571,14 @@ describe("column step", () => {
     expect(screen.getByText("Map a column to company.").closest('[role="alert"]')).not.toBeNull();
   });
 
+  it("a one-column paste says so, with no company or job name message, and blocks Next", async () => {
+    await pasteTable("Company\nAcme\nBeta");
+    expect(screen.getByText("Only one column was found. Include the header row and paste again.")).toBeTruthy();
+    expect(screen.queryByText("Map a column to job name.")).toBeNull();
+    expect(screen.queryByText("Map a column to company.")).toBeNull();
+    expect(nextButton().disabled).toBe(true);
+  });
+
   describe("work mode", () => {
     const NOMODE = `${H4}\nAcme Test Co,Engineer,applied,2026-06-10\nBeta Test Co,Designer,saved,`;
 
