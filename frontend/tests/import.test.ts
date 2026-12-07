@@ -798,6 +798,13 @@ describe("placeholder cells", () => {
     expect(initialTick(r)).toBe(true);
   });
 
+  it("reads a dash in the mode column as blank: on-site with the chip, not a bad mode", () => {
+    const r = run([line({ 5: "-" })]).rows[0];
+    expect(r.mode_of_work).toBe("on_site");
+    expect(r.modeDefaulted).toBe(true);
+    expect(r.errors.mode_of_work).toBeUndefined();
+  });
+
   it("reads a dash in a notes column as empty", () => {
     expect(run([line({ 6: "-" })]).rows[0].remarks).toBe("");
   });

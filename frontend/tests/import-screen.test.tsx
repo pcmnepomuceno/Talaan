@@ -240,6 +240,12 @@ describe("preview", () => {
     expect(screen.queryByText("Mode set to on-site")).toBeNull();
   });
 
+  it("a dash in the mode column is blank: on-site chip, no Choose a mode", async () => {
+    await toPreview("Acme Test Co,Engineer,applied,-,,2026-06-10,");
+    expect(screen.getByText("Mode set to on-site")).toBeTruthy();
+    expect(screen.queryByText("Mode: Choose a mode.")).toBeNull();
+  });
+
   it("Tick all valid rows ticks only rows with no error and no duplicate flag", async () => {
     preview = (b) => json(200, flags(b.items, { 1: { tracked: true } }));
     await toPreview(A, A, B, "Gamma Test Co,Dev,applied,remote,,,");
