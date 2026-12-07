@@ -155,6 +155,11 @@ withEnv(async ({ base, createInvite }) => {
   await inOrder();
   check("reload keeps the sort in the URL and the order", pathOf(page.url()) === sorted && JSON.stringify(await companies()) === wantOrder, pathOf(page.url()));
   check("reload: the controls read Company, A to Z", (await sortSelect.inputValue()) === "company" && (await page.getByRole("button", { name: "Sort direction: A to Z" }).isVisible()));
+  await page.goto(`${base}/applications?sort=company`);
+  await page.getByRole("button", { name: "Sort direction: A to Z" }).waitFor();
+  check("a URL with sort=company and no order reads Company, A to Z", (await sortSelect.inputValue()) === "company");
+  await page.goto(`${base}${sorted}`);
+  await inOrder();
   await page.setViewportSize({ width: 390, height: 844 });
   const dirBox = await page.getByRole("button", { name: /Sort direction/ }).boundingBox();
   const selBox = await sortSelect.boundingBox();

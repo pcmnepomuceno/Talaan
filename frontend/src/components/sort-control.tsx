@@ -3,13 +3,13 @@
 import { Button } from "./button";
 import { Select } from "./fields";
 import { useUrlChoice } from "./status-filter";
-import { type ListSort, SORT_KEYS, type SortKey } from "@/lib/types";
+import { type ListSort, NATURAL_ORDER, SORT_KEYS, type SortKey } from "@/lib/types";
 
-const KEYS: Record<SortKey, { label: string; natural: ListSort["order"]; asc: string; desc: string }> = {
-  date_applied: { label: "Date applied", natural: "desc", asc: "Oldest first", desc: "Newest first" },
-  updated_at: { label: "Last updated", natural: "desc", asc: "Oldest first", desc: "Newest first" },
-  company: { label: "Company", natural: "asc", asc: "A to Z", desc: "Z to A" },
-  status: { label: "Status", natural: "asc", asc: "Pipeline order", desc: "Reverse order" },
+const KEYS: Record<SortKey, { label: string; asc: string; desc: string }> = {
+  date_applied: { label: "Date applied", asc: "Oldest first", desc: "Newest first" },
+  updated_at: { label: "Last updated", asc: "Oldest first", desc: "Newest first" },
+  company: { label: "Company", asc: "A to Z", desc: "Z to A" },
+  status: { label: "Status", asc: "Pipeline order", desc: "Reverse order" },
 };
 
 // DESIGN.md 6.4: the "Sort by" select and a button that says (and flips) the direction. Choosing a key
@@ -21,7 +21,7 @@ export function SortControl({ value, onChange, className = "" }: { value: ListSo
   });
   const [sort, order] = chosen.split(":") as [SortKey, ListSort["order"]];
   const text = KEYS[sort][order];
-  const pick = (k: SortKey) => choose(`${k}:${KEYS[k].natural}`);
+  const pick = (k: SortKey) => choose(`${k}:${NATURAL_ORDER[k]}`);
   return (
     <div className={`flex items-end gap-2 ${className}`}>
       <Select label="Sort by" value={sort} onChange={(e) => pick(e.target.value as SortKey)} className="flex-1">

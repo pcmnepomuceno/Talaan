@@ -33,7 +33,7 @@ import {
   toInterviewPatchBody,
   toPatchBody,
 } from "./mappers";
-import { type AgendaInterview, type Application, type CalendarRange, DEFAULT_SORT, FOLLOW_UP, type Interview, type ListFilter, type ListRow, type ListSort, SORT_KEYS, STATUSES, type Status } from "./types";
+import { type AgendaInterview, type Application, type CalendarRange, DEFAULT_SORT, FOLLOW_UP, type Interview, type ListFilter, type ListRow, type ListSort, NATURAL_ORDER, SORT_KEYS, STATUSES, type Status } from "./types";
 
 export const PAGE_SIZE = 50;
 export const INTERVIEWS_LIMIT = 100;
@@ -56,18 +56,23 @@ export const parseStatus = (raw: string | null | undefined): Status | undefined 
 export const parseFilter = (raw: string | null | undefined): ListFilter | undefined =>
   raw === FOLLOW_UP ? raw : parseStatus(raw);
 
-/** The sort from a query string; an unknown or missing value means that part of the default. */
-export const parseSort = (sort: string | null | undefined, order: string | null | undefined): ListSort => ({
-  sort: SORT_KEYS.find((k) => k === sort) ?? DEFAULT_SORT.sort,
-  order: order === "asc" || order === "desc" ? order : DEFAULT_SORT.order,
-});
+/** The sort from a query string; an unknown key means the default, a missing or invalid order the key's natural direction. */
+export function parseSort(sort: string | null | undefined, order: string | null | undefined): ListSort {
+  const key = SORT_KEYS.find((k) => k === sort) ?? DEFAULT_SORT.sort;
+  return { sort: key, order: order === "asc" || order === "desc" ? order : NATURAL_ORDER[key] };
+}
 
-/** The query string every list, detail and form link carries ("" or "?..."); default values are left out. */
+/**
+ * The query string every list, detail and form link carries ("" or "?..."). `sort` is left out for date
+ * applied; `order` only when it is both the default (desc) and the key's natural direction, so it never
+ * writes a bare `?sort=company` for Z to A. A bare `?sort=company` only comes from an old or hand-typed
+ * link, and `parseSort` reads it as the key's natural direction (A to Z).
+ */
 export function listQs(filter?: ListFilter, { sort, order }: ListSort = DEFAULT_SORT): string {
   const q = new URLSearchParams();
   if (filter) q.set("status", filter);
   if (sort !== DEFAULT_SORT.sort) q.set("sort", sort);
-  if (order !== DEFAULT_SORT.order) q.set("order", order);
+  if (order !== DEFAULT_SORT.order || order !== NATURAL_ORDER[sort]) q.set("order", order);
   return q.size ? `?${q}` : "";
 }
 

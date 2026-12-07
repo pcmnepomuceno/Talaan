@@ -450,6 +450,30 @@ it("choosing Company replaces the URL, keeping the status", async () => {
   expect(replace).toHaveBeenCalledWith("/applications?status=applied&sort=company&order=asc");
 });
 
+it("a URL with sort=company and no order reads A to Z and requests asc", async () => {
+  setup(3);
+  search = "sort=company";
+  mount();
+  await screen.findByRole("list", { name: "Applications" });
+  expect(fake.calls[0].path).toBe("/applications?limit=50&offset=0&sort=company&order=asc");
+  expect(screen.getByRole("button", { name: "Sort direction: A to Z" })).toBeTruthy();
+});
+
+it("a late-landing first replace keeps Applied and Company, and flipping the direction builds from both", async () => {
+  setup(3);
+  const view = mount();
+  await screen.findByRole("list", { name: "Applications" });
+  const statusBox = () => screen.getByRole("combobox", { name: "Status" }) as HTMLSelectElement;
+  await userEvent.selectOptions(statusBox(), "applied");
+  await userEvent.selectOptions(sortSelect()!, "company");
+  search = "status=applied"; // only the first replace has landed
+  view.rerender(ui());
+  expect(statusBox().value).toBe("applied");
+  expect((sortSelect() as HTMLSelectElement).value).toBe("company");
+  await userEvent.click(screen.getByRole("button", { name: "Sort direction: A to Z" }));
+  expect(replace).toHaveBeenLastCalledWith("/applications?status=applied&sort=company&order=desc");
+});
+
 it("changing the status keeps the sort", async () => {
   setup(3);
   search = "sort=company&order=asc";

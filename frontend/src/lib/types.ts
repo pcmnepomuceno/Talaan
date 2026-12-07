@@ -76,6 +76,8 @@ export const SORT_KEYS = ["date_applied", "updated_at", "company", "status"] as 
 export type SortKey = (typeof SORT_KEYS)[number];
 export type ListSort = { sort: SortKey; order: "asc" | "desc" };
 export const DEFAULT_SORT: ListSort = { sort: "date_applied", order: "desc" };
+// The direction each key starts in; a URL with a sort but no order means this.
+export const NATURAL_ORDER: Record<SortKey, ListSort["order"]> = { date_applied: "desc", updated_at: "desc", company: "asc", status: "asc" };
 
 export type Interview = {
   id: number;
