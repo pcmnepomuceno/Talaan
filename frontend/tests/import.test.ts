@@ -129,12 +129,13 @@ describe("rows", () => {
 
   it.each([
     ["2026-06-10", true],
-    ["2026-6-10", false],
+    ["2026-6-10", true],
+    ["2026-6-1", true],
     ["10/06/2026", false],
     ["2026-02-30", false],
     ["2026-13-01", false],
     ["June 10", false],
-  ])("date %s is strict YYYY-MM-DD and a real day: %s", (d, ok) => {
+  ])("date %s reads as a real YYYY-MM-DD day: %s", (d, ok) => {
     expect(one(`A,B,applied,remote,,${d},`).errors.date_applied === undefined).toBe(ok);
   });
 

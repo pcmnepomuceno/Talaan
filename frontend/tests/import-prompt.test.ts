@@ -15,6 +15,10 @@ it("names the six columns", () => {
   for (const c of ["company", "job title", "status", "date applied", "link", "notes"]) expect(IMPORT_PROMPT).toContain(c);
 });
 
+it("asks for ISO dates", () => {
+  expect(IMPORT_PROMPT).toContain("YYYY-MM-DD");
+});
+
 it("is short and does not embed the contract constants", () => {
   expect(IMPORT_PROMPT.split(/\s+/).length).toBeLessThan(70);
   expect(IMPORT_PROMPT).not.toContain(IMPORT_HEADER);

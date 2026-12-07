@@ -88,6 +88,7 @@ Talaan must be usable on desktop and mobile. The later Vercel frontend is respon
 - Hardening: a retry after a lost import commit response creates the rows sent with `allow_duplicate` a second time (rows not forced are skipped as tracked); this is mitigated by the message only, not by logic: the banner says to check Applications first on status 0, 502, 503 or 504, and the retry itself is unchanged. Re-run the preview before a retry. Found in the import review.
 - Hardening: in-app navigation (the AppBar back arrow, the main nav) does not warn about an edited import preview; only reloading or closing the tab does, and the screen says so. Found in the import review.
 - Hardening: check the kept-row count (200 cap) when leaving the column step, not after the status step. Found in the PR 55 review.
+- Hardening: wider date patterns (two-digit years, dates with no year, "10-Jun-26") if real pastes need them. Found in the PR 55 review.
 - Hardening: a Markdown row without a closing pipe loses an empty last cell, and an escaped `\|` splits a cell. Found in the PR 55 review.
 - Hardening: the import date pattern accepts mixed separators such as 2026-06/10. Found in the PR 55 review.
 - Hardening: a Sheets or Excel copy with a title line first is read as a comma paste, because tabs are detected from the first non-blank line only; the column step then shows one column. Found in the PR 55 review.

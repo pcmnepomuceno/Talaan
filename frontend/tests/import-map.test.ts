@@ -177,7 +177,12 @@ describe("parseDate", () => {
     expect(parseDate("03/04/2026", "mdy")).toBe("2026-03-04");
   });
 
-  it.each(["Oct 14", "14/10/26", "2026-02-30", "31/02/2026", "garbage", ""])("gives null for %s", (s) => {
+  it("reads a one-digit month or day after a four-digit year", () => {
+    expect(parseDate("2026-6-1")).toBe("2026-06-01");
+    expect(parseDate("2026-06-1")).toBe("2026-06-01");
+  });
+
+  it.each(["Oct 14", "14/10/26", "6/10/26", "Jun 10", "2026-02-30", "31/02/2026", "garbage", ""])("gives null for %s", (s) => {
     expect(parseDate(s)).toBeNull();
   });
 });

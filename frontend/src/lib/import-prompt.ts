@@ -8,4 +8,4 @@ export const IMPORT_MODE_LIST = "on_site,hybrid,remote";
 
 // The prompt the user copies into their AI chat.
 export const IMPORT_PROMPT =
-  "Make a table of my job applications, one row per application, with columns: company, job title, status, date applied, link, notes. Use my emails or this chat, and leave a cell empty when you don't know. Reply with just the table, or a new Google Sheet if you can.";
+  "Make a table of my job applications, one row per application, with columns: company, job title, status, date applied, link, notes. Write date applied as YYYY-MM-DD. Use my emails or this chat, and leave a cell empty when you don't know. Reply with just the table, or a new Google Sheet if you can.";
