@@ -38,7 +38,7 @@ type Props = {
 export function ColumnStep({ head, body, mapping, mode, pick, onMapping, onMode, onPick, onNext, onBack }: Props) {
   const errors =
     head.length === 1
-      ? ["Only one column was found. Include the header row and paste again."]
+      ? ["Only one column was found. Paste a table with separate company and job name columns, with a header row."]
       : [
           ...(mapping.includes("company") ? [] : ["Map a column to company."]),
           ...(mapping.includes("job_name") ? [] : ["Map a column to job name."]),

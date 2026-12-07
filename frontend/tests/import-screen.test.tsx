@@ -573,7 +573,7 @@ describe("column step", () => {
 
   it("a one-column paste says so, with no company or job name message, and blocks Next", async () => {
     await pasteTable("Company\nAcme\nBeta");
-    expect(screen.getByText("Only one column was found. Include the header row and paste again.")).toBeTruthy();
+    expect(screen.getByText("Only one column was found. Paste a table with separate company and job name columns, with a header row.")).toBeTruthy();
     expect(screen.queryByText("Map a column to job name.")).toBeNull();
     expect(screen.queryByText("Map a column to company.")).toBeNull();
     expect(nextButton().disabled).toBe(true);
