@@ -22,7 +22,7 @@ from app.auth import rate_limit
 from app.auth.dependencies import get_current_user
 from app.database import get_db
 from app.imports.schemas import ImportRow, PreviewRow
-from app.suggestions.matching import is_tracked
+from app.suggestions.matching import is_tracked, near_index, near_match
 from app.suggestions.router import read_items, rejected_fields
 from app.users.models import User
 
@@ -122,9 +122,19 @@ def preview(
 ) -> dict:
     rows, errors = _validate(PreviewRow, items)
     flags = _classify(db, user_id, rows)
+    index = near_index(db, user_id)  # once per request, not per row
     return {
         "results": [
-            {"index": i, "tracked": t, "repeat_of": rep, "errors": errors[i]}
+            {
+                "index": i,
+                "tracked": t,
+                "repeat_of": rep,
+                "errors": errors[i],
+                # A flag only; the commit never computes it, so it cannot block.
+                "near": None
+                if rows[i] is None or t or rep is not None
+                else near_match(index, rows[i].company, rows[i].job_name),
+            }
             for i, (t, rep) in enumerate(flags)
         ]
     }

@@ -372,3 +372,12 @@ def test_a_413_and_a_bad_shape_count_against_the_limit(client, db, me):
     )
     assert client.post(COMMIT, json=[row()]).status_code == 422
     assert db.query(RateLimitEvent).count() == 2
+
+
+def test_near_row_is_created_without_allow_duplicate(client, db, me):
+    # "Might be the same" is a flag only: the commit never skips a near row.
+    add_app(db, me, company="Acme Inc", job_name="Engineer 1")
+    r = post(client, [row(1, company="Acme Corporation")])
+    assert r.status_code == 200, r.text
+    assert r.json()["created"] == 1
+    assert count(db, me) == 2
