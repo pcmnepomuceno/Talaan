@@ -26,10 +26,11 @@ const LOOKUP = new Map<string, Target>(
 );
 
 // The first column to claim a single-valued field wins; later ones are ignored. remarks and source repeat.
+// A raw # or ? in a header ("Job #", "Applied?") marks a counter or a question, so it gets no guess.
 export function guessColumns(head: string[]): Target[] {
   const taken = new Set<Target>();
   return head.map((name) => {
-    const t = LOOKUP.get(normHeader(name)) ?? "ignore";
+    const t = /[#?]/.test(name) ? "ignore" : LOOKUP.get(normHeader(name)) ?? "ignore";
     if (t === "ignore" || t === "remarks" || t === "source") return t;
     if (taken.has(t)) return "ignore";
     taken.add(t);

@@ -35,6 +35,14 @@ describe("guessColumns", () => {
     expect(guessColumns([h])).toEqual(["ignore"]);
   });
 
+  it.each(["Job #", "Company #", "Applied?", "#"])("ignores %s (a # or ? marks a counter or a question)", (h) => {
+    expect(guessColumns([h])).toEqual(["ignore"]);
+  });
+
+  it("keeps the real name column when a counter sits beside it", () => {
+    expect(guessColumns(["Job #", "Job Title"])).toEqual(["ignore", "job_name"]);
+  });
+
   it("does not match on a substring", () => {
     expect(guessColumns(["Company HQ address"])).toEqual(["ignore"]);
   });
