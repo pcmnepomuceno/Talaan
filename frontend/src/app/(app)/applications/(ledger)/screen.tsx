@@ -10,7 +10,7 @@ import { EmptyState } from "@/components/empty-state";
 import { Icon } from "@/components/icon";
 import { LoadError } from "@/components/load-error";
 import { SortControl } from "@/components/sort-control";
-import { type Filter, StatusFilter } from "@/components/status-filter";
+import { type Filter, StatusFilter, useUrlChoice } from "@/components/status-filter";
 import { ApplicationRow, LedgerSheet, LedgerSkeleton } from "@/components/ledger";
 import { useToast } from "@/components/toast";
 import { WakingUp } from "@/components/waking-up";
@@ -68,8 +68,13 @@ export function ApplicationsScreen({ children }: { children: ReactNode }) {
 
   const base = hasDetail ? `/applications/${id}` : "/applications";
   const showAll = `${base}${listQs(undefined, sort)}`;
-  const onFilter = (f: Filter) => router.replace(`${base}${listQs(f === "all" ? undefined : f, sort)}`);
-  const onSort = (s: ListSort) => router.replace(`${base}${listQs(status, s)}`);
+  // Each control builds its URL from the other's last pick, not the URL: a replace that has not landed yet must not be undone.
+  const [chosenQs, chooseQs] = useUrlChoice(qs, (q) => router.replace(`${base}${q}`));
+  const onFilter = (f: Filter) => {
+    const chosen = new URLSearchParams(chosenQs);
+    chooseQs(listQs(f === "all" ? undefined : f, parseSort(chosen.get("sort"), chosen.get("order"))));
+  };
+  const onSort = (s: ListSort) => chooseQs(listQs(parseFilter(new URLSearchParams(chosenQs).get("status")), s));
 
   async function confirmDelete() {
     if (!ready) return;

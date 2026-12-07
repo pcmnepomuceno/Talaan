@@ -517,3 +517,49 @@ it("under a status sort a status change drops the list on screen, and it is refe
   await waitFor(() => expect(gets()).toBe(before + 1));
   await waitFor(() => expect(result.current.view.kind === "ready" && result.current.view.items.find((a) => a.id === 1)?.status).toBe("offered"));
 });
+
+// ---- the two controls build their URLs from the last picked values (replace does not update `search` here) ----
+const statusSelect = () => screen.getByRole("combobox", { name: "Status" });
+const FINAL = "/applications?status=applied&sort=company&order=asc";
+
+it("picking a status, then a sort before the first replace lands, keeps both", async () => {
+  setup(3);
+  mount();
+  await screen.findByRole("list", { name: "Applications" });
+  await userEvent.selectOptions(statusSelect(), "applied");
+  await userEvent.selectOptions(sortSelect()!, "company");
+  expect(replace).toHaveBeenLastCalledWith(FINAL);
+});
+
+it("picking a sort, then a status before the first replace lands, keeps both", async () => {
+  setup(3);
+  mount();
+  await screen.findByRole("list", { name: "Applications" });
+  await userEvent.selectOptions(sortSelect()!, "company");
+  await userEvent.selectOptions(statusSelect(), "applied");
+  expect(replace).toHaveBeenLastCalledWith(FINAL);
+});
+
+it("a late-landing first replace keeps both choices, and the next pick builds from both", async () => {
+  setup(3);
+  const view = mount();
+  await screen.findByRole("list", { name: "Applications" });
+  await userEvent.selectOptions(statusSelect(), "applied");
+  await userEvent.selectOptions(sortSelect()!, "company");
+  search = "status=applied"; // only the first replace has landed
+  view.rerender(ui());
+  expect((statusSelect() as HTMLSelectElement).value).toBe("applied");
+  expect((sortSelect() as HTMLSelectElement).value).toBe("company");
+  await userEvent.selectOptions(statusSelect(), "screening");
+  expect(replace).toHaveBeenLastCalledWith("/applications?status=screening&sort=company&order=asc");
+});
+
+it("after an outside URL change (Back, a link), the next pick builds from the new URL", async () => {
+  setup(3);
+  const view = mount();
+  await screen.findByRole("list", { name: "Applications" });
+  search = "sort=updated_at";
+  view.rerender(ui());
+  await userEvent.selectOptions(statusSelect(), "applied");
+  expect(replace).toHaveBeenLastCalledWith("/applications?status=applied&sort=updated_at");
+});
