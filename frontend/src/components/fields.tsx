@@ -8,7 +8,8 @@ import { Icon } from "./icon";
 // `required` shows "Required" and sets aria-required. TextField and Textarea do not set the native
 // attribute (no browser validation popups); Select does, so an empty placeholder value is invalid.
 // `className` goes on the outer wrapper (the layout child), not the native control.
-type FieldProps = { label: string; helper?: string; error?: string; required?: boolean };
+// `alert` makes the error element role="alert" (opt-in, for errors that appear while the user is elsewhere).
+type FieldProps = { label: string; helper?: string; error?: string; required?: boolean; alert?: boolean };
 
 function Field({
   id,
@@ -16,6 +17,7 @@ function Field({
   required,
   helper,
   error,
+  alert,
   className,
   children,
 }: FieldProps & { id: string; className: string; children: ReactNode }) {
@@ -34,7 +36,7 @@ function Field({
         </p>
       )}
       {error && (
-        <p id={`${id}-error`} className="flex gap-1 text-caption text-error-text">
+        <p id={`${id}-error`} role={alert ? "alert" : undefined} className="flex gap-1 text-caption text-error-text">
           <Icon name="error" size={20} />
           <span className="min-w-0">{error}</span>
         </p>
@@ -84,6 +86,7 @@ export function TextField({
   label,
   helper,
   error,
+  alert,
   required,
   prefix,
   suffix,
@@ -93,7 +96,7 @@ export function TextField({
 }: TextFieldProps) {
   const fid = useFieldId(id);
   return (
-    <Field id={fid} label={label} required={required} helper={helper} error={error} className={className}>
+    <Field id={fid} label={label} required={required} helper={helper} error={error} alert={alert} className={className}>
       <div
         className={`flex items-center gap-2 px-4 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:-outline-offset-1 has-[input:focus-visible]:outline-primary ${box(error, props.disabled)}`}
       >
@@ -136,6 +139,7 @@ export function Textarea({
   label,
   helper,
   error,
+  alert,
   required,
   id,
   className = "",
@@ -143,7 +147,7 @@ export function Textarea({
 }: FieldProps & ComponentProps<"textarea">) {
   const fid = useFieldId(id);
   return (
-    <Field id={fid} label={label} required={required} helper={helper} error={error} className={className}>
+    <Field id={fid} label={label} required={required} helper={helper} error={error} alert={alert} className={className}>
       <textarea
         rows={4}
         {...props}
@@ -161,6 +165,7 @@ export function Select({
   label,
   helper,
   error,
+  alert,
   required,
   placeholder,
   id,
@@ -170,7 +175,7 @@ export function Select({
 }: FieldProps & ComponentProps<"select"> & { placeholder?: string }) {
   const fid = useFieldId(id);
   return (
-    <Field id={fid} label={label} required={required} helper={helper} error={error} className={className}>
+    <Field id={fid} label={label} required={required} helper={helper} error={error} alert={alert} className={className}>
       <div className="relative">
         <select
           {...props}

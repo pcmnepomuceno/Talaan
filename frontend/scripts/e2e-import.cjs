@@ -2,9 +2,10 @@
 //
 //   NODE_PATH=<dir containing playwright> PW_CHROMIUM=<matching chrome> E2E_API_PORT=8100 E2E_WEB_PORT=3100 node scripts/e2e-import.cjs
 //
-// scripts/local-env.cjs does the setup and the teardown (*_test database only). The CSV is synthetic
-// (example.test URLs): it has a quoted comma, a row with no status, a row with a bad date and a duplicate
-// by URL. Shots go to frontend/.screenshots/import/ (gitignored). Exit code 1 on any FAIL.
+// scripts/local-env.cjs does the setup and the teardown (*_test database only). The paste is a synthetic TSV
+// (example.test URLs) with custom headers: a comma in a cell, a blank status and a long status word that has no guess
+// (both picked by hand on the status step), a numeric date that needs the day/month answer, a duplicate by URL and a
+// header over 60 characters. Shots go to frontend/.screenshots/import/ (gitignored). Exit code 1 on any FAIL.
 // Default the ports before local-env is loaded, so unset variables can never start the API on :8000 or next dev on :3000.
 process.env.E2E_API_PORT ??= "8100";
 process.env.E2E_WEB_PORT ??= "3100";
@@ -26,13 +27,31 @@ withEnv(async ({ base, createInvite }) => {
   const email = `import-e2e-${stamp}@example.ph`;
   const password = "Passw0rd!e2e";
   const url = (n) => `https://jobs.example.test/e2e/${stamp}/${n}`;
-  const csv = [
-    "company,job_name,status,mode_of_work,job_url,date_applied,remarks",
-    `Acme E2E Co,Engineer,applied,remote,${url(1)},2026-06-10,"Source: LinkedIn, easy apply"`,
-    `Beta E2E Co,Designer,,hybrid,${url(2)},2026-06-11,`,
-    `Gamma E2E Co,Analyst,applied,on_site,${url(3)},10/06/2026,`,
-    `Delta E2E Co,Engineer again,applied,remote,${url(1)},2026-06-12,`,
+  const LONG = "Anything the recruiter said about the whole hiring process, the team and what comes next after this";
+  const WORD = "Waiting on the hiring manager's decision about the second stage"; // no guess: picked by hand
+  const WORD_LABEL = `${WORD.slice(0, 40)}...`;
+  const cols = (...c) => c.join("\t");
+  const tsv = [
+    cols("Company", "Role", "Application Status", "Applied On", "Platform", "Link", LONG),
+    cols("Acme E2E Co", "Engineer", "Submitted", "2026-06-10", "LinkedIn, easy apply", url(1), "x"),
+    cols("Beta E2E Co", "Designer", "", "2026-06-11", "", url(2), "x"),
+    cols("Gamma E2E Co", "Analyst", WORD, "10/06/2026", "", url(3), "x"),
+    cols("Delta E2E Co", "Engineer again", "Submitted", "2026-06-12", "", url(1), "x"),
   ].join("\n");
+  const NEXT = { name: "Next", exact: true };
+  // Paste -> Next -> columns (day/month answered) -> Next -> statuses (the two unguessed words picked) -> Next -> preview.
+  const toPreview = async (page) => {
+    await page.getByLabel("Pasted table").fill(tsv);
+    await page.getByRole("button", NEXT).click();
+    await page.getByRole("heading", { name: "Match the columns", level: 1 }).waitFor();
+    await page.getByLabel("Dates like 03/04/2026 are").selectOption("dmy");
+    await page.getByRole("button", NEXT).click();
+    await page.getByRole("heading", { name: "Match the statuses", level: 1 }).waitFor();
+    await page.getByLabel("(blank)", { exact: true }).selectOption("applied");
+    await page.getByLabel(WORD_LABEL, { exact: true }).selectOption("screening");
+    await page.getByRole("button", NEXT).click();
+    await page.getByText(/of 4 rows ticked/).waitFor();
+  };
   const browser = await chromium.launch(chromiumOptions());
   try {
     const page = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
@@ -55,15 +74,44 @@ withEnv(async ({ base, createInvite }) => {
     await page.waitForURL(/\/import$/);
     check("Account links to /import", await page.getByRole("heading", { name: "Import applications", level: 1 }).isVisible());
 
-    // 3. Paste and preview
-    await page.getByLabel("Pasted CSV").fill(csv);
+    // 3. Paste, match the columns, match the statuses, preview
+    await page.getByLabel("Pasted table").fill(tsv);
     await shot("1-paste");
-    await page.getByRole("button", { name: "Preview" }).click();
+    await page.getByRole("button", NEXT).click();
+    await page.getByRole("heading", { name: "Match the columns", level: 1 }).waitFor();
+    check("columns: the long header is clipped", (await page.getByLabel(`${LONG.slice(0, 40)}...`).count()) === 1);
+    check("columns: Next waits for the day/month answer", await page.getByRole("button", NEXT).isDisabled());
+    await page.setViewportSize({ width: 375, height: 800 });
+    check("375 px columns step: no sideways scroll", await page.evaluate(() => document.documentElement.scrollWidth <= 375));
+    await shot("1b-columns-375");
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.getByLabel("Dates like 03/04/2026 are").selectOption("dmy");
+    await shot("1c-columns");
+    await page.getByRole("button", NEXT).click();
+    await page.getByRole("heading", { name: "Match the statuses", level: 1 }).waitFor();
+    check("statuses: three words, each with a select", (await page.getByRole("combobox").count()) === 3);
+    check("statuses: Submitted is guessed as Applied", (await page.getByLabel("Submitted", { exact: true }).inputValue()) === "applied");
+    check("statuses: the long word has no guess and is clipped", (await page.getByLabel(WORD_LABEL, { exact: true }).inputValue()) === "");
+    check("statuses: Submitted is kept in remarks by default", await page.getByRole("checkbox", { name: 'Keep "Submitted" in remarks' }).isChecked());
+    check("statuses: no keep box for (blank)", (await page.getByRole("checkbox", { name: /\(blank\)/ }).count()) === 0);
+    check("statuses: Next waits for the words picked by hand", await page.getByRole("button", NEXT).isDisabled());
+    check("statuses: the whole long word is never shown", (await page.getByText(WORD, { exact: false }).count()) === 0);
+    await page.setViewportSize({ width: 375, height: 800 });
+    check("375 px statuses step: no sideways scroll", await page.evaluate(() => document.documentElement.scrollWidth <= 375));
+    await shot("1d-statuses-375");
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.getByLabel("(blank)", { exact: true }).selectOption("applied");
+    await page.getByLabel(WORD_LABEL, { exact: true }).selectOption("screening");
+    check("statuses: Next is enabled once every word has a status", await page.getByRole("button", NEXT).isEnabled());
+    await shot("1e-statuses");
+    await page.getByRole("button", NEXT).click();
     await page.getByText(/of 4 rows ticked/).waitFor();
-    check("preview: 1 of 4 rows ticked at first", await page.getByText("1 of 4 rows ticked").isVisible());
-    check("preview: two rows need a fix", (await page.getByText("Needs fix", { exact: true }).count()) === 2);
+    check("preview: 3 of 4 rows ticked at first", await page.getByText("3 of 4 rows ticked").isVisible());
+    check("preview: no row needs a fix", (await page.getByText("Needs fix", { exact: true }).count()) === 0);
     check("preview: the duplicate URL is a repeat of row 1", await page.getByText("Repeated in paste (row 1)").isVisible());
-    check("preview: the import is allowed (row 1 is valid)", await page.getByRole("button", { name: "Import 1 application", exact: true }).isEnabled());
+    check("preview: the import is allowed", await page.getByRole("button", { name: "Import 3 applications", exact: true }).isEnabled());
+    check("day/month answer read row 3 as 10 June", (await page.getByLabel("Date applied, row 3", { exact: true }).inputValue()) === "2026-06-10");
+    check("the word picked by hand shows as Screening on row 3", (await page.getByLabel("Status, row 3", { exact: true }).inputValue()) === "screening");
     check("desktop: no sideways scroll", await noSideScroll());
     const tops = await page.evaluate(() => [...document.querySelector("main select").closest("li").querySelectorAll("select, input[type=date]")].map((e) => Math.round(e.getBoundingClientRect().top)));
     check("desktop: status, mode and date sit side by side", Math.max(...tops) - Math.min(...tops) <= 4, `tops ${tops}`);
@@ -73,12 +121,14 @@ withEnv(async ({ base, createInvite }) => {
     await shot("3-preview-375");
     await page.setViewportSize({ width: 1280, height: 900 });
 
-    // 4. Fix the two rows in place, then tick all valid rows
-    await page.getByLabel("Status, row 2", { exact: true }).selectOption("applied");
-    await page.getByLabel("Date applied, row 3", { exact: true }).fill("2026-06-10");
-    check("fixed rows lose Needs fix", (await page.getByText("Needs fix", { exact: true }).count()) === 0);
+    // 4. Back to the statuses keeps the picks, then forward and import
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+    await page.getByRole("heading", { name: "Match the statuses", level: 1 }).waitFor();
+    check("back to statuses keeps the pick made by hand", (await page.getByLabel(WORD_LABEL, { exact: true }).inputValue()) === "screening");
+    await page.getByRole("button", NEXT).click();
+    await page.getByText("3 of 4 rows ticked").waitFor();
     await page.getByRole("button", { name: "Tick all valid rows" }).click();
-    check("3 of 4 rows ticked (the repeat stays unticked)", await page.getByText("3 of 4 rows ticked").isVisible());
+    check("still 3 of 4 rows ticked (the repeat stays unticked)", await page.getByText("3 of 4 rows ticked").isVisible());
     await page.getByRole("button", { name: "Import 3 applications", exact: true }).click();
     check("result: created 3", await page.getByText("Created 3 applications.").waitFor().then(() => true));
     await shot("4-result");
@@ -92,14 +142,12 @@ withEnv(async ({ base, createInvite }) => {
     }
     check("the repeat row was not saved", (await page.getByText("Delta E2E Co").count()) === 0);
     await page.getByText("Acme E2E Co").first().click();
-    check("remarks keep the comma", await page.getByText("Source: LinkedIn, easy apply").first().waitFor().then(() => true, () => false));
+    check("remarks keep the comma and the kept status word", await page.getByText("Source: LinkedIn, easy apply. Status: Submitted").first().waitFor().then(() => true, () => false));
     await shot("6-detail");
 
     // 6. Paste the same CSV again: every row is already tracked
     await page.goto(`${base}/import`);
-    await page.getByLabel("Pasted CSV").fill(csv);
-    await page.getByRole("button", { name: "Preview" }).click();
-    await page.getByText(/of 4 rows ticked/).waitFor();
+    await toPreview(page);
     check("re-paste: all 4 rows say Already tracked", (await page.getByText("Already tracked", { exact: true }).count()) === 4);
     check("re-paste: none is ticked", await page.getByText("0 of 4 rows ticked").isVisible());
     check("web storage stays empty", await page.evaluate(() => localStorage.length === 0 && sessionStorage.length === 0));

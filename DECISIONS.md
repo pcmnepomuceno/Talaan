@@ -897,3 +897,27 @@
 - **No new dependency, no migration:** the CSV reader is about forty lines, and the existing columns, the `(created_by, job_url_key)` index and the suggestions matching cover the duplicate check.
 - **Known limitation:** the preview and the commit run one duplicate query per row (at most 200), which is fine at this size; a bulk query is the upgrade if it shows up in timings.
 - **Rejected:** importing through the inbox; a JSON import (the CSV is what an AI chat produces reliably); a token scope for import (it would let a leaked script token create applications); sending remarks and dates with the preview; mapping synonyms such as "Under review" to a status.
+
+---
+
+# Decision: Import guesses the mapping, the user confirms it once
+- **Date:** 2026-12-06
+- **Decision:** the import now accepts the table as the user has it (Sheets, Excel, a CSV, or an AI chat's table) and guesses how it maps to our fields. The user confirms the columns and the status words once each, and the browser sends normalized rows to the same preview and commit routes. This supersedes the "No guessing" bullet and the "mapping synonyms" rejection of "Import with preview"; both stay as written there.
+- **Formats:** the browser reads comma, tab and Markdown pipe tables. A pipe table needs a separator row, otherwise a paste whose line starts with `|` stays a comma or tab table.
+- **Columns:** guessed from an exact alias list on the normalized header (lowercase, punctuation to one space), never a substring, so "Latest Update Date" stays ignored. The user confirms every column in a column step; company and job name are required and a single-valued field cannot be mapped twice.
+- **Statuses:** a synonym map, one interview rule and one rejected rule give a guess for each distinct status word. The user confirms each word once, with no per-row status fixes, and can keep the original word in the remarks as "Status: X".
+- **Dates:** read from ISO, month names and ordinals. A numeric date is read only when it is unambiguous, by the column's settled order (a value with a part above 12 settles it when no value contradicts it), or after one question per column.
+- **Skipped and flagged rows:** rows with no company or role are skipped, and so is every row from a Markdown heading row on; both are counted in one line. A job name of digits only is a per-row error (a summary count). A row that leaves every mapped field other than company and job name empty starts unticked with a chip; this applies only when such fields are mapped.
+- **Defaults:** a missing mode, status or date column is answered once for every row, in the column or status step.
+- **Unchanged:** the API, its limits, the 2000-application cap and the preview's identity-only body. `IMPORT_HEADER`, `IMPORT_STATUS_LIST` and `IMPORT_MODE_LIST` stay as the contract anchors with the API enums, but the prompt no longer embeds them. The prompt is short and asks for a plain table.
+- **Rejected:** LLM calls to map the columns; server-side fuzzy matching; saving mappings between sessions.
+
+---
+
+# Decision: Import reads placeholders as empty and never quotes in a pipe table
+- **Date:** 2026-12-07
+- **Decision:** four rules for the import parser, from the PR 55 review. They refine "Import guesses the mapping, the user confirms it once"; that entry stays as written.
+- **Pipe tables never quote:** a double quote in a pipe cell is a literal character, since Markdown has no quoting, and an unclosed quote could otherwise merge rows silently. Comma and tab pastes keep their quote rules.
+- **Placeholder cells:** a cell with no letter or digit (such as `-`, `—` or `?`) or equal to "n/a" in any case is read as empty in every column, company and job name included, so such a row is skipped as junk instead of imported as a company called "N/A". A status of "N/A" therefore joins the blank status word (pinned by a test); a lone dash already did. Alternative considered: apply it to every column except company and job name; rejected because a placeholder company or job name cannot be renamed in the preview.
+- **Joined remarks:** remarks columns, "Source:" columns and a kept status word are cut to 5,000 code points, never splitting a surrogate pair, and the card shows a "Notes shortened" chip. Before, such a row was stuck on Needs fix because remarks cannot be edited in the preview.
+- **One column:** a paste with only one column stops at the column step with "Only one column was found. Paste a table with separate company and job name columns, with a header row."; delimiter detection is unchanged (smarter tab detection is deferred in the ROADMAP).

@@ -238,3 +238,26 @@ it.each(Object.entries(ariaFields))("%s keeps the error styling when disabled", 
   expect(box!.classList.contains("bg-error-bg")).toBe(true);
   expect(control().getAttribute("aria-invalid")).toBe("true");
 });
+
+// `alert` is ours (role="alert" on the error); it must not leak onto the native control.
+describe.each([
+  ["Select", (p: Record<string, unknown>) => (
+    <Select label="Field" {...p}>
+      <option value="a">A</option>
+    </Select>
+  )],
+  ["Textarea", (p: Record<string, unknown>) => <Textarea label="Field" {...p} />],
+])("%s alert prop", (_, F) => {
+  it("announces the error and does not reach the native element", () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      render(<F alert error="Bad" />);
+      const logged = spy.mock.calls.map((c) => c.join(" ")).join("\n");
+      expect(logged).not.toContain("alert");
+      expect(screen.getByRole("alert").textContent).toBe("Bad");
+      expect(control().hasAttribute("alert")).toBe(false);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});

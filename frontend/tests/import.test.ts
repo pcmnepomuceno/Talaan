@@ -1,24 +1,45 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../src/lib/http";
+import { guessColumns, type Target } from "../src/lib/import-map";
 import {
+  buildRows,
   commitBody,
   commitImport,
   importErrorMessage,
   initialTick,
   MAX_BYTES,
   MAX_ROWS,
-  parsePaste,
+  clip,
   previewBody,
   previewImport,
+  readPaste,
   rowIssues,
+  statusWords,
   validateRow,
+  type ImportRow,
+  type StatusChoice,
 } from "../src/lib/import";
+import { asCsv, asPipe, asTsv, asTsvNoHeading, DATA_ROWS, importSheet } from "./fixtures/import-sheet";
 
 const TODAY = "2026-06-15";
 const NOW = Date.UTC(2026, 5, 15, 2, 0); // 10:00 in Manila
 const HEADER = "company,job_name,status,mode_of_work,job_url,date_applied,remarks";
 const GOOD = "Acme Test Co,Engineer,applied,remote,https://jobs.example.test/1,2026-06-10,Source: LinkedIn";
+// What the screen does on Next, in one call: read, guess the columns, accept every status guess, build the rows.
+function parsePaste(text: string, now: number = Date.now()) {
+  const fail = (error: string) => ({ rows: [] as ImportRow[], unknownColumns: [] as string[], error, skipped: 0 });
+  const read = readPaste(text);
+  if ("error" in read) return fail(read.error);
+  const { head, body } = read;
+  const mapping = guessColumns(head);
+  const choices: Record<string, StatusChoice> = {};
+  for (const w of statusWords(head, body, mapping)) if (w.guess) choices[w.key] = { status: w.guess, keepWord: false };
+  const built = buildRows(head, body, mapping, choices, {}, now);
+  if ("error" in built) return fail(built.error);
+  const unknownColumns = head.flatMap((h, i) => (mapping[i] === "ignore" && h.trim() ? [clip(h.trim().toLowerCase())] : []));
+  return { rows: built.rows, unknownColumns, error: null as string | null, skipped: built.skipped };
+}
 const paste = (...lines: string[]) => parsePaste([HEADER, ...lines].join("\n"), NOW);
 const one = (line: string) => paste(line).rows[0];
 
@@ -41,8 +62,8 @@ describe("header mapping", () => {
   });
 
   it("is a paste-level error when company or job_name is missing, naming the column", () => {
-    expect(parsePaste("job_name,status\nEngineer,applied", NOW).error).toContain("company");
-    expect(parsePaste("company,status\nAcme Test Co,applied", NOW).error).toContain("job_name");
+    expect(parsePaste("job_name,status\nEngineer,applied", NOW).error).toBe("Map a column to company and one to job name.");
+    expect(parsePaste("company,status\nAcme Test Co,applied", NOW).error).toBe("Map a column to company and one to job name.");
   });
 
   it("is an error for empty input and for a header with no rows", () => {
@@ -58,9 +79,10 @@ describe("rows", () => {
     expect(r).toMatchObject({ status: "applied", mode_of_work: "remote", modeDefaulted: false, remarks: "Source: LinkedIn" });
   });
 
-  it("lowercases and trims status and mode, no synonyms", () => {
+  it("reads a status in common spellings; an unknown word and a blank one are a per-row fix", () => {
     expect(one("A,B, Applied , REMOTE ,,2026-06-10,").errors).toEqual({});
-    expect(one("A,B,under review,remote,,2026-06-10,").errors.status).toBeDefined();
+    expect(one("A,B,under review,remote,,2026-06-10,").status).toBe("applied");
+    expect(one("A,B,blah,remote,,2026-06-10,").errors.status).toBeDefined();
     expect(one("A,B,,remote,,2026-06-10,").errors.status).toBeDefined();
   });
 
@@ -68,19 +90,20 @@ describe("rows", () => {
     const missing = one("A,B,applied,,,2026-06-10,");
     expect(missing).toMatchObject({ mode_of_work: "on_site", modeDefaulted: true });
     expect(missing.errors).toEqual({});
-    const bad = one("A,B,applied,WFH,,2026-06-10,");
+    const bad = one("A,B,applied,flexible,,2026-06-10,");
     expect(bad.modeDefaulted).toBe(false);
     expect(bad.errors.mode_of_work).toBeDefined();
   });
 
-  it("a mode column that is absent defaults every row", () => {
+  it("a mode column that is absent defaults every row, with no chip", () => {
     const p = parsePaste("company,job_name,status\nA,B,saved", NOW);
-    expect(p.rows[0]).toMatchObject({ mode_of_work: "on_site", modeDefaulted: true });
+    expect(p.rows[0]).toMatchObject({ mode_of_work: "on_site", modeDefaulted: false });
   });
 
   it("company and job_name: 1 to 200 characters after trimming, no NUL", () => {
-    expect(one(" ,B,saved,remote,,,").errors.company).toBeDefined();
-    expect(one("A,,saved,remote,,,").errors.job_name).toBeDefined();
+    expect(validateRow({ ...one(GOOD), company: " " }, TODAY).company).toBeDefined();
+    expect(validateRow({ ...one(GOOD), job_name: "" }, TODAY).job_name).toBeDefined();
+    expect(paste(" ,B,saved,remote,,,", "A,,saved,remote,,,")).toMatchObject({ rows: [], error: "No row has both a company and a job name." });
     expect(one(`${"x".repeat(200)},B,saved,remote,,,`).errors.company).toBeUndefined();
     expect(one(`${"x".repeat(201)},B,saved,remote,,,`).errors.company).toBeDefined();
     expect(one("a\u0000b,B,saved,remote,,,").errors.company).toBeDefined();
@@ -96,7 +119,7 @@ describe("rows", () => {
 
   it("remarks: up to 5000 characters", () => {
     expect(one(`A,B,saved,remote,,,${"x".repeat(5000)}`).errors.remarks).toBeUndefined();
-    expect(one(`A,B,saved,remote,,,${"x".repeat(5001)}`).errors.remarks).toBeDefined();
+    expect(one(`A,B,saved,remote,,,${"x".repeat(5001)}`).errors.remarks).toBeUndefined(); // buildRows cuts it instead
   });
 
   it("a non-saved row needs a date; a saved row may have none", () => {
@@ -106,12 +129,13 @@ describe("rows", () => {
 
   it.each([
     ["2026-06-10", true],
-    ["2026-6-10", false],
+    ["2026-6-10", true],
+    ["2026-6-1", true],
     ["10/06/2026", false],
     ["2026-02-30", false],
     ["2026-13-01", false],
     ["June 10", false],
-  ])("date %s is strict YYYY-MM-DD and a real day: %s", (d, ok) => {
+  ])("date %s reads as a real YYYY-MM-DD day: %s", (d, ok) => {
     expect(one(`A,B,applied,remote,,${d},`).errors.date_applied === undefined).toBe(ok);
   });
 
@@ -157,7 +181,7 @@ describe("rows", () => {
 
   it("messages never echo a cell value", () => {
     const secret = "ZqxSentinel";
-    const p = paste(`${secret},,${secret},${secret},${secret}://x,${secret},${"y".repeat(6000)}`);
+    const p = paste(`${secret},${secret},${secret},${secret},${secret}://x,${secret},${"y".repeat(6000)}`);
     const text = JSON.stringify([p.rows[0].errors, rowIssues(p.rows[0], 3), p.error, p.unknownColumns]);
     expect(text).not.toContain(secret);
   });
@@ -406,7 +430,9 @@ describe("code fences", () => {
 
   it("leaves a fence that is not alone on its line", () => {
     expect(parsePaste(`\`\`\`csv extra\n${plain}`, NOW).error).not.toBeNull();
-    expect(parsePaste(`${plain}\nmore \`\`\``, NOW).rows).toHaveLength(3);
+    // The stray line is read as a row (no company or job name, so it is skipped), not stripped as a fence.
+    const p = parsePaste(`${plain}\nmore \`\`\``, NOW);
+    expect([p.rows.length, p.skipped]).toEqual([2, 1]);
   });
 });
 
@@ -425,5 +451,450 @@ describe("cell count", () => {
 
   it("has no flag when the count matches", () => {
     expect(one(GOOD).cellCount).toBeNull();
+  });
+});
+
+// --- Phase 4: readPaste, statusWords, buildRows -------------------------------------------------
+
+const SHEET_NOW = Date.UTC(2026, 11, 6, 2, 0); // 2026-12-06 10:00 in Manila
+
+type Built = Extract<ReturnType<typeof buildRows>, { rows: unknown }>;
+
+// readPaste -> guessColumns -> statusWords (every guess accepted, a blank word set to `blank`) -> buildRows.
+function pipeline(text: string, blank: StatusChoice["status"] = "applied", defaults = {}) {
+  const read = readPaste(text);
+  if ("error" in read) throw new Error(read.error);
+  const mapping = guessColumns(read.head);
+  const words = statusWords(read.head, read.body, mapping);
+  const choices = Object.fromEntries(words.map((w) => [w.key, { status: w.guess ?? blank, keepWord: false }]));
+  const built = buildRows(read.head, read.body, mapping, choices, defaults, SHEET_NOW);
+  if ("error" in built) throw new Error(built.error);
+  return { words, ...built } as { words: typeof words } & Built;
+}
+
+// A pipe table cannot hold a newline, so the fixture turns it into a space: compare remarks with whitespace collapsed.
+const flat = (rows: Built["rows"]) => rows.map((r) => ({ ...r, remarks: r.remarks.replace(/\s+/g, " ") }));
+
+describe("blank rows", () => {
+  const good = Array.from({ length: 10 }, (_, i) => `Co ${i + 1}\tDev\tapplied`);
+
+  it("are neither kept nor counted", () => {
+    const p = pipeline(["company\tjob_name\tstatus", ...good, ...Array(40).fill("\t\t")].join("\n"));
+    expect([p.rows.length, p.skipped]).toEqual([10, 0]);
+  });
+
+  it("do not hide a row that has only a note", () => {
+    const p = pipeline("company,job_name,status,notes\nAcme Test Co,Dev,applied,\n,,,Call back on Monday");
+    expect([p.rows.length, p.skipped]).toEqual([1, 1]);
+  });
+});
+
+describe("a repeated header row", () => {
+  it("is skipped and counted, and its words are not status words", () => {
+    const hdr = "| Company | Role | Status |\n|---|---|---|\n";
+    const r = pipeline(`${hdr}| Acme Test Co | Eng | Applied |\n\n${hdr}| Beta Test Co | Dev | Applied |`);
+    expect(r.rows.map((x) => x.company)).toEqual(["Acme Test Co", "Beta Test Co"]);
+    expect(r.skipped).toBe(1);
+    expect(r.words.map((w) => w.key)).not.toContain("status");
+  });
+});
+
+describe("readPaste", () => {
+  it("returns the header and the body", () => {
+    expect(readPaste("a,b\n1,2")).toEqual({ head: ["a", "b"], body: [["1", "2"]] });
+  });
+
+  it.each(["", "a,b", "```\n```"])("asks for a header and a row: %j", (t) => {
+    expect(readPaste(t)).toEqual({ error: "Paste a table with a header line and at least one row." });
+  });
+
+  it("reads a tab paste whose cell starts with a quote that never closes", () => {
+    expect(readPaste('Company\tNote\nAcme\t"Waiting on HR\nBeta\tok')).toEqual({
+      head: ["Company", "Note"],
+      body: [["Acme", '"Waiting on HR'], ["Beta", "ok"]],
+    });
+  });
+
+  it("refuses an unclosed quote and a paste over 256 KiB", () => {
+    expect(readPaste('a,b\n"1,2')).toEqual({ error: "A quoted field is never closed." });
+    expect(readPaste("é".repeat(MAX_BYTES / 2 + 1))).toMatchObject({ error: expect.stringContaining("too large") });
+  });
+});
+
+describe("a sheet pasted as TSV, a pipe table or CSV", () => {
+  const sheet = importSheet();
+  let tsv: ReturnType<typeof pipeline>;
+  beforeAll(() => {
+    tsv = pipeline(asTsv(sheet));
+  });
+
+  it("gives the same rows in all three formats", () => {
+    const pipe = pipeline(asPipe(sheet));
+    const csv = pipeline(asCsv(sheet));
+    expect(flat(pipe.rows)).toEqual(flat(tsv.rows));
+    expect(flat(csv.rows)).toEqual(flat(tsv.rows));
+    expect([pipe.skipped, csv.skipped]).toEqual([tsv.skipped, tsv.skipped]);
+  });
+
+  it("has six status words and a guess for each but the blank one", () => {
+    expect(tsv.words.map((w) => [w.label, w.guess, w.count])).toEqual([
+      ["Submitted", "applied", 15],
+      ["Under Review", "applied", 15],
+      ["Rejected", "rejected", 15],
+      ["Action Required", "applied", 15],
+      ["Interview / Exam", "interviewing", 15],
+      ["(blank)", null, 15],
+    ]);
+  });
+
+  it("keeps the 90 applications and skips the heading, the title, the count rows and the empty rows", () => {
+    expect(tsv.rows).toHaveLength(DATA_ROWS);
+    expect(tsv.skipped).toBe(9); // heading, title, Status/Count, 6 count rows (the 3 empty rows are not counted)
+    expect(tsv.rows.every((r) => r.errors.status === undefined)).toBe(true);
+    expect(tsv.rows.every((r) => Object.keys(r.errors).length === 0)).toBe(true);
+    expect(tsv.rows.every((r) => !r.company.startsWith("#") && r.company !== "Status" && r.company !== "Total")).toBe(true);
+  });
+
+  it("reads the cells", () => {
+    expect(tsv.rows[0]).toMatchObject({ company: "Northwind Test 01", status: "applied", date_applied: "2026-01-01", mode_of_work: "on_site", modeDefaulted: false });
+  });
+});
+
+describe("a summary block with no heading row", () => {
+  const text = asTsvNoHeading(importSheet());
+  const northwind = Array.from({ length: DATA_ROWS }, (_, i) => `Northwind Test ${String(i + 1).padStart(2, "0")}`);
+
+  it("keeps the count rows but none of them can be ticked (blank read as applied)", () => {
+    const { rows, skipped } = pipeline(text, "applied");
+    expect(skipped).toBe(0); // blank rows are not counted
+    expect(rows.filter(initialTick).map((r) => r.company)).toEqual(northwind);
+    const counts = rows.filter((r) => !r.company.startsWith("Northwind"));
+    expect(counts).toHaveLength(7);
+    expect(counts.every((r) => !initialTick(r))).toBe(true);
+  });
+
+  it("still blocks the numeric count rows when blank is read as saved", () => {
+    const { rows } = pipeline(text, "saved");
+    const counts = rows.filter((r) => !r.company.startsWith("Northwind"));
+    expect(counts.filter((r) => r.job_name !== "Count").every((r) => r.errors.job_name === "Looks like a count, not a job name.")).toBe(true);
+    expect(counts.filter((r) => r.job_name !== "Count").some(initialTick)).toBe(false);
+    expect(rows.filter(initialTick).map((r) => r.company)).toEqual(northwind);
+  });
+});
+
+describe("no kept rows", () => {
+  it("is an error when no row has both a company and a job name", () => {
+    expect(buildRows(["Company", "Role"], [["Acme", ""], ["", "Dev"]], ["company", "job_name"], {}, {}, SHEET_NOW)).toEqual({
+      error: "No row has both a company and a job name.",
+    });
+  });
+});
+
+describe("heading cut", () => {
+  const head = ["Company", "Role"];
+  const M: Target[] = ["company", "job_name"];
+  const build = (body: string[][]) => {
+    const b = buildRows(head, body, M, {}, {}, SHEET_NOW);
+    if ("error" in b) throw new Error(b.error);
+    return b;
+  };
+
+  it("does not end the table at a lone cell that only starts with #", () => {
+    const b = build([["Acme", "Dev"], ["#1 Staffing"], ["Beta", "QA"]]);
+    expect(b.rows.map((r) => r.company)).toEqual(["Acme", "Beta"]);
+    expect(b.skipped).toBe(1);
+  });
+
+  it("does not end the table at a lone cell that starts with a single #", () => {
+    const b = build([["Acme", "Dev"], ["# of rounds: 3"], ["Beta", "QA"]]);
+    expect(b.rows.map((r) => r.company)).toEqual(["Acme", "Beta"]);
+    expect(b.skipped).toBe(1);
+  });
+
+  it("does not end the table at ## without a space", () => {
+    const b = build([["Acme", "Dev"], ["##Notes"], ["Beta", "QA"]]);
+    expect(b.rows.map((r) => r.company)).toEqual(["Acme", "Beta"]);
+    expect(b.skipped).toBe(1);
+  });
+
+  it("ends the table at a Markdown heading", () => {
+    const b = build([["Acme", "Dev"], ["## Sheet name: Summary"], ["Beta", "QA"]]);
+    expect(b.rows.map((r) => r.company)).toEqual(["Acme"]);
+    expect(b.skipped).toBe(2);
+  });
+
+  it("ends the table at a heading row padded with placeholder cells", () => {
+    const b = build([["Acme", "Dev"], ["## Summary", "-"], ["Applied", "12"], ["Rejected", "3"]]);
+    expect(b.rows.map((r) => r.company)).toEqual(["Acme"]);
+    expect(b.skipped).toBe(3);
+  });
+});
+
+describe("bare rows", () => {
+  const head = ["Company", "Role", "Status", "Date", "Link", "Mode", "Notes", "Platform"];
+  const M: Target[] = ["company", "job_name", "status", "date_applied", "job_url", "mode_of_work", "remarks", "ignore"];
+  const bare = (row: string[]) => {
+    const b = buildRows(head, [row], M, {}, {}, SHEET_NOW);
+    if ("error" in b) throw new Error(b.error);
+    return b.rows[0];
+  };
+
+  it("marks a row with only company and job name, counting short rows and spaces as empty", () => {
+    expect(bare(["Acme", "Dev", "", "", "", "", "", ""]).bare).toBe(true);
+    expect(bare(["Acme", "Dev"]).bare).toBe(true);
+    expect(bare(["Acme", "Dev", " ", "", "", "", "", ""]).bare).toBe(true);
+  });
+
+  it("marks a row whose only extra content sits in an ignored column", () => {
+    expect(bare(["Acme", "Dev", "", "", "", "", "", "LinkedIn"]).bare).toBe(true);
+  });
+
+  it("does not mark a row with a filled mapped cell", () => {
+    expect(bare(["Acme", "Dev", "saved", "", "", "", "", ""]).bare).toBe(false);
+    expect(bare(["Acme", "Dev", "", "", "", "", "note", ""]).bare).toBe(false);
+  });
+
+  it("starts unticked even with no errors", () => {
+    const r = bare(["Acme", "Dev"]);
+    expect(initialTick({ ...r, errors: {}, cellCount: null })).toBe(false);
+    expect(initialTick({ ...r, errors: {}, cellCount: null, bare: false })).toBe(true);
+  });
+});
+
+describe("a paste that maps only company and job name", () => {
+  it("arrives fully ticked", () => {
+    const head2 = ["Company", "Role"];
+    const body2 = [["Acme", "Dev"], ["Beta", "QA"], ["Gamma", "PM"]];
+    const mapping: Target[] = ["company", "job_name"];
+    const choices = Object.fromEntries(statusWords(head2, body2, mapping).map((w) => [w.key, { status: "applied" as const, keepWord: false }]));
+    const b = buildRows(head2, body2, mapping, choices, { date: "2026-12-01" }, SHEET_NOW);
+    if ("error" in b) throw new Error(b.error);
+    expect(b.rows.map((r) => r.bare)).toEqual([false, false, false]);
+    expect(b.rows.map(initialTick)).toEqual([true, true, true]);
+  });
+});
+
+describe("buildRows", () => {
+  const head = ["Company", "Role", "Status", "Date", "Link", "Mode", "Notes", "Platform"];
+  const run = (body: string[][], mapping: Target[], choices: Record<string, StatusChoice> = {}, defaults = {}, h = head) => {
+    const b = buildRows(h, body, mapping, choices, defaults, SHEET_NOW);
+    if ("error" in b) throw new Error(b.error);
+    return b;
+  };
+  const M: Target[] = ["company", "job_name", "status", "date_applied", "job_url", "mode_of_work", "remarks", "source"];
+  const applied = { "under review": { status: "applied", keepWord: false } } as const;
+
+  it("needs company and job name mapped", () => {
+    const msg = "Map a column to company and one to job name.";
+    expect(buildRows(head, [["a"]], ["company", ...M.slice(1).map(() => "ignore" as const)], {}, {}, SHEET_NOW)).toEqual({ error: msg });
+    expect(buildRows(head, [["a"]], M.map((m) => (m === "company" ? "ignore" : m)), {}, {}, SHEET_NOW)).toEqual({ error: msg });
+  });
+
+  it("joins remarks, then Source, then the kept status word", () => {
+    const row = ["A", "B", "Under Review", "2026-10-01", "", "", "First note", "LinkedIn"];
+    expect(run([row], M, { "under review": { status: "applied", keepWord: true } }).rows[0].remarks).toBe("First note. Source: LinkedIn. Status: Under Review");
+    expect(run([row], M, applied).rows[0].remarks).toBe("First note. Source: LinkedIn");
+  });
+
+  it("takes several remarks columns in column order, skipping empty ones", () => {
+    const h = ["Company", "Role", "Notes", "Comments", "Next steps", "Source"];
+    const m: Target[] = ["company", "job_name", "remarks", "remarks", "remarks", "source"];
+    expect(run([["A", "B", "one", "", "three", ""]], m, {}, {}, h).rows[0].remarks).toBe("one. three");
+  });
+
+  it("joins with a space only after a . ! or ?", () => {
+    const h = ["Company", "Role", "Notes", "Comments", "Source"];
+    const m: Target[] = ["company", "job_name", "remarks", "remarks", "source"];
+    const remarks = (a: string, b: string) => run([["A", "B", a, b, "Jobstreet"]], m, {}, {}, h).rows[0].remarks;
+    expect(remarks("Done.", "Next")).toBe("Done. Next. Source: Jobstreet");
+    expect(remarks("Done!", "Next?")).toBe("Done! Next? Source: Jobstreet");
+    expect(remarks("Done", "Next")).toBe("Done. Next. Source: Jobstreet");
+  });
+
+  it("uses the choice for the status and an empty one for a word with no choice", () => {
+    const rows = run([["A", "B", "Under Review", "2026-10-01", "", "", "", ""], ["C", "D", "Mystery", "2026-10-01", "", "", "", ""]], M, applied).rows;
+    expect(rows.map((r) => r.status)).toEqual(["applied", ""]);
+    expect(rows[1].errors.status).toBe("Choose a status.");
+  });
+
+  describe("mode", () => {
+    const line = (mode: string) => ["A", "B", "Under Review", "2026-10-01", "", mode, "", ""];
+    it("fills an absent column from the default, with no chip", () => {
+      const m = M.map((t) => (t === "mode_of_work" ? "ignore" : t));
+      const rows = run([line("x"), line("y")], m, applied, { mode: "remote" }).rows;
+      expect(rows.map((r) => [r.mode_of_work, r.modeDefaulted])).toEqual([["remote", false], ["remote", false]]);
+    });
+    it("makes a blank cell in a present column on_site with the chip", () => {
+      expect(run([line("")], M, applied).rows[0]).toMatchObject({ mode_of_work: "on_site", modeDefaulted: true });
+    });
+    it("reads a word, and leaves an unknown one a per-row error", () => {
+      const rows = run([line("On-site"), line("flexible")], M, applied).rows;
+      expect(rows[0]).toMatchObject({ mode_of_work: "on_site", modeDefaulted: false, errors: {} });
+      expect(rows[1].errors.mode_of_work).toBe("Choose a mode.");
+    });
+  });
+
+  describe("date", () => {
+    const line = (date: string) => ["A", "B", "Under Review", date, "", "", "", ""];
+    it("fills an absent column from the default", () => {
+      const m = M.map((t) => (t === "date_applied" ? "ignore" : t));
+      const rows = run([line(""), line("")], m, applied, { date: "2026-05-01" }).rows;
+      expect(rows.map((r) => [r.date_applied, r.errors.date_applied])).toEqual([["2026-05-01", undefined], ["2026-05-01", undefined]]);
+    });
+    it("reads a column in the given order", () => {
+      const rows = run([line("14/10/2026"), line("03/04/2026")], M, applied, { dateOrder: "dmy" }).rows;
+      expect(rows.map((r) => r.date_applied)).toEqual(["2026-10-14", "2026-04-03"]);
+    });
+    it("keeps the pasted text of an ambiguous date when there is no order", () => {
+      const r = run([line("03/04/2026")], M, applied).rows[0];
+      expect(r).toMatchObject({ date_applied: "", pastedDate: "03/04/2026" });
+      expect(r.errors.date_applied).toBe("Pick a date: the pasted one could not be read.");
+    });
+  });
+
+  it("counts a kept row's extra cells", () => {
+    const r = run([["A", "B", "Under Review", "2026-10-01", "", "", "", "", "extra"]], M, applied).rows[0];
+    expect(r.cellCount).toEqual({ got: 9, want: 8 });
+  });
+
+  it("flags a job name that is only digits, and nothing with a letter or a symbol", () => {
+    for (const n of ["64", " 90 "]) expect(validateRow({ ...one(GOOD), job_name: n }, TODAY).job_name).toBe("Looks like a count, not a job name.");
+    for (const n of ["2D Artist", "3 Shape Studio", "100% Remote Support", "12.5%", "1,000"]) expect(validateRow({ ...one(GOOD), job_name: n }, TODAY).job_name).toBeUndefined();
+    expect(validateRow({ ...one(GOOD), job_name: "Web 3" }, TODAY).job_name).toBeUndefined();
+  });
+
+  it("refuses 201 kept rows and accepts 200 kept rows plus 5 junk rows", () => {
+    const row = (i: number) => [`Co ${i}`, `Job ${i}`, "Under Review", "2026-10-01", "", "", "", ""];
+    const junk = ["", "", "", "", "", "", "Call back on Monday", ""];
+    expect(buildRows(head, Array.from({ length: 201 }, (_, i) => row(i)), M, applied, {}, SHEET_NOW)).toEqual({ error: "Too many rows: import at most 200 at a time." });
+    const ok = run([...Array.from({ length: 200 }, (_, i) => row(i)), junk, junk, junk, junk, junk], M, applied);
+    expect(ok.rows).toHaveLength(200);
+    expect(ok.skipped).toBe(5);
+  });
+});
+
+describe("what a dropped row leaves behind", () => {
+  const SECRET = "ZZQ-SECRET";
+  const text = [
+    "Company,Role,Status,Date,Notes",
+    `Acme Test Co,Engineer,Submitted,2026-10-01,fine`,
+    `${SECRET},,Submitted,2026-10-01,${SECRET}`, // junk: no job name
+    `,${SECRET},Submitted,${SECRET},`, // junk: no company
+    `${SECRET},${SECRET} 12,Submitted,${SECRET},${SECRET}`, // kept, bad date
+    `${SECRET},123 456,Submitted,2026-10-01,${SECRET}`, // a count
+    `## ${SECRET},,,,`, // heading: cuts the table
+    `After ${SECRET},Role ${SECRET},Submitted,2026-10-01,`,
+  ].join("\n");
+
+  it("shows no cell value in any message and writes nothing to the console", () => {
+    const spies = (["log", "warn", "error", "info", "debug"] as const).map((k) => vi.spyOn(console, k).mockImplementation(() => {}));
+    const read = readPaste(text);
+    expect("error" in read).toBe(false);
+    const p = parsePaste(text, SHEET_NOW);
+    const msgs = [p.error, p.unknownColumns, p.rows.flatMap((r, i) => [r.errors, rowIssues(r, i)])];
+    expect(p.rows).toHaveLength(3);
+    expect(p.skipped).toBe(4);
+    expect(JSON.stringify(msgs)).not.toContain(SECRET);
+    expect(JSON.stringify(readPaste(`${text}\n"${SECRET}`))).not.toContain(SECRET);
+    expect(JSON.stringify(buildRows(["a"], [["x"]], ["ignore"], {}, {}, SHEET_NOW))).not.toContain(SECRET);
+    for (const s of spies) expect(s).not.toHaveBeenCalled();
+  });
+});
+
+describe("placeholder cells", () => {
+  const head = ["Company", "Role", "Status", "Date", "Link", "Mode", "Notes", "Platform"];
+  const M: Target[] = ["company", "job_name", "status", "date_applied", "job_url", "mode_of_work", "remarks", "source"];
+  const applied = { "under review": { status: "applied", keepWord: false } } as const;
+  // company, job, status, date, link, mode, notes, platform
+  const line = (over: Partial<Record<number, string>> = {}) => {
+    const base = ["A", "B", "Under Review", "2026-10-01", "", "remote", "", ""];
+    return base.map((v, i) => over[i] ?? v);
+  };
+  const run = (body: string[][]) => {
+    const b = buildRows(head, body, M, applied, {}, SHEET_NOW);
+    if ("error" in b) throw new Error(b.error);
+    return b;
+  };
+
+  it("reads a dash in the link column as empty", () => {
+    const r = run([line({ 4: "-" })]).rows[0];
+    expect(r.job_url).toBe("");
+    expect(r.errors).toEqual({});
+    expect(initialTick(r)).toBe(true);
+  });
+
+  it("reads a dash in the mode column as blank: on-site with the chip, not a bad mode", () => {
+    const r = run([line({ 5: "-" })]).rows[0];
+    expect(r.mode_of_work).toBe("on_site");
+    expect(r.modeDefaulted).toBe(true);
+    expect(r.errors.mode_of_work).toBeUndefined();
+  });
+
+  it("reads a dash in a notes column as empty", () => {
+    expect(run([line({ 6: "-" })]).rows[0].remarks).toBe("");
+  });
+
+  it("reads a dash in the date column as empty, not as a date that could not be read", () => {
+    const r = run([line({ 3: "-" })]).rows[0];
+    expect(r.pastedDate).toBeNull();
+    expect(r.errors.date_applied).toBe("Required unless the status is saved.");
+  });
+
+  it("reads N/A in the link column as empty", () => {
+    expect(run([line({ 4: "N/A" })]).rows[0].job_url).toBe("");
+    expect(run([line({ 4: " n/a " })]).rows[0].job_url).toBe("");
+  });
+
+  it("keeps real values that contain a dash or start with a digit", () => {
+    const rows = run([line({ 1: "Dev-Ops" }), line({ 1: "2D Artist" })]).rows;
+    expect(rows.map((r) => r.job_name)).toEqual(["Dev-Ops", "2D Artist"]);
+  });
+
+  it("puts a dash status in the blank word", () => {
+    const w = statusWords(head, [line({ 2: "-" })], M);
+    expect(w.map((x) => [x.key, x.count])).toEqual([["", 1]]);
+  });
+
+  it("puts N/A, a dash and an empty status in one blank word", () => {
+    const w = statusWords(head, [line({ 2: "-" }), line({ 2: "N/A" }), line({ 2: "" })], M);
+    expect(w.map((x) => [x.key, x.count])).toEqual([["", 3]]);
+    expect(w.some((x) => x.key === "n a")).toBe(false);
+  });
+
+  it("skips a row whose company or job name is N/A or a dash", () => {
+    const b = run([line(), line({ 0: "N/A" }), line({ 0: "-" }), line({ 1: "n/a" }), line({ 1: "—" })]);
+    expect(b.rows).toHaveLength(1);
+    expect(b.skipped).toBe(4);
+  });
+});
+
+describe("joined remarks cut", () => {
+  const h = ["Company", "Role", "Notes", "Comments", "Next steps", "Status"];
+  const m: Target[] = ["company", "job_name", "remarks", "remarks", "remarks", "status"];
+  const keep = { "under review": { status: "applied", keepWord: true } } as const;
+  const build = (...notes: string[]) => {
+    const b = buildRows(h, [["A", "B", ...notes, "Under Review"]], m, keep, {}, SHEET_NOW);
+    if ("error" in b) throw new Error(b.error);
+    return b.rows[0];
+  };
+
+  it("cuts a join over 5,000 characters to 5,000 and says so", () => {
+    const r = build("a".repeat(2000), "b".repeat(2000), "c".repeat(2000));
+    expect(Array.from(r.remarks).length).toBe(5000);
+    expect(r.errors.remarks).toBeUndefined();
+    expect(r.remarksClipped).toBe(true);
+  });
+
+  it("never splits a surrogate pair at the cut", () => {
+    const r = build("a".repeat(2000), "b".repeat(2000), "x".repeat(995) + "😀😀");
+    expect(Array.from(r.remarks).at(-1)).toBe("😀");
+    expect(r.remarks.length).toBe(5001);
+    expect(r.errors.remarks).toBeUndefined();
+  });
+
+  it("leaves a join within 5,000 alone", () => {
+    const r = build("one", "two", "three");
+    expect(r.remarks).toBe("one. two. three. Status: Under Review");
+    expect(r.remarksClipped).toBe(false);
   });
 });
