@@ -12,6 +12,9 @@ import {
   getInterviews,
   lookupJobUrl,
   parseFilter,
+  parseSort,
+  listQs,
+  listQsFromParams,
   parseId,
   parseStatus,
   updateApplication,
@@ -20,6 +23,7 @@ import {
 import { cacheVersion, clearCaches, getDetail, getList, listsSettled, onApplicationStored, onCachesCleared, setDetail, setList } from "../src/lib/cache";
 import { ApiError } from "../src/lib/http";
 import { MappingError, toApplicationInput } from "../src/lib/mappers";
+import { SORT_KEYS } from "../src/lib/types";
 import { type Fake, installFake, json, makeApp } from "./helpers/fake-api";
 
 let fake: Fake;
@@ -37,9 +41,64 @@ it("getApplications: path, page size 50, offset and status filter", async () => 
   await getApplications();
   await getApplications("applied", 50);
   expect(fake.calls.map((c) => c.path)).toEqual([
-    "/applications?limit=50&offset=0",
-    "/applications?limit=50&offset=50&status=applied",
+    "/applications?limit=50&offset=0&sort=date_applied&order=desc",
+    "/applications?limit=50&offset=50&status=applied&sort=date_applied&order=desc",
   ]);
+});
+
+it("getApplications sends the chosen sort and order, and neither for follow_up", async () => {
+  fake.on("GET", /follow_up=true/, () => json(200, { items: [], total: 0, limit: 50, offset: 0 }));
+  await getApplications("applied", 0, { sort: "company", order: "asc" });
+  await getApplications("follow_up", 0, { sort: "company", order: "asc" });
+  expect(fake.calls.map((c) => c.path)).toEqual([
+    "/applications?limit=50&offset=0&status=applied&sort=company&order=asc",
+    "/applications?limit=50&offset=0&follow_up=true",
+  ]);
+});
+
+it("parseSort: unknown or missing values become the default (date applied, newest first)", () => {
+  expect(parseSort(null, null)).toEqual({ sort: "date_applied", order: "desc" });
+  expect(parseSort("created_at", "up")).toEqual({ sort: "date_applied", order: "desc" });
+  expect(parseSort("company", "asc")).toEqual({ sort: "company", order: "asc" });
+});
+
+it("parseSort: a missing or invalid order means the key's natural direction", () => {
+  expect(parseSort("company", undefined)).toEqual({ sort: "company", order: "asc" });
+  expect(parseSort("status", undefined)).toEqual({ sort: "status", order: "asc" });
+  expect(parseSort("status", null)).toEqual({ sort: "status", order: "asc" });
+  expect(parseSort("updated_at", null)).toEqual({ sort: "updated_at", order: "desc" });
+  expect(parseSort("company", "up")).toEqual({ sort: "company", order: "asc" });
+});
+
+it("listQs leaves out default values and keeps status", () => {
+  expect(listQs(undefined, { sort: "date_applied", order: "desc" })).toBe("");
+  expect(listQs("applied")).toBe("?status=applied");
+  expect(listQs("applied", { sort: "company", order: "asc" })).toBe("?status=applied&sort=company&order=asc");
+  expect(listQs("follow_up", { sort: "company", order: "desc" })).toBe("?status=follow_up&sort=company&order=desc");
+  expect(listQs(undefined, { sort: "date_applied", order: "asc" })).toBe("?order=asc");
+});
+
+it("listQs writes order unless it is both the default and the key's natural direction", () => {
+  expect(listQs(undefined, { sort: "updated_at", order: "desc" })).toBe("?sort=updated_at");
+  expect(listQs(undefined, { sort: "updated_at", order: "asc" })).toBe("?sort=updated_at&order=asc");
+  expect(listQs(undefined, { sort: "company", order: "asc" })).toBe("?sort=company&order=asc");
+  expect(listQs(undefined, { sort: "company", order: "desc" })).toBe("?sort=company&order=desc");
+  expect(listQs(undefined, { sort: "status", order: "asc" })).toBe("?sort=status&order=asc");
+  expect(listQs(undefined, { sort: "status", order: "desc" })).toBe("?sort=status&order=desc");
+});
+
+it("listQs and parseSort round-trip all 8 sort and order combinations", () => {
+  for (const sort of SORT_KEYS) {
+    for (const order of ["asc", "desc"] as const) {
+      const q = new URLSearchParams(listQs(undefined, { sort, order }));
+      expect(parseSort(q.get("sort"), q.get("order"))).toEqual({ sort, order });
+    }
+  }
+});
+
+it("listQsFromParams: a server page's searchParams keep the filter and sort; repeated or unknown values are ignored", () => {
+  expect(listQsFromParams({ status: "applied", sort: "company", order: "asc", x: "1" })).toBe("?status=applied&sort=company&order=asc");
+  expect(listQsFromParams({ status: ["applied", "saved"], sort: "nope" })).toBe("");
 });
 
 it("getApplications returns the page's rows and the filtered total", async () => {

@@ -85,13 +85,15 @@ it("replaceDetail swaps the entry before listeners run, bumps only that id's sta
 const app = (id: number, status: "applied" | "offered" | "saved" | "screening" | "interviewing", rest = {}) => makeApp(id, { status, ...rest });
 const ids = (e: { items: { id: number }[] } | undefined) => e?.items.map((a) => a.id);
 
-it("patchList, all: replaces a held row in place (order, total and cursor unchanged); a row it does not hold changes nothing", () => {
+it("patchList, all: replaces a held row in place (order, total and cursor unchanged); a row it does not hold drops a partly loaded list only", () => {
   const e = { items: [app(3, "applied"), app(2, "applied"), app(1, "applied")], total: 10, nextOffset: 3 };
   const out = patchList("all", e, app(2, "offered"), "applied")!;
   expect(ids(out)).toEqual([3, 2, 1]);
   expect(out.items[1].status).toBe("offered");
   expect([out.total, out.nextOffset]).toEqual([10, 3]);
-  expect(patchList("all", e, app(9, "offered"), "applied")).toBe(e);
+  expect(patchList("all", e, app(9, "offered"), "applied")).toBeUndefined();
+  const complete = { ...e, total: 3 };
+  expect(patchList("all", complete, app(9, "offered"), "applied")).toBe(complete);
 });
 
 it("patchList is not idempotent: the same patch applied twice drops an incomplete list of the old status", () => {
@@ -117,25 +119,13 @@ it("patchList, old status not holding the row: an incomplete list is dropped (th
   expect(patchList("applied", complete, app(5, "offered"), "applied")).toBe(complete);
 });
 
-it("patchList, new status, complete list: inserted at its sorted place, ties on created_at ordered by id desc", () => {
-  const t = "2026-10-01T09:00:00+08:00";
-  const e = { items: [app(9, "offered", { created_at: "2026-10-02T00:00:00Z" }), app(6, "offered", { created_at: t }), app(4, "offered", { created_at: t }), app(2, "offered")], total: 4, nextOffset: 4 };
-  const out = patchList("offered", e, app(5, "offered", { created_at: "2026-10-01T01:00:00Z" }), "applied")!; // the same instant as t
-  expect(ids(out)).toEqual([9, 6, 5, 4, 2]);
-  expect([out.total, out.nextOffset]).toEqual([5, 5]);
-  // complete list, the row is the oldest: appended at the end (no "range" rule for a complete list)
-  const last = patchList("offered", e, app(1, "offered"), "applied")!;
-  expect(ids(last)).toEqual([9, 6, 4, 2, 1]);
-  expect([last.total, last.nextOffset]).toEqual([5, 5]);
-});
-
-it("patchList, new status, more pages: inside the held range inserted (+1/+1); after the last held row the list is dropped", () => {
-  const e = { items: [app(9, "offered"), app(7, "offered")], total: 6, nextOffset: 2 };
-  const inside = patchList("offered", e, app(8, "offered"), "applied")!;
-  expect(ids(inside)).toEqual([9, 8, 7]);
-  expect([inside.total, inside.nextOffset]).toEqual([7, 3]);
-  // Beyond the cursor: whether `total` already counts it cannot be known, so nothing is guessed.
-  expect(patchList("offered", e, app(3, "offered"), "applied")).toBeUndefined();
+it("patchList, new status not holding the row: dropped, complete or not (the client never works out a position)", () => {
+  const complete = { items: [app(9, "offered"), app(7, "offered")], total: 2, nextOffset: 2 };
+  expect(patchList("offered", complete, app(8, "offered"), "applied")).toBeUndefined();
+  expect(patchList("offered", complete, app(1, "offered"), "applied")).toBeUndefined();
+  const more = { items: [app(9, "offered"), app(7, "offered")], total: 6, nextOffset: 2 };
+  expect(patchList("offered", more, app(8, "offered"), "applied")).toBeUndefined();
+  expect(patchList("offered", more, app(3, "offered"), "applied")).toBeUndefined();
 });
 
 it("patchList, new status already holding the row: replaced in place, no count change (never inserted twice)", () => {
@@ -161,17 +151,11 @@ it("patchList applied twice changes no count twice", () => {
     offered: { items: [app(10, "offered")], total: 1, nextOffset: 1 },
   };
   const row = app(8, "offered");
-  for (const [key, e] of Object.entries(lists)) {
-    const once = patchList(key, e, row, "applied")!;
+  for (const key of ["all", "applied"] as const) {
+    const once = patchList(key, lists[key], row, "applied")!;
     expect(patchList(key, once, row, "applied")).toEqual(once);
   }
-});
-
-it("patchList, new status: a created_at that cannot be ordered exactly drops that list instead of guessing", () => {
-  const e = { items: [app(9, "offered"), app(7, "offered")], total: 2, nextOffset: 2 };
-  expect(patchList("offered", e, app(8, "offered", { created_at: "not a date" }), "applied")).toBeUndefined();
-  const badHeld = { items: [app(9, "offered", { created_at: "??" })], total: 1, nextOffset: 1 };
-  expect(patchList("offered", badHeld, app(8, "offered"), "applied")).toBeUndefined();
+  expect(patchList("offered", lists.offered, row, "applied")).toBeUndefined(); // the row joins: dropped
 });
 
 it("patchList, a list for another status is unchanged", () => {
@@ -192,7 +176,7 @@ it("storeApplication patches every list and the detail before its listeners run,
   const seen: unknown[] = [];
   const off = onApplicationStored((a) => seen.push([a.id, ids(getList()), ids(getList("applied")), ids(getList("offered")), getDetail(2)?.application.status]));
   storeApplication(app(2, "offered"), "applied");
-  expect(seen).toEqual([[2, [2, 1], [1], [2], "offered"]]);
+  expect(seen).toEqual([[2, [2, 1], [1], undefined, "offered"]]);
   expect(getList("saved")).toBe(entry);
   expect(getDetail(2)?.interviews).toEqual({ items: [], total: 0 });
   expect(cacheVersion()).toBe(v);
@@ -200,6 +184,62 @@ it("storeApplication patches every list and the detail before its listeners run,
   expect(cleared).not.toHaveBeenCalled();
   off();
   offC();
+});
+
+// ---- sorted lists ----
+const byStatus = { sort: "status", order: "asc" } as const;
+const byCompany = { sort: "company", order: "asc" } as const;
+const byUpdated = { sort: "updated_at", order: "desc" } as const;
+const two = () => ({ items: [app(2, "applied"), app(1, "applied")], total: 2, nextOffset: 2 });
+
+it("each sort and order of a filter is its own cached list", () => {
+  const e = two();
+  setList("applied", e, byCompany);
+  expect(getList("applied", byCompany)).toBe(e);
+  expect(getList("applied")).toBeUndefined();
+});
+
+it("a status change under a status sort drops the list", () => {
+  setList(undefined, two(), byStatus);
+  storeApplication(app(2, "offered"), "applied");
+  expect(getList(undefined, byStatus)).toBeUndefined();
+});
+
+it("a change that does not touch the sort value keeps the row in place; one that does drops the list", () => {
+  setList(undefined, two(), byCompany);
+  setList(undefined, two(), byUpdated);
+  storeApplication(app(2, "offered", { updated_at: "2026-10-02T00:00:00Z" }), "applied");
+  expect(ids(getList(undefined, byCompany))).toEqual([2, 1]);
+  expect(getList(undefined, byCompany)?.items[0].status).toBe("offered");
+  expect(getList(undefined, byUpdated)).toBeUndefined();
+});
+
+it("a date filled by a status change drops the date-sorted list and the company-sorted list (its tie-break)", () => {
+  const saved = () => ({ items: [app(2, "saved", { date_applied: null })], total: 1, nextOffset: 1 });
+  setList(undefined, saved());
+  setList(undefined, saved(), byCompany);
+  storeApplication(app(2, "applied"), "saved");
+  expect(getList()).toBeUndefined();
+  expect(getList(undefined, byCompany)).toBeUndefined();
+});
+
+it("a row a partly loaded All list does not hold may move into its loaded rows: the list is dropped; a complete one is unchanged", () => {
+  // A saved row beyond the cursor (undated, so last) becomes applied and gets a date: it now sorts first.
+  const partly = { items: [app(30, "applied"), app(29, "applied")], total: 3, nextOffset: 2 };
+  const complete = two();
+  setList(undefined, partly);
+  setList(undefined, complete, byCompany);
+  storeApplication(app(5, "applied"), "saved");
+  expect(getList()).toBeUndefined();
+  expect(getList(undefined, byCompany)).toBe(complete);
+});
+
+it("the follow_up list has no sort and is never patched or dropped", () => {
+  const e = two();
+  setList("follow_up", e, byStatus);
+  storeApplication(app(2, "offered"), "applied");
+  expect(getList("follow_up")).toBe(e);
+  expect(listStale("follow_up", byCompany)).toBe(true);
 });
 
 // ---- the follow-up list is dropped, never patched ----

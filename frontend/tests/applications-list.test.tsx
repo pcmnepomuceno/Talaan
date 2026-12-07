@@ -2,9 +2,11 @@
 import { act, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { ApplicationDetail } from "../src/app/(app)/applications/(ledger)/[id]/detail";
 import { ApplicationsScreen } from "../src/app/(app)/applications/(ledger)/screen";
 import { ANNOUNCE_MS, useApplicationList } from "../src/app/(app)/applications/(ledger)/use-list";
 import { ToastProvider } from "../src/components/toast";
+import { changeStatus } from "../src/lib/api";
 import { clearCaches, forgetLoaded, getList } from "../src/lib/cache";
 import { STATUSES } from "../src/lib/types";
 import { type Fake, installFake, json, makeApp } from "./helpers/fake-api";
@@ -48,7 +50,7 @@ it("first request is one page of 50 and shows Load more with 120 rows", async ()
   mount();
   await screen.findByRole("list", { name: "Applications" });
   expect(rowLinks()).toHaveLength(50);
-  expect(fake.calls[0].path).toBe("/applications?limit=50&offset=0");
+  expect(fake.calls[0].path).toBe("/applications?limit=50&offset=0&sort=date_applied&order=desc");
   expect(screen.getByRole("button", { name: "Load more" })).toBeTruthy();
 }, 15_000);
 
@@ -58,7 +60,7 @@ it("Load more appends the next page, announces it, focuses the first new row; hi
   await screen.findByRole("list", { name: "Applications" });
   await userEvent.click(screen.getByRole("button", { name: "Load more" }));
   await waitFor(() => expect(rowLinks()).toHaveLength(100));
-  expect(fake.calls.at(-1)!.path).toBe("/applications?limit=50&offset=50");
+  expect(fake.calls.at(-1)!.path).toBe("/applications?limit=50&offset=50&sort=date_applied&order=desc");
   expect(status().textContent).toBe("50 more applications loaded");
   // newest first: ids 120..71 on page 1, so the first new row is id 70
   expect(document.activeElement).toBe(rowLinks()[50]);
@@ -148,7 +150,7 @@ it.each(STATUSES)("status %s requests the server filter and shows only that stat
   mount();
   await screen.findByRole("list", { name: "Applications" });
   expect(rowLinks()).toHaveLength(1);
-  expect(fake.calls[0].path).toBe(`/applications?limit=50&offset=0&status=${s}`);
+  expect(fake.calls[0].path).toBe(`/applications?limit=50&offset=0&status=${s}&sort=date_applied&order=desc`);
 });
 
 it("empty versus no-match come from total and the active filter", async () => {
@@ -433,4 +435,155 @@ it("rows never show a posting link, even when the row carries a job_url", async 
   expect(rowLinks()).toHaveLength(3);
   expect(screen.queryByText(/Open posting/)).toBeNull();
   expect(document.querySelector('a[href^="https://jobs.example.ph"]')).toBeNull();
+});
+
+// ---- sort (kept in the URL with the status filter) ----
+const sortSelect = () => screen.queryByRole("combobox", { name: "Sort by" });
+
+it("choosing Company replaces the URL, keeping the status", async () => {
+  setup(3);
+  search = "status=applied";
+  mount();
+  await screen.findByRole("list", { name: "Applications" });
+  expect(sortSelect()).not.toBeNull();
+  await userEvent.selectOptions(sortSelect()!, "company");
+  expect(replace).toHaveBeenCalledWith("/applications?status=applied&sort=company&order=asc");
+});
+
+it("a URL with sort=company and no order reads A to Z and requests asc", async () => {
+  setup(3);
+  search = "sort=company";
+  mount();
+  await screen.findByRole("list", { name: "Applications" });
+  expect(fake.calls[0].path).toBe("/applications?limit=50&offset=0&sort=company&order=asc");
+  expect(screen.getByRole("button", { name: "Sort direction: A to Z" })).toBeTruthy();
+});
+
+it("a late-landing first replace keeps Applied and Company, and flipping the direction builds from both", async () => {
+  setup(3);
+  const view = mount();
+  await screen.findByRole("list", { name: "Applications" });
+  const statusBox = () => screen.getByRole("combobox", { name: "Status" }) as HTMLSelectElement;
+  await userEvent.selectOptions(statusBox(), "applied");
+  await userEvent.selectOptions(sortSelect()!, "company");
+  search = "status=applied"; // only the first replace has landed
+  view.rerender(ui());
+  expect(statusBox().value).toBe("applied");
+  expect((sortSelect() as HTMLSelectElement).value).toBe("company");
+  await userEvent.click(screen.getByRole("button", { name: "Sort direction: A to Z" }));
+  expect(replace).toHaveBeenLastCalledWith("/applications?status=applied&sort=company&order=desc");
+});
+
+it("changing the status keeps the sort", async () => {
+  setup(3);
+  search = "sort=company&order=asc";
+  mount();
+  await screen.findByRole("list", { name: "Applications" });
+  await userEvent.selectOptions(screen.getByRole("combobox", { name: "Status" }), "applied");
+  expect(replace).toHaveBeenCalledWith("/applications?status=applied&sort=company&order=asc");
+});
+
+it("the URL's sort is requested, and row, add and Show all links carry it", async () => {
+  setup(2);
+  search = "status=applied&sort=company&order=asc";
+  mount();
+  await screen.findByRole("list", { name: "Applications" });
+  expect(fake.calls[0].path).toBe("/applications?limit=50&offset=0&status=applied&sort=company&order=asc");
+  expect(rowLinks()[0].getAttribute("href")).toBe("/applications/2?status=applied&sort=company&order=asc");
+  expect(screen.getAllByRole("link", { name: "Add application" })[0].getAttribute("href")).toBe("/applications/new?status=applied&sort=company&order=asc");
+});
+
+it("an empty filtered list's Show all keeps the sort", async () => {
+  setup(2);
+  search = "status=ghosted&sort=company&order=asc";
+  mount();
+  await screen.findByText("No applications with this status.");
+  expect(screen.getByRole("link", { name: "Show all" }).getAttribute("href")).toBe("/applications?sort=company&order=asc");
+});
+
+it("the detail's links carry the sort", async () => {
+  setup(1);
+  search = "sort=company&order=asc";
+  params = { id: "1" };
+  render(
+    <ToastProvider>
+      <ApplicationsScreen>
+        <ApplicationDetail />
+      </ApplicationsScreen>
+    </ToastProvider>,
+  );
+  const add = await screen.findAllByRole("link", { name: "Add interview" });
+  expect(add[0].getAttribute("href")).toBe("/applications/1/interviews/new?sort=company&order=asc");
+});
+
+it("the follow-up view has no sort control", async () => {
+  setup(1);
+  const first = mount();
+  await screen.findByRole("list", { name: "Applications" });
+  expect(sortSelect()).not.toBeNull();
+  first.unmount();
+  search = "status=follow_up&sort=company";
+  fake.on("GET", /follow_up=true/, () => json(200, { items: [], total: 0, limit: 50, offset: 0 }));
+  mount();
+  await screen.findByText("Nothing to follow up on right now.");
+  expect(sortSelect()).toBeNull();
+});
+
+it("under a status sort a status change drops the list on screen, and it is refetched", async () => {
+  setup(3);
+  const byStatus = { sort: "status", order: "asc" } as const;
+  const { result } = renderHook(() => useApplicationList(undefined, byStatus));
+  await waitFor(() => expect(result.current.view.kind).toBe("ready"));
+  const gets = () => fake.callsTo("GET", /sort=status/).length;
+  const before = gets();
+  expect(before).toBe(1);
+  await act(() => changeStatus(1, "offered", "applied"));
+  await waitFor(() => expect(gets()).toBe(before + 1));
+  await waitFor(() => expect(result.current.view.kind === "ready" && result.current.view.items.find((a) => a.id === 1)?.status).toBe("offered"));
+});
+
+// ---- the two controls build their URLs from the last picked values (replace does not update `search` here) ----
+const statusSelect = () => screen.getByRole("combobox", { name: "Status" });
+const FINAL = "/applications?status=applied&sort=company&order=asc";
+
+it("picking a status, then a sort before the first replace lands, keeps both", async () => {
+  setup(3);
+  mount();
+  await screen.findByRole("list", { name: "Applications" });
+  await userEvent.selectOptions(statusSelect(), "applied");
+  await userEvent.selectOptions(sortSelect()!, "company");
+  expect(replace).toHaveBeenLastCalledWith(FINAL);
+});
+
+it("picking a sort, then a status before the first replace lands, keeps both", async () => {
+  setup(3);
+  mount();
+  await screen.findByRole("list", { name: "Applications" });
+  await userEvent.selectOptions(sortSelect()!, "company");
+  await userEvent.selectOptions(statusSelect(), "applied");
+  expect(replace).toHaveBeenLastCalledWith(FINAL);
+});
+
+it("a late-landing first replace keeps both choices, and the next pick builds from both", async () => {
+  setup(3);
+  const view = mount();
+  await screen.findByRole("list", { name: "Applications" });
+  await userEvent.selectOptions(statusSelect(), "applied");
+  await userEvent.selectOptions(sortSelect()!, "company");
+  search = "status=applied"; // only the first replace has landed
+  view.rerender(ui());
+  expect((statusSelect() as HTMLSelectElement).value).toBe("applied");
+  expect((sortSelect() as HTMLSelectElement).value).toBe("company");
+  await userEvent.selectOptions(statusSelect(), "screening");
+  expect(replace).toHaveBeenLastCalledWith("/applications?status=screening&sort=company&order=asc");
+});
+
+it("after an outside URL change (Back, a link), the next pick builds from the new URL", async () => {
+  setup(3);
+  const view = mount();
+  await screen.findByRole("list", { name: "Applications" });
+  search = "sort=updated_at";
+  view.rerender(ui());
+  await userEvent.selectOptions(statusSelect(), "applied");
+  expect(replace).toHaveBeenLastCalledWith("/applications?status=applied&sort=updated_at");
 });

@@ -1,8 +1,8 @@
 import { Button } from "./button";
 
 // Shown for an application (or interview) that does not exist or is not the caller's (the API answers
-// 404 for both). Defaults are the application copy; `qs` is the list filter ("?status=applied" or ""),
-// kept on the way back. Interview screens pass their own title and link.
+// 404 for both). Defaults are the application copy; `qs` is the list query string from `listQs`
+// (filter and sort, e.g. "?status=applied&sort=company&order=asc" or ""), kept on the way back. Interview screens pass their own title and link.
 export function NotFoundState({
   qs = "",
   title = "Application not found.",

@@ -9,6 +9,7 @@ import { expect, it, vi } from "vitest";
 import { Banner } from "../../src/components/banner";
 import { type Filter, StatusFilter } from "../../src/components/status-filter";
 import { OUTCOMES, STATUSES, StatusStamp } from "../../src/components/status-stamp";
+import { SORT_KEYS } from "../../src/lib/types";
 
 const labels = {
   saved: "Saved",
@@ -56,6 +57,10 @@ it("matches the API enum values", () => {
   expect(OUTCOMES).toEqual(outcomes);
   expect(enumValues("applications/models.py", "ModeOfWork")).toEqual(["on_site", "hybrid", "remote"]);
   expect(enumValues("interviews/models.py", "InterviewMode")).toEqual(["on_site", "online", "async"]);
+});
+
+it("the sort keys match the API's SortKey", () => {
+  expect(enumValues("applications/router.py", "SortKey")).toEqual([...SORT_KEYS]);
 });
 
 function Harness() {

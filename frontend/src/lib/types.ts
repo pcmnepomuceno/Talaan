@@ -70,6 +70,15 @@ export type ListRow = Application & { follow_up?: FollowUp };
 export const FOLLOW_UP = "follow_up" as const;
 export type ListFilter = Status | typeof FOLLOW_UP;
 
+// The list's sort, equal to the API's `sort` and `order` (app/applications/router.py). The follow-up
+// view has its own order and takes neither.
+export const SORT_KEYS = ["date_applied", "updated_at", "company", "status"] as const;
+export type SortKey = (typeof SORT_KEYS)[number];
+export type ListSort = { sort: SortKey; order: "asc" | "desc" };
+export const DEFAULT_SORT: ListSort = { sort: "date_applied", order: "desc" };
+// The direction each key starts in; a URL with a sort but no order means this.
+export const NATURAL_ORDER: Record<SortKey, ListSort["order"]> = { date_applied: "desc", updated_at: "desc", company: "asc", status: "asc" };
+
 export type Interview = {
   id: number;
   job_application_id: number;

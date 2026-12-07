@@ -127,7 +127,7 @@ it("filtered view: the row leaves, and the next Load more asks for the server's 
   expect(within(listPane()).queryByRole("button", { name: "Load more" })).toBeNull();
 });
 
-it("a fully loaded list for the new status gets the row at its sorted place, without a skeleton or refetch", async () => {
+it("a list for the new status is dropped and refetched, so the server places the row", async () => {
   install([makeApp(2, { status: "offered" }), makeApp(4, { status: "offered" }), makeApp(5, { status: "applied" }), makeApp(6, { status: "offered" })]);
   search = "status=offered";
   paramId = "5"; // opened by URL: not in this list
@@ -138,8 +138,8 @@ it("a fully loaded list for the new status gets the row at its sorted place, wit
   await changeStatusTo("Offered");
   await waitFor(() => expect(rowIds()).toEqual([6, 5, 4, 2]));
   w.stop();
-  expect([...w.seen]).toEqual([]);
-  expect(listGets()).toHaveLength(lists);
+  expect([...w.seen]).toEqual(["list skeleton"]); // while the dropped list refetches; the detail keeps its page
+  expect(listGets()).toHaveLength(lists + 1);
   await act(async () => {}); // nothing else lands later
   expect(rowIds()).toEqual([6, 5, 4, 2]);
 });

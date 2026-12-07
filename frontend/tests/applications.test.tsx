@@ -63,7 +63,7 @@ it("invalid status falls back to all, selected and unfiltered", async () => {
   screenUnderTest();
   expect(await rows()).toHaveLength(5);
   expect(statusSelect().value).toBe("all");
-  expect(fake.calls[0].path).toBe("/applications?limit=50&offset=0");
+  expect(fake.calls[0].path).toBe("/applications?limit=50&offset=0&sort=date_applied&order=desc");
 });
 
 it("the select offers All, the nine statuses, then Needs follow-up, label only", async () => {

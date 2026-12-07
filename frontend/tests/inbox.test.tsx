@@ -6,7 +6,7 @@ import { InboxScreen } from "../src/app/(app)/inbox/inbox-screen";
 import { ToastProvider } from "../src/components/toast";
 import { getList, setList } from "../src/lib/cache";
 import { getInboxCount, refreshInboxCount, setInboxCount } from "../src/lib/inbox-count";
-import { APPLICATION_GONE } from "../src/lib/suggestions";
+import { APPLICATION_GONE, listApplicationChoices } from "../src/lib/suggestions";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }), usePathname: () => "/inbox" }));
 
@@ -15,7 +15,7 @@ const json = (status: number, body?: unknown, headers?: Record<string, string>) 
 type Handler = (init?: RequestInit) => Response | Promise<Response>;
 const LIST = "GET /api/v1/suggestions?status=pending";
 const COUNT = "GET /api/v1/suggestions/count";
-const APPS = "GET /api/v1/applications?limit=100";
+const APPS = "GET /api/v1/applications?limit=100&sort=updated_at&order=desc";
 const accept = (id: number) => `POST /api/v1/suggestions/${id}/accept`;
 const dismiss = (id: number) => `POST /api/v1/suggestions/${id}/dismiss`;
 
@@ -70,6 +70,12 @@ const banner = async () => {
   return banners()[0];
 };
 const accepts = (c: HTMLElement) => within(c).getByRole("button", { name: "Accept" });
+
+it("the picker asks for the 100 last-updated applications", async () => {
+  vi.mocked(globalThis.fetch).mockResolvedValue(json(200, { items: [], total: 0 }));
+  await listApplicationChoices();
+  expect(String(vi.mocked(globalThis.fetch).mock.calls[0][0])).toBe("/api/v1/applications?limit=100&sort=updated_at&order=desc");
+});
 
 describe("list", () => {
   it("shows the type, title, company, status change, source and a safe job link", async () => {

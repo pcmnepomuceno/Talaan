@@ -133,6 +133,47 @@ withEnv(async ({ base, createInvite }) => {
   check("filter: Applied shows it, ?status= kept in the URL", pathOf(page.url()) === "/applications?status=applied");
   check("filter select changes the list (Applied row shown, select reads Applied)", (await statusSelect.inputValue()) === "applied");
 
+  // 8b. sort: Company holds across a reload, and the detail's Back keeps the filter and the sort
+  const extra = [];
+  for (const company of ["zeta corp", "Acme"]) {
+    const r = await page.request.post(`${base}/api/v1/applications`, { data: { company, job_name: `Sort ${company}`, status: "applied", mode_of_work: "remote" } });
+    if (!r.ok()) throw new Error("seed failed " + r.status());
+    extra.push((await r.json()).id);
+  }
+  await page.reload();
+  const sortSelect = page.getByRole("combobox", { name: "Sort by" });
+  await sortSelect.selectOption("company");
+  const sorted = "/applications?status=applied&sort=company&order=asc";
+  await urlIs(/sort=company&order=asc$/);
+  const rowText = page.locator('ul[aria-label="Applications"] a');
+  const companies = async () => (await rowText.allInnerTexts()).map((t) => ["Acme", "Pinagsama Tech", "zeta corp"].find((c) => t.includes(c)));
+  const wantOrder = JSON.stringify(["Acme", "Pinagsama Tech", "zeta corp"]);
+  const inOrder = () => page.waitForFunction(() => /Acme[\s\S]*Pinagsama Tech[\s\S]*zeta corp/.test(document.querySelector('ul[aria-label="Applications"]')?.textContent ?? ""));
+  await inOrder();
+  check("sort by company: A to Z, ignoring case", JSON.stringify(await companies()) === wantOrder, JSON.stringify(await companies()));
+  await page.reload();
+  await inOrder();
+  check("reload keeps the sort in the URL and the order", pathOf(page.url()) === sorted && JSON.stringify(await companies()) === wantOrder, pathOf(page.url()));
+  check("reload: the controls read Company, A to Z", (await sortSelect.inputValue()) === "company" && (await page.getByRole("button", { name: "Sort direction: A to Z" }).isVisible()));
+  await page.goto(`${base}/applications?sort=company`);
+  await page.getByRole("button", { name: "Sort direction: A to Z" }).waitFor();
+  check("a URL with sort=company and no order reads Company, A to Z", (await sortSelect.inputValue()) === "company");
+  await page.goto(`${base}${sorted}`);
+  await inOrder();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const dirBox = await page.getByRole("button", { name: /Sort direction/ }).boundingBox();
+  const selBox = await sortSelect.boundingBox();
+  check("sort controls are at least 44px", dirBox.height >= 44 && dirBox.width >= 44 && selBox.height >= 44, JSON.stringify({ dirBox, selBox }));
+  await rowText.first().click();
+  await urlIs(/\/applications\/\d+\?status=applied&sort=company&order=asc$/);
+  await page.getByRole("link", { name: "Back", exact: true }).click();
+  await urlIs(/\/applications\?status=applied&sort=company&order=asc$/);
+  check("Back from the detail keeps the status filter and the sort", (await statusSelect.inputValue()) === "applied" && (await sortSelect.inputValue()) === "company");
+  await page.setViewportSize({ width: 1280, height: 900 });
+  for (const sid of extra) await page.request.delete(`${base}/api/v1/applications/${sid}`);
+  await page.goto(`${base}/applications?status=applied`);
+  await page.getByRole("link", { name: /Frontend Engineer/ }).first().waitFor();
+
   // 9. edit the status, see it after reload
   await page.getByRole("link", { name: /Frontend Engineer/ }).first().click();
   await urlIs(new RegExp(`/applications/${id}\\?status=applied$`));

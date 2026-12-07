@@ -42,6 +42,6 @@ export const acceptSuggestion = (id: number, applicationId?: number) =>
 
 export const dismissSuggestion = (id: number) => request<Suggestion>(`/api/v1/suggestions/${id}/dismiss`, { method: "POST" });
 
-// The picker for an unmatched status change: the newest 100 applications (the API's page cap).
+// The picker for an unmatched status change: the 100 last-updated applications (the API's page cap).
 export type ApplicationChoice = { id: number; company: string; job_name: string };
-export const listApplicationChoices = () => request<{ items: ApplicationChoice[]; total: number }>("/api/v1/applications?limit=100");
+export const listApplicationChoices = () => request<{ items: ApplicationChoice[]; total: number }>("/api/v1/applications?limit=100&sort=updated_at&order=desc");
