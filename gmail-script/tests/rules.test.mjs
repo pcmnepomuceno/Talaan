@@ -579,6 +579,30 @@ test("pay next to a name is cut off", () => {
   assert.equal(php.job_title, "Senior PHP Developer");
 });
 
+test("an amount without a currency sign is cut off too", () => {
+  for (const pay of [
+    "Php 50,000", "P50,000", "50,000 per month", "50k/month", "INR 50,000", "Rs. 50,000",
+    "50000 monthly", "php 5000", "| 50,000",
+  ]) {
+    for (const body of [
+      `Thank you for applying.\nCompany: Samplecorp ${pay}\nRole: Software Engineer ${pay}`,
+      `Thank you for applying for the Software Engineer ${pay} position at Samplecorp.`,
+    ]) {
+      const item = sent(mail("Update", body));
+      assert.deepStrictEqual([item.company, item.job_title], ["Samplecorp", "Software Engineer"], body);
+    }
+  }
+  const piped = sent(mail("Update", "Thank you for applying to Samplecorp.\nRole: Tester | Remote"));
+  assert.equal(piped.job_title, "Tester");
+});
+
+test("numbers that are part of a title stay", () => {
+  for (const title of ["Software Engineer 2", "L3 Support", "Y2025 Graduate Program"]) {
+    const item = sent(mail("Update", `Thank you for applying to Samplecorp.\nRole: ${title}`));
+    assert.equal(item.job_title, title);
+  }
+});
+
 test("the search lists every example shape", () => {
   for (const msg of [
     f.linkedin, f.linkedinNamed, f.linkedinRejection, f.jobstreet, f.jobstreetDamaged, f.indeed, f.kalibrr,

@@ -50,8 +50,9 @@ var PHRASES = {
   ],
 };
 
-// Where a company name ends: end of line or sentence, never the dot in "Examplia.io".
-var END = "(?=\\.\\s|\\.$|[!,|\\n]|$)";
+// Where a company name ends: end of line or sentence, never the dot in "Examplia.io", the dot of
+// "Rs." or the comma inside an amount (the amount must reach cleanName whole to be cut).
+var END = "(?=(?<!\\bRs)\\.\\s|\\.$|,(?!\\d{3})|[!|\\n]|$)";
 var NOT_A_NAME = "(?!(?:the|our|this|a|an|your)\\b)";
 
 var GENERIC_EXTRACT = {
@@ -209,12 +210,17 @@ var FILLER = ["open", "a", "the", "this", "position", "role", "opportunity", "va
 var NOT_EMPLOYERS =
   /^(?:jobstreet|seek|linkedin|indeed|kalibrr|workable|greenhouse|lever|workday|myworkday|smartrecruiters)\b/i;
 
+// An amount written without a currency sign: after a currency word, grouped, "50k" or 5+ digits.
+var MONEY =
+  /\b(?:(?:php|p|rs\.?|inr|usd) ?(?:\d{1,3}(?:[,.]\d{3})+|\d{4,})|\d{1,3}(?:[,.]\d{3})+|\d+k\b|\d{5,})/i;
+
 // A capture often runs on into a sentence, a recruiter or an address. A company is the leading run
 // of name-like words; a title is often sentence case, so it only gets the cuts and the cap.
 // ponytail: an all-lowercase brand is dropped; loosen it when a real email shows the need.
 function cleanName(value, maxWords, capitalised) {
   if (/@|:\/\//.test(value)) return "";
-  var words = value.split(/ [-–] |[?;:\n]| \(|[$₱€£]|\b(?:PHP|USD) ?\d{2}/)[0].trim().split(/\s+/);
+  var cut = value.split(MONEY)[0].split(/ [-–] |[?;:|\n]| \(|[$₱€£]|\b(?:PHP|USD) ?\d{2}/)[0];
+  var words = cut.trim().split(/\s+/);
   var end = 0;
   while (end < words.length && end < maxWords) {
     var word = words[end];
