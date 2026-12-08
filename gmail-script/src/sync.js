@@ -118,3 +118,125 @@ function postBatch(deps, items, token, deadline) {
     deps.sleep(5000);
   }
 }
+
+function readMessage(deps, id) {
+  var raw = deps.gmail.get(id);
+  return {
+    id: raw.id,
+    threadId: raw.threadId,
+    from: headerValue(raw.payload, "From"),
+    subject: headerValue(raw.payload, "Subject"),
+    body: bodyText(raw.payload, deps.decode),
+    date: Number(raw.internalDate),
+  };
+}
+
+function labelIdsByName(deps) {
+  var ids = {};
+  deps.gmail.labels().forEach(function (label) {
+    ids[label.name] = label.id;
+  });
+  Object.keys(LABELS)
+    .map(function (status) {
+      return LABELS[status];
+    })
+    .concat("Talaan/Review")
+    .forEach(function (name) {
+      if (!ids[name]) deps.log("Label " + name + " is missing; run talaanSetup to recreate it.");
+    });
+  return ids;
+}
+
+function addOne(counts, key) {
+  counts[key] = (counts[key] || 0) + 1;
+}
+
+var ANSWERED = ["created", "duplicate", "already_tracked"];
+
+// Labels the threads Talaan now holds. Returns a stop reason, or null.
+function applyResults(deps, batch, results, labelIds, summary) {
+  var fields = [];
+  var refused = 0;
+  var full = false;
+  results.forEach(function (result, i) {
+    addOne(summary.results, result.status);
+    if (result.status === "inbox_full") full = true;
+    if (result.status === "rejected") {
+      refused++;
+      (result.errors || []).forEach(function (e) {
+        var field = String(e.field || "item");
+        if (fields.indexOf(field) < 0) fields.push(field);
+      });
+    }
+    if (ANSWERED.indexOf(result.status) < 0) return;
+    var ids = batch[i].labels
+      .map(function (name) {
+        return labelIds[name];
+      })
+      .filter(Boolean);
+    if (!ids.length) return;
+    try {
+      deps.gmail.addLabels(batch[i].threadId, ids);
+    } catch (e) {
+      deps.log("Could not label thread " + batch[i].threadId + ".");
+    }
+  });
+  if (refused) deps.log("Rejected items: " + refused + "; fields: " + fields.join(", ") + ".");
+  return full ? "inbox full" : null;
+}
+
+// One pass over the search window, newest first. Logs counts and ids, never mail text.
+function runOnce(deps) {
+  var token = deps.props.get("TALAAN_TOKEN");
+  if (!token) {
+    deps.log("TALAAN_TOKEN is not set; nothing to do.");
+    return;
+  }
+  var labelIds = labelIdsByName(deps);
+  var startedAt = deps.now();
+  var deadline = startedAt + TIME_BUDGET_MS;
+  var plan = planWindow({}, startedAt);
+  var query = buildQuery(plan.days, plan.before);
+  var summary = { read: 0, results: {}, skipped: {}, stopped: null };
+  var pending = [];
+  var stop = null;
+
+  function send() {
+    var items = pending.map(function (p) {
+      return p.item;
+    });
+    var answer = postBatch(deps, items, token, deadline);
+    if (answer.stop) return answer.stop;
+    var batch = pending;
+    pending = [];
+    return applyResults(deps, batch, answer.results, labelIds, summary);
+  }
+
+  function take(id) {
+    try {
+      var msg = readMessage(deps, id);
+      var match = classify(msg);
+      summary.read++;
+      if (!match || match.skip) return addOne(summary.skipped, match ? match.skip : "not_job");
+      pending.push({ item: toItem(msg, match), threadId: msg.threadId, labels: labelsFor(match) });
+    } catch (e) {
+      deps.log("Could not read message " + id + ".");
+      addOne(summary.skipped, "read_error");
+    }
+  }
+
+  var pageToken;
+  do {
+    var page = deps.gmail.listIds(query, pageToken);
+    for (var i = 0; i < page.ids.length && !stop; i++) {
+      take(page.ids[i]);
+      if (pending.length === BATCH) stop = send();
+    }
+    pageToken = page.nextPageToken;
+  } while (pageToken && !stop);
+  if (!stop && pending.length) stop = send();
+
+  if (stop) deps.log("Stopping: " + stop + ".");
+  summary.stopped = stop;
+  deps.log("Summary: " + JSON.stringify(summary));
+}

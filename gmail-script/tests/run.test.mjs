@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { load, plain } from "./load.mjs";
 
-const { postBatch, TALAAN_API, TIME_BUDGET_MS, BATCH } = load();
+const { runOnce, postBatch, TALAAN_API, TIME_BUDGET_MS, BATCH } = load();
 const NOW = Date.parse("2026-06-01T00:00:00Z");
 const TOKEN = "tln_secret_token_value";
 
@@ -17,15 +17,82 @@ const timeout = () => {
   throw new Error("Timeout: " + TOKEN);
 };
 
+// A synthetic Gmail API message; i = 0 is the newest, one minute apart.
+const mail = (i, subject, body, threadId = `t${i}`) => ({
+  id: `m${i}`,
+  threadId,
+  internalDate: String(NOW - (i + 1) * 60000),
+  payload: {
+    mimeType: "text/plain",
+    headers: [
+      { name: "From", value: "Examplia Careers <careers@examplia.example>" },
+      { name: "Subject", value: subject },
+    ],
+    body: { data: Buffer.from(body).toString("base64url") },
+  },
+});
+const SENTENCE = "Thank you for applying for the Tester position at Examplia Labs.";
+const applied = (i, threadId) => mail(i, "Thank you for applying", SENTENCE, threadId);
+const rejected = (i, threadId) =>
+  mail(i, "Update", "Your application to Examplia Labs was received. Your application was not successful.", threadId);
+const unknown = (i) => mail(i, "Hello", "A private note about lunch.");
+const untitled = (i) => mail(i, "Thank you for applying to Examplia Labs", "We will be in touch.");
+const many = (n, make = applied) => Array.from({ length: n }, (_, i) => make(i));
+
+const LABEL_IDS = {
+  "Talaan/Applied": "L1",
+  "Talaan/Interview": "L2",
+  "Talaan/Rejected": "L3",
+  "Talaan/Review": "L4",
+};
+
 // Fakes that record every call. `replies` answer the POSTs in order; then all are created.
-function fakes({ replies = [] } = {}) {
-  const seen = { fetches: [], sleeps: [], logs: [] };
-  const clock = { t: NOW };
+function fakes({
+  messages = [],
+  replies = [],
+  labels = LABEL_IDS,
+  props = {},
+  pageSize = 100,
+  readMs = 0,
+  clock = { t: NOW },
+} = {}) {
+  const seen = { fetches: [], sleeps: [], logs: [], queries: [], reads: [], labelled: [], writes: [] };
+  const store = { TALAAN_TOKEN: TOKEN, ...props };
   const deps = {
+    gmail: {
+      listIds(query, pageToken) {
+        seen.queries.push(query);
+        const before = Number(/before:(\d+)/.exec(query)?.[1] ?? Infinity);
+        const ids = messages.filter((m) => m.internalDate / 1000 < before).map((m) => m.id);
+        const from = Number(pageToken || 0);
+        const next = from + pageSize < ids.length ? String(from + pageSize) : undefined;
+        return { ids: ids.slice(from, from + pageSize), nextPageToken: next };
+      },
+      get(id) {
+        seen.reads.push(id);
+        clock.t += readMs;
+        const message = messages.find((m) => m.id === id);
+        if (message.broken) throw new Error("cannot read " + SENTENCE);
+        return message;
+      },
+      labels: () => Object.entries(labels).map(([name, id]) => ({ id, name })),
+      addLabels: (threadId, ids) => seen.labelled.push([threadId, plain(ids)]),
+    },
     fetch(url, options) {
       seen.fetches.push({ url, options: plain(options) });
       const reply = replies.shift() || answer();
       return reply(JSON.parse(options.payload).items);
+    },
+    props: {
+      get: (key) => store[key] ?? null,
+      set(key, value) {
+        seen.writes.push(["set", key]);
+        store[key] = value;
+      },
+      remove(key) {
+        seen.writes.push(["remove", key]);
+        delete store[key];
+      },
     },
     log: (text) => seen.logs.push(String(text)),
     now: () => clock.t,
@@ -33,9 +100,19 @@ function fakes({ replies = [] } = {}) {
       seen.sleeps.push(ms);
       clock.t += ms;
     },
+    decode: (data, charset) => new TextDecoder(charset).decode(Buffer.from(data, "base64url")),
   };
-  return { deps, seen, clock };
+  return { deps, seen, clock, store };
 }
+
+const run = (options, runOptions) => {
+  const f = fakes(options);
+  runOnce(f.deps, runOptions);
+  return f;
+};
+const items = (fetch) => JSON.parse(fetch.options.payload).items;
+const threads = (seen) => seen.labelled.map(([thread]) => thread);
+const summary = (seen) => JSON.parse(seen.logs.at(-1)?.replace(/^Summary: /, "") ?? "null");
 
 test("the settings", () => {
   assert.match(TALAAN_API, /^https:\/\/[\w-]+\.onrender\.com\/api\/v1$/);
@@ -138,4 +215,120 @@ test("a 200 that is not the expected JSON stops without throwing", () => {
     assert.deepStrictEqual(result, { stop: "unexpected response" }, body);
     assert.equal(seen.fetches.length, 1);
   }
+});
+
+test("labels follow only created, duplicate and already_tracked", () => {
+  const replies = [answer(["created", "duplicate", "already_tracked", "rejected", "inbox_full"])];
+  const { seen } = run({ messages: many(5), replies });
+  assert.deepStrictEqual(seen.labelled, [
+    ["t0", ["L1", "L4"]],
+    ["t1", ["L1", "L4"]],
+    ["t2", ["L1", "L4"]],
+  ]);
+});
+
+test("no label on a failed or refused POST", () => {
+  const failed = run({ messages: many(2), replies: [status(500), status(500)] });
+  assert.equal(failed.seen.fetches.length, 2);
+  assert.deepStrictEqual(failed.seen.labelled, []);
+  const f = fakes({ messages: many(2), replies: [status(401)] });
+  assert.throws(() => runOnce(f.deps), (error) => !error.message.includes(TOKEN));
+  assert.deepStrictEqual([f.seen.fetches.length, f.seen.labelled, f.seen.writes], [1, [], []]);
+});
+
+test("45 matches over several pages make 3 POSTs", () => {
+  const { seen } = run({ messages: many(45), pageSize: 10 });
+  assert.deepStrictEqual(seen.fetches.map((x) => items(x).length), [20, 20, 5]);
+  assert.equal(seen.labelled.length, 45);
+  assert.match(seen.queries[0], /newer_than:30d -from:me$/);
+});
+
+test("inbox_full stops the run after its batch", () => {
+  const { seen } = run({ messages: many(45), replies: [answer(["created", "inbox_full"])] });
+  assert.equal(seen.fetches.length, 1);
+  assert.equal(seen.reads.length, 20);
+  assert.equal(summary(seen).stopped, "inbox full");
+});
+
+test("429 stops the run after one POST", () => {
+  const { seen } = run({ messages: many(45), replies: [status(429)] });
+  assert.deepStrictEqual([seen.fetches.length, seen.labelled.length], [1, 0]);
+});
+
+test("a 503 then a 200 labels the batch", () => {
+  const { seen } = run({ messages: many(2), replies: [status(503)] });
+  assert.equal(seen.fetches.length, 2);
+  assert.deepStrictEqual(threads(seen), ["t0", "t1"]);
+});
+
+test("the token is never in a log line, nor is any mail text", () => {
+  const messages = [applied(0), unknown(1), { ...applied(2), broken: true }, untitled(3)];
+  const { seen } = run({ messages, replies: [timeout, answer(["rejected"])] });
+  assert.equal(seen.fetches.length, 2);
+  assert.ok(seen.fetches.every((x) => !x.options.payload.includes(TOKEN)));
+  const logs = seen.logs.join("\n");
+  assert.match(logs, /Could not read message m2/);
+  for (const secret of [TOKEN, SENTENCE, "lunch", "We will be in touch", "careers@"]) {
+    assert.ok(!logs.includes(secret), secret);
+  }
+});
+
+test("a later email in a labelled thread is still posted", () => {
+  const { seen } = run({ messages: [rejected(0, "same"), applied(1, "same")] });
+  assert.equal(seen.fetches.length, 1);
+  assert.equal(items(seen.fetches[0]).length, 2);
+  assert.deepStrictEqual(seen.labelled, [
+    ["same", ["L3", "L4"]],
+    ["same", ["L1", "L4"]],
+  ]);
+});
+
+test("a missing label is logged once and skipped", () => {
+  const { ["Talaan/Review"]: _, ...labels } = LABEL_IDS;
+  const { seen } = run({ messages: many(3), labels });
+  assert.deepStrictEqual(seen.labelled.map(([, ids]) => ids), [["L1"], ["L1"], ["L1"]]);
+  assert.deepStrictEqual(seen.logs.filter((l) => l.includes("missing")), [
+    "Label Talaan/Review is missing; run talaanSetup to recreate it.",
+  ]);
+  const none = run({ messages: many(2), labels: {} });
+  assert.deepStrictEqual([none.seen.fetches.length, none.seen.labelled], [1, []]);
+});
+
+test("a thread that cannot be labelled does not stop the run", () => {
+  const f = fakes({ messages: many(25) });
+  let calls = 0;
+  f.deps.gmail.addLabels = () => {
+    calls++;
+    throw new Error("quota");
+  };
+  runOnce(f.deps);
+  assert.deepStrictEqual([calls, f.seen.fetches.length], [25, 2]);
+  assert.ok(f.seen.logs.includes("Could not label thread t0."));
+});
+
+test("the summary counts results, skips and rejected fields", () => {
+  const messages = [applied(0), applied(1), unknown(2), untitled(3), { ...applied(4), broken: true }];
+  const refuse = () => ({
+    status: 200,
+    body: JSON.stringify({
+      results: [
+        { index: 0, status: "created" },
+        { index: 1, status: "rejected", errors: [{ field: "company", reason: "x" }, { field: null }] },
+      ],
+    }),
+  });
+  const { seen } = run({ messages, replies: [refuse] });
+  assert.ok(seen.logs.includes("Rejected items: 1; fields: company, item."));
+  assert.deepStrictEqual(summary(seen), {
+    read: 4,
+    results: { created: 1, rejected: 1 },
+    skipped: { not_job: 1, no_title: 1, read_error: 1 },
+    stopped: null,
+  });
+});
+
+test("with no token nothing is read or posted", () => {
+  const { seen } = run({ messages: many(1), props: { TALAAN_TOKEN: "" } });
+  assert.deepStrictEqual([seen.queries.length, seen.fetches.length], [0, 0]);
+  assert.deepStrictEqual(seen.logs, ["TALAAN_TOKEN is not set; nothing to do."]);
 });
