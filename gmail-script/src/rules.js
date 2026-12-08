@@ -15,7 +15,9 @@ var KINDS = ["rejected", "interviewing", "applied"];
 
 var PHRASES = {
   rejected: [
-    /\b(?:will not|won't) be (?:moving|proceeding) (?:forward )?with your (?:application|candidacy)/i,
+    /\b(?:will not|won't) be (?:moving|proceeding|progressing) (?:forward )?(?:with )?your (?:application|candidacy)/i,
+    /\bregret to inform you\b.{0,120}?\b(?:will not|won't) be moving forward\b/i,
+    /\b(?:cannot|can't) offer you a position\b/i,
     /\b(?:decided|chosen) not to (?:move|proceed) (?:forward )?with your (?:application|candidacy)/i,
     /\b(?:decided|chosen) to (?:move|proceed|go) (?:forward )?with (?:other|another) (?:candidate|applicant)/i,
     /\byour application (?:was not|has not been|was un|has been un)\s?successful/i,
@@ -70,8 +72,17 @@ function rule(id, label, platform, status, subject, body, extract, basis, from) 
   };
 }
 
+// Rejections often name the employer only as "joining X". Elsewhere that is "before joining Zoom".
+var REJECTION_EXTRACT = {
+  company: GENERIC_EXTRACT.company.concat(
+    new RegExp("\\bjoining " + NOT_A_NAME + "(.+?)" + END, "im"),
+  ),
+  title: GENERIC_EXTRACT.title,
+};
+
 function generic(id, label, status) {
-  return rule(id, label, null, status, PHRASES[status], PHRASES[status], GENERIC_EXTRACT);
+  var extract = status === "rejected" ? REJECTION_EXTRACT : GENERIC_EXTRACT;
+  return rule(id, label, null, status, PHRASES[status], PHRASES[status], extract);
 }
 
 // Indeed identifies the job in the query, so its own rule may read a viewjob link and keep jk.
@@ -219,7 +230,7 @@ var NOT_EMPLOYER_DOMAINS = (
   "linkedin jobstreet seek jobsdb indeed indeedemail kalibrr " +
   "greenhouse greenhouse-mail lever workday myworkday myworkdayjobs smartrecruiters jobvite " +
   "ashby ashbyhq bamboohr workable workablemail icims taleo successfactors recruitee breezy " +
-  "teamtailor applytojob zohorecruit " +
+  "teamtailor applytojob zohorecruit pinpoint.email recooty.com " +
   "sendgrid amazonses mailgun mandrill mandrillapp mailchimp mailchimpapp mcsv rsgsv mcdlv " +
   "list-manage mailchi.mp constantcontact ccsend hubspot hubspotemail hs-send hubspotlinks " +
   "mailjet mjt.lu postmarkapp mtasv brevo sendinblue sendibm1 sparkpost sparkpostmail " +

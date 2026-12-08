@@ -485,8 +485,40 @@ test("Kalibrr confirmation as sent, split on the last 'at'", () => {
   assert.equal(basis("kalibrr-applied"), "owner-example:kalibrr-confirmation");
 });
 
+test("direct employer rejections", () => {
+  for (const [msg, company, job_title] of [
+    [f.atsRejection, "Examplia Labs", "Tester, Associate"],
+    [f.recruiterRejection, "Samplewick", "Role not stated"],
+    [f.resultRejection, "Samplewick Corporation", "Role not stated"],
+  ]) {
+    const item = sent(msg);
+    assert.deepStrictEqual(
+      [item?.company, item?.job_title, item?.proposed_status, item?.job_url, item?.rule_label],
+      [company, job_title, "rejected", undefined, "Rejection wording (check)"],
+      msg.subject,
+    );
+    assert.doesNotMatch(JSON.stringify(item), /Sam\b|Maria|Santos/);
+  }
+  const straight = { ...f.atsRejection, body: f.atsRejection.body.replace("’", "'") };
+  assert.equal(sent(straight)?.proposed_status, "rejected");
+});
+
+test("only a rejection reads the company from 'joining'", () => {
+  const body = "We would like to invite you to an interview. Test your sound before joining Zoom.";
+  check(mail("Next steps", body), { company: "Examplia" }, RULES);
+});
+
+test("applicant systems of the examples never name the company", () => {
+  for (const domain of ["pinpoint.email", "recooty.com", "mail.recooty.com"]) {
+    check(from(`x@${domain}`), { skip: "no_company" }, RULES);
+  }
+});
+
 test("the search lists every example shape", () => {
-  for (const msg of [f.linkedin, f.linkedinNamed, f.linkedinRejection, f.jobstreet, f.jobstreetDamaged, f.indeed, f.kalibrr]) {
+  for (const msg of [
+    f.linkedin, f.linkedinNamed, f.linkedinRejection, f.jobstreet, f.jobstreetDamaged, f.indeed, f.kalibrr,
+    f.atsRejection, f.recruiterRejection, f.resultRejection,
+  ]) {
     assert.ok(selected(msg), msg.subject);
   }
   assert.ok(!selected({ from: "x@examplia.example", subject: "Lunch on Friday" }));

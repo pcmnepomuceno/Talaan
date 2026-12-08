@@ -139,3 +139,28 @@ export const newsletter = msg(
   "How to ace your interview",
   "Unfortunately many applications are rejected. Read our guide before applying.",
 );
+// Direct employer rejections: three senders, three wordings, no job title unless the subject has it.
+export const atsRejection = msg(
+  "no-reply.examplia@pinpoint.email",
+  "Your application for Tester, Associate at Examplia Labs",
+  "Hi Sam,",
+  "",
+  "We have read everything. We won’t be progressing with your application this time.",
+);
+export const recruiterRejection = msg(
+  "Maria Santos <maria_santos@examplia.example>",
+  "Your application was sent to Samplewick",
+  "Hi Sam,",
+  "",
+  "It was kind of you to think of joining Samplewick and to send your details.",
+  "",
+  "We regret to inform you that, after review, we will not be moving forward.",
+);
+export const resultRejection = msg(
+  "notifications@recooty.com",
+  "Application to Samplewick Corporation - Result",
+  "Hello Sam,",
+  "",
+  "We regret to say that we cannot offer you a position for now.",
+  "https://samplewick.example/jobs/42",
+);
