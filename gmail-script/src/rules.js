@@ -85,10 +85,11 @@ var DOT_COMPANY = /^[^·\r\n]+·[^\S\n]*([^·\r\n]+?)[^\S\n]*·/m;
 // A platform rule without a basis is a placeholder shape, not checked against a real email.
 var RULES = [
   rule("jobstreet-applied", "JobStreet application", "jobstreet", "applied",
-    [/^your application for .+ was successfully submitted/i], [], {
-      company: [/\bwas sent to (.+?)(?=\.\s|\.$|\n|$)/im],
-      title: [/\byour application for (.+?) was successfully/i],
-    }),
+    [/\bapplication (?:for .{2,100}? )?was successfully submitted\b/i],
+    [/\bapplication (?:for .{2,100}? )?was successfully submitted\b/i], {
+      company: [new RegExp("\\bwas\\s+successfully\\s+submitted\\s+to\\s+(.+?)" + END, "im")],
+      title: [/\bapplication for (.{2,100}?) was\s+successfully\b/i],
+    }, "owner-example:jobstreet-confirmation", ["e.jobstreet.com"]),
   rule("linkedin-applied", "LinkedIn application", "linkedin", "applied",
     [/^(?:[^,]{1,60}, )?your application was sent to /i], [], {
       company: [DOT_COMPANY, /\bapplication was sent to (.+)$/im],

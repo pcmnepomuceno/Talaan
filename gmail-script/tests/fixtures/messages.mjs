@@ -13,10 +13,16 @@ const msg = (from, subject, ...body) => ({
 const CAREERS = "Examplia Careers <careers@examplia.example>";
 
 export const jobstreet = msg(
-  "JobStreet <noreply@jobstreet.com>",
-  "Your application for Backend Developer was successfully submitted",
-  "Your application was sent to Examplia Labs.",
-  "https://www.jobstreet.com/job/12345",
+  "JobStreet <noreply@e.jobstreet.com>",
+  "Your application was successfully submitted",
+  "Hi Sam, your application for Backend Developer was successfully submitted to Examplia Labs",
+  "https://ph.jobstreet.com/job/1000005/",
+);
+// The leading "Your" can arrive damaged, and the sentence can wrap.
+export const jobstreetDamaged = msg(
+  "noreply@e.jobstreet.com",
+  "our application was successfully submitted",
+  "Hi Sam, our application for Backend Developer was successfully\r\nsubmitted to Examplia Labs.",
 );
 const LINKEDIN = "LinkedIn <jobs-noreply@linkedin.com>";
 export const linkedin = msg(

@@ -58,3 +58,9 @@ export const linkedinRejectionHtml = mail(
   "<h2>Your update from Examplia Labs</h2><p>Data Analyst · Examplia Labs · Sample City</p>" +
     "<p>Unfortunately, we will not be moving forward with your application.</p>",
 );
+export const jobstreetHtml = mail(
+  "JobStreet <noreply@e.jobstreet.com>",
+  "Your application was successfully submitted",
+  "<div>Hi Sam, your application for <b>Backend Developer</b> was successfully submitted to " +
+    '<b>Examplia Labs</b></div><p><a href="https://ph.jobstreet.com/job/1000005/">View job</a></p>',
+);

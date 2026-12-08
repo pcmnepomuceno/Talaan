@@ -455,8 +455,17 @@ test("LinkedIn rules read only the jobs address", () => {
   assert.equal(classify(other), null);
 });
 
+test("JobStreet confirmation as sent", () => {
+  const applied = { company: "Examplia Labs", job_title: "Backend Developer", proposed_status: "applied" };
+  const url = "https://ph.jobstreet.com/job/1000005/";
+  posts(f.jobstreet, "jobstreet-applied", { ...applied, job_url: url });
+  posts(f.jobstreetDamaged, "jobstreet-applied", applied);
+  posts(fromPayload(p.jobstreetHtml), "jobstreet-applied", applied);
+  assert.equal(basis("jobstreet-applied"), "owner-example:jobstreet-confirmation");
+});
+
 test("the search lists every example shape", () => {
-  for (const msg of [f.linkedin, f.linkedinNamed, f.linkedinRejection]) {
+  for (const msg of [f.linkedin, f.linkedinNamed, f.linkedinRejection, f.jobstreet, f.jobstreetDamaged]) {
     assert.ok(selected(msg), msg.subject);
   }
   assert.ok(!selected({ from: "x@examplia.example", subject: "Lunch on Friday" }));
