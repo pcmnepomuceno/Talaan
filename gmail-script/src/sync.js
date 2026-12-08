@@ -91,7 +91,8 @@ function readResults(body, count) {
 function postBatch(deps, items, token, deadline) {
   var request = {
     method: "post",
-    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    contentType: "application/json",
+    headers: { Authorization: "Bearer " + token },
     payload: JSON.stringify({ items: items }),
   };
   for (var attempt = 1; ; attempt++) {

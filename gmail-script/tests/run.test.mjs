@@ -138,7 +138,8 @@ test("a batch is posted once with the token only in Authorization", () => {
   assert.equal(url, "https://talaan-0rhm.onrender.com/api/v1/suggestions");
   assert.deepStrictEqual(options, {
     method: "post",
-    headers: { Authorization: `Bearer ${TOKEN}`, "Content-Type": "application/json" },
+    contentType: "application/json",
+    headers: { Authorization: `Bearer ${TOKEN}` },
     payload: JSON.stringify({ items: ITEMS }),
   });
 });
