@@ -259,23 +259,27 @@ function syncMail(deps, dryRun) {
     return applyResults(deps, batch, answer.results, labelIds, summary);
   }
 
-  function take(id) {
+  // Reading, decoding and classifying all count as the read: tried twice, then skipped. The error
+  // itself is never logged, since it can quote the message.
+  function take(id, retried) {
     try {
       var msg = readMessage(deps, id);
       var match = classify(msg);
-      summary.read++;
-      if (oldest === null || msg.date < oldest) oldest = msg.date;
-      if (!match || match.skip) return addOne(summary.skipped, match ? match.skip : "not_job");
-      pending.push({
+      var entry = match && !match.skip && {
         item: toItem(msg, match),
         threadId: msg.threadId,
         labels: labelsFor(match),
         date: msg.date,
-      });
+      };
     } catch (e) {
+      if (!retried) return take(id, true);
       deps.log("Could not read message " + id + ".");
-      addOne(summary.skipped, "read_error");
+      return addOne(summary.skipped, "read_error");
     }
+    summary.read++;
+    if (oldest === null || msg.date < oldest) oldest = msg.date;
+    if (!entry) return addOne(summary.skipped, match ? match.skip : "not_job");
+    pending.push(entry);
   }
 
   var pageToken;
@@ -299,10 +303,16 @@ function syncMail(deps, dryRun) {
   var from = pending.length
     ? Math.max.apply(null, pending.map(function (p) { return p.date; }))
     : oldest;
+  // Held: neither complete nor moved on, so the unreadable mail is listed again. That is any
+  // unreadable message in the first backfill, or a run that could read nothing at all.
+  var unreadable = summary.skipped.read_error || 0;
+  var held = unreadable > 0 && (!stored.lastComplete || !summary.read);
+  if (unreadable) deps.log("Unreadable messages: " + unreadable + ".");
+  var resume = !held && stop === "time budget" && from !== null;
   var next = advanceWindow(stored, {
     startedAt: startedAt,
-    complete: !stop,
-    resumeBefore: stop === "time budget" && from !== null ? Math.floor(from / 1000) + 1 : "",
+    complete: !stop && !held,
+    resumeBefore: resume ? Math.floor(from / 1000) + 1 : "",
   });
   if (!dryRun && next !== stored) writeWindow(deps.props, next);
 

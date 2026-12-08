@@ -72,6 +72,7 @@ function fakes({
         seen.reads.push(id);
         clock.t += readMs;
         const message = messages.find((m) => m.id === id);
+        if (message.flaky && seen.reads.filter((r) => r === id).length === 1) throw new Error("once");
         if (message.broken) throw new Error("cannot read " + SENTENCE);
         return message;
       },
@@ -452,4 +453,55 @@ test("dry run posts nothing, labels nothing and writes nothing", () => {
   assert.ok(!logs.join("\n").includes(SENTENCE) && !logs.join("\n").includes(TOKEN));
   assert.deepStrictEqual(summary(f.seen).results, { would_post: 22 });
   assert.deepStrictEqual(f.deps.lock.calls, ["try", "release"]);
+});
+
+const broken = (i) => ({ ...applied(i), broken: true });
+const readsOf = (seen, id) => seen.reads.filter((r) => r === id).length;
+
+test("an unreadable message is read twice, then skipped", () => {
+  const flaky = run({ messages: [{ ...applied(0), flaky: true }] });
+  assert.deepStrictEqual([readsOf(flaky.seen, "m0"), flaky.seen.fetches.length], [2, 1]);
+  assert.equal(summary(flaky.seen).skipped.read_error, undefined);
+  const { seen } = run({ messages: [broken(0), applied(1)] });
+  assert.equal(readsOf(seen, "m0"), 2);
+  assert.equal(items(seen.fetches[0]).length, 1);
+  assert.ok(seen.logs.includes("Unreadable messages: 1."));
+  assert.ok(!seen.logs.join("\n").includes(SENTENCE));
+});
+
+test("a message that cannot be decoded is unreadable", () => {
+  const f = fakes({ messages: [applied(0)] });
+  f.deps.decode = () => {
+    throw new Error(SENTENCE);
+  };
+  runOnce(f.deps);
+  assert.deepStrictEqual(f.seen.writes, []);
+  assert.equal(summary(f.seen).skipped.read_error, 1);
+  assert.ok(!f.seen.logs.join("\n").includes(SENTENCE));
+});
+
+test("the first run is not complete while a message is unreadable", () => {
+  const { seen, store } = run({ messages: [applied(0), broken(1)] });
+  assert.equal(seen.labelled.length, 1);
+  assert.deepStrictEqual(kept(store), {});
+});
+
+test("a first run stopped by time does not move the cursor past an unreadable message", () => {
+  const props = { TALAAN_RESUME_BEFORE: "1999999999", TALAAN_CHAIN_STARTED: String(NOW - 5000) };
+  const messages = [broken(0), applied(1), applied(2), applied(3)];
+  const { seen, store } = run({ messages, readMs: 70000, props });
+  assert.equal(summary(seen).stopped, "time budget");
+  assert.deepStrictEqual([seen.writes, kept(store)], [[], props]);
+});
+
+test("a later run skips an unreadable message and completes", () => {
+  const props = { TALAAN_LAST_COMPLETE: String(NOW - 3600000) };
+  const { store } = run({ messages: [applied(0), broken(1)], props });
+  assert.deepStrictEqual(kept(store), { TALAAN_LAST_COMPLETE: String(NOW) });
+});
+
+test("a run that could read nothing is never complete", () => {
+  const props = { TALAAN_LAST_COMPLETE: String(NOW - 3600000) };
+  const { seen, store } = run({ messages: [broken(0), broken(1)], props });
+  assert.deepStrictEqual([seen.writes, kept(store)], [[], props]);
 });
