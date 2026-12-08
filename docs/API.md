@@ -220,6 +220,7 @@ Changing a password with a reset link (`POST /auth/reset-password`) revokes the 
 
 ## Suggestions
 A script of the user's own (for example a Gmail Apps Script) pushes job events it extracted with a `suggestions:write` token. The user reviews them in the inbox and accepts or dismisses each one. Nothing touches the user's applications until an accept. Rules and reasons: docs/AUTH.md, DECISIONS.md 2026-12-04.
+Setting up the Gmail script that does this: [GMAIL_SCRIPT.md](GMAIL_SCRIPT.md).
 
 ### `POST /suggestions`
 Bearer token with the `suggestions:write` scope only. The session cookie is never read, so a cookie-only request is `401 {"detail": "Invalid or missing token."}` and a token without the scope (for example an `export:read`-only token) is `403 {"detail": "This token can't do that."}`; the other token auth errors (above) apply too. Token auth runs before the body is read, so an unauthenticated body is never read. Each call counts once against the token's 300 requests per hour (`token:<id>`), whatever the number of items. The Origin check applies (a script sends no `Origin`).

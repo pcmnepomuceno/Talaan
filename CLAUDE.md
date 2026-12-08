@@ -78,6 +78,7 @@ Domain packages (`app/`). Applications and interviews have CRUD. A middleware in
     app/suggestions/   models, schemas, router (POST by token; list/count/accept/dismiss by cookie), matching
     app/imports/       router (`POST /import/preview`, `POST /import`, both by cookie), schemas
     tests/             mirrors app/
+    gmail-script/      the Gmail Apps Script: src/, build.mjs -> committed Talaan.gs, `npm test`, `npm run build` (docs/GMAIL_SCRIPT.md)
 
 Routers mount under `/api/v1` (`/api/v1/signup`, `/login`, `/logout`, `/me`, `/export`, `/tokens`, `/token/self`, `/suggestions`, `/import`, `/import/preview`).
 `/health` (SELECT 1, 503 on DB failure) and `/ping` (no DB) are unversioned at the root (`/health` also at `/api/v1/health` for the frontend gate).
