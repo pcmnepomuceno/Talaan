@@ -559,14 +559,14 @@ function postBatch(deps, items, token, deadline) {
   }
 }
 
-function readMessage(deps, id) {
+function readMessage(deps, id, decode) {
   var raw = deps.gmail.get(id);
   return {
     id: raw.id,
     threadId: raw.threadId,
     from: headerValue(raw.payload, "From"),
     subject: headerValue(raw.payload, "Subject"),
-    body: bodyText(raw.payload, deps.decode),
+    body: bodyText(raw.payload, decode),
     date: Number(raw.internalDate),
   };
 }
@@ -674,6 +674,12 @@ function syncMail(deps, dryRun) {
   var stop = null;
   var late = false; // No more reading, but what was read can still be posted.
   var oldest = null; // The oldest message read, for the resume cursor.
+  var format = "none"; // How body.data arrived: the type only, for the summary.
+
+  function decode(data, charset) {
+    format = typeof data === "string" ? "string" : "bytes";
+    return deps.decode(data, charset);
+  }
 
   function send() {
     if (dryRun) {
@@ -698,7 +704,7 @@ function syncMail(deps, dryRun) {
   // itself is never logged, since it can quote the message.
   function take(id, retried) {
     try {
-      var msg = readMessage(deps, id);
+      var msg = readMessage(deps, id, decode);
       var match = classify(msg);
       var entry = match && !match.skip && {
         item: toItem(msg, match),
@@ -742,7 +748,6 @@ function syncMail(deps, dryRun) {
   // unreadable message in the first backfill, or a run that could read nothing at all.
   var unreadable = summary.skipped.read_error || 0;
   var held = unreadable > 0 && (!stored.lastComplete || !summary.read);
-  if (unreadable) deps.log("Unreadable messages: " + unreadable + ".");
   var resume = !held && stop === "time budget" && from !== null;
   var next = advanceWindow(stored, {
     startedAt: startedAt,
@@ -753,7 +758,8 @@ function syncMail(deps, dryRun) {
 
   if (stop) deps.log("Stopping: " + stop + ".");
   summary.stopped = stop;
-  deps.log("Summary: " + JSON.stringify(summary));
+  var counts = "read " + summary.read + ", unreadable " + unreadable + ", body format " + format;
+  deps.log("Summary: " + counts + ". " + JSON.stringify(summary));
 }
 
 // Apps Script glue: the services behind runOnce, and the three functions to run in the editor.
@@ -765,9 +771,10 @@ function fetchTalaan(url, options) {
   return { status: response.getResponseCode(), body: response.getContentText() };
 }
 
-// body.data is taken to be base64url (the dry run confirms it).
+// body.data arrives as a base64url string or already decoded, as bytes.
 function decodeBody(data, charset) {
-  var blob = Utilities.newBlob(Utilities.base64DecodeWebSafe(data));
+  var bytes = typeof data === "string" ? Utilities.base64DecodeWebSafe(data) : data;
+  var blob = Utilities.newBlob(bytes);
   try {
     return blob.getDataAsString(charset);
   } catch (e) {

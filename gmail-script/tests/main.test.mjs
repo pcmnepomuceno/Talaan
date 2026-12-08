@@ -73,7 +73,10 @@ function world({
       },
     },
     Utilities: {
-      base64DecodeWebSafe: (data) => Array.from(Buffer.from(data, "base64url")),
+      base64DecodeWebSafe: (data) => {
+        if (typeof data !== "string") throw new Error("not a string");
+        return Array.from(Buffer.from(data, "base64url"));
+      },
       newBlob: (bytes) => ({
         getDataAsString: (charset) => new TextDecoder(charset).decode(Uint8Array.from(bytes)),
       }),
@@ -142,6 +145,16 @@ test("an unknown charset is read as UTF-8", () => {
   const w = world({ pages: [[message("x-nonsense", "utf8")]] });
   w.script.talaanDryRun();
   assert.match(w.logs.join("\n"), /Señior Tester/);
+});
+
+test("a body that arrives as bytes is read too", () => {
+  const raw = message("UTF-8", "utf8");
+  // Apps Script bytes are signed.
+  raw.payload.body.data = Array.from(Int8Array.from(Buffer.from(BODY, "utf8")));
+  const w = world({ pages: [[raw]] });
+  w.script.talaanDryRun();
+  assert.match(w.logs.join("\n"), /Señior Tester/);
+  assert.match(w.logs.at(-1), /^Summary: read 1, unreadable 0, body format bytes\. /);
 });
 
 test("talaanDryRun writes nothing anywhere", () => {

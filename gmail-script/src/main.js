@@ -7,9 +7,10 @@ function fetchTalaan(url, options) {
   return { status: response.getResponseCode(), body: response.getContentText() };
 }
 
-// body.data is taken to be base64url (the dry run confirms it).
+// body.data arrives as a base64url string or already decoded, as bytes.
 function decodeBody(data, charset) {
-  var blob = Utilities.newBlob(Utilities.base64DecodeWebSafe(data));
+  var bytes = typeof data === "string" ? Utilities.base64DecodeWebSafe(data) : data;
+  var blob = Utilities.newBlob(bytes);
   try {
     return blob.getDataAsString(charset);
   } catch (e) {

@@ -114,7 +114,7 @@ const run = (options, runOptions) => {
 };
 const items = (fetch) => JSON.parse(fetch.options.payload).items;
 const threads = (seen) => seen.labelled.map(([thread]) => thread);
-const summary = (seen) => JSON.parse(seen.logs.at(-1)?.replace(/^Summary: /, "") ?? "null");
+const summary = (seen) => JSON.parse(seen.logs.at(-1)?.replace(/^[^{]*/, "") || "null");
 
 test("the settings", () => {
   assert.match(TALAAN_API, /^https:\/\/[\w-]+\.onrender\.com\/api\/v1$/);
@@ -466,7 +466,7 @@ test("an unreadable message is read twice, then skipped", () => {
   const { seen } = run({ messages: [broken(0), applied(1)] });
   assert.equal(readsOf(seen, "m0"), 2);
   assert.equal(items(seen.fetches[0]).length, 1);
-  assert.ok(seen.logs.includes("Unreadable messages: 1."));
+  assert.match(seen.logs.at(-1), /^Summary: read 1, unreadable 1, /);
   assert.ok(!seen.logs.join("\n").includes(SENTENCE));
 });
 
@@ -505,4 +505,26 @@ test("a run that could read nothing is never complete", () => {
   const props = { TALAAN_LAST_COMPLETE: String(NOW - 3600000) };
   const { seen, store } = run({ messages: [broken(0), broken(1)], props });
   assert.deepStrictEqual([seen.writes, kept(store)], [[], props]);
+});
+
+const summaryLine = (seen) => seen.logs.at(-1);
+
+test("the summary counts what was read, what was not, and the body format", () => {
+  const none = run({ messages: [broken(0), broken(1)] });
+  assert.match(summaryLine(none.seen), /^Summary: read 0, unreadable 2, body format none\. /);
+  assert.deepStrictEqual([none.seen.writes, kept(none.store)], [[], {}]);
+  const some = run({ messages: [applied(0), unknown(1)] });
+  assert.match(summaryLine(some.seen), /^Summary: read 2, unreadable 0, body format string\. /);
+  const bytes = fakes({ messages: [applied(0)] });
+  bytes.deps.gmail.get = () => {
+    const message = applied(0);
+    message.payload.body.data = Array.from(Buffer.from(SENTENCE));
+    return message;
+  };
+  bytes.deps.decode = () => {
+    throw new Error(SENTENCE);
+  };
+  runOnce(bytes.deps);
+  assert.match(summaryLine(bytes.seen), /^Summary: read 0, unreadable 1, body format bytes\. /);
+  assert.ok(!bytes.seen.logs.join("\n").includes(SENTENCE));
 });
