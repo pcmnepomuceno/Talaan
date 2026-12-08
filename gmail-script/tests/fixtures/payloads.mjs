@@ -71,3 +71,8 @@ export const indeedHtml = mail(
     "<tr><td>Examplia Labs - Sample City</td></tr></table>" +
     '<a href="https://ph.indeed.com/cmp/Examplia-Labs">Company page</a>',
 );
+export const kalibrrHtml = mail(
+  "Kalibrr <support@kalibrr.com>",
+  "Application sent to Product Designer at Examplia Labs!",
+  "<h1>Application sent!</h1><p>Your application has been successfully submitted.</p>",
+);

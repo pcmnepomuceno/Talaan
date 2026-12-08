@@ -476,8 +476,17 @@ test("Indeed confirmation as sent, without a job link", () => {
   assert.equal(basis("indeed-applied"), "owner-example:indeed-confirmation");
 });
 
+test("Kalibrr confirmation as sent, split on the last 'at'", () => {
+  const applied = { company: "Examplia Labs", job_title: "Product Designer", proposed_status: "applied" };
+  posts(f.kalibrr, "kalibrr-applied", applied);
+  posts(fromPayload(p.kalibrrHtml), "kalibrr-applied", applied);
+  const twice = { ...f.kalibrr, subject: "Application sent to Developer at Large at Examplia Labs!" };
+  posts(twice, "kalibrr-applied", { ...applied, job_title: "Developer at Large" });
+  assert.equal(basis("kalibrr-applied"), "owner-example:kalibrr-confirmation");
+});
+
 test("the search lists every example shape", () => {
-  for (const msg of [f.linkedin, f.linkedinNamed, f.linkedinRejection, f.jobstreet, f.jobstreetDamaged, f.indeed]) {
+  for (const msg of [f.linkedin, f.linkedinNamed, f.linkedinRejection, f.jobstreet, f.jobstreetDamaged, f.indeed, f.kalibrr]) {
     assert.ok(selected(msg), msg.subject);
   }
   assert.ok(!selected({ from: "x@examplia.example", subject: "Lunch on Friday" }));

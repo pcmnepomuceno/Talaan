@@ -51,9 +51,11 @@ export const indeed = msg(
 );
 export const indeedSpaced = { ...indeed, body: indeed.body.replaceAll("\n", "\r\n\r\n") };
 export const kalibrr = msg(
-  "Kalibrr <no-reply@kalibrr.com>",
-  "You applied for Product Designer at Examplia Labs",
-  "Good luck.",
+  "Kalibrr <support@kalibrr.com>",
+  "Application sent to Product Designer at Examplia Labs!",
+  "Application sent!",
+  "Your application has been successfully submitted. See other roles at Examplia Labs.",
+  "https://www.kalibrr.com/c/examplia/jobs/1000006",
 );
 export const linkedinRejection = msg(
   LINKEDIN,

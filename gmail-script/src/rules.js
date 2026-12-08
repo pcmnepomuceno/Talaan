@@ -108,10 +108,12 @@ var RULES = [
       link: false, // The example has no job link (INDEED_LINK waits for one that does).
     }, "owner-example:indeed-confirmation", ["indeedapply@indeed.com"]),
   rule("kalibrr-applied", "Kalibrr application", "kalibrr", "applied",
-    [/^you applied for /i], [], {
-      company: [/^you applied for .+? at (.+)$/im],
-      title: [/^you applied for (.+?) at /im],
-    }),
+    [/^application sent to .+ at /i], [], {
+      // The first group is greedy, so the split is on the last " at ".
+      company: [/^application sent to .+ at (.+)$/im],
+      title: [/^application sent to (.+) at /im],
+      link: false,
+    }, "owner-example:kalibrr-confirmation"),
   generic("generic-rejected", "Rejection wording", "rejected"),
   generic("generic-interview", "Interview wording", "interviewing"),
   generic("generic-applied", "Application confirmation", "applied"),
