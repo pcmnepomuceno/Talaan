@@ -341,3 +341,19 @@ test("when and once are conditions only when they look ahead", () => {
     assert.equal(classify(said(body), RULES), null, body);
   }
 });
+
+test("a title of filler words is no title", () => {
+  const url = "https://examplia.example/jobs/42";
+  for (const title of ["open", "a", "this position", "The Open Role", "job opportunity", "vacancy."]) {
+    const body = `Position: ${title}\n${url}`;
+    const subject = "Thank you for applying to Examplia Labs";
+    check(mail(subject, body), { skip: "no_title" }, RULES);
+    const rejected = mail(subject, `${body}\n${NOT_SENT}`);
+    check(rejected, { proposedStatus: "rejected", jobTitle: "Role not stated" }, RULES);
+    assert.equal("job_url" in plain(toItem(rejected, classify(rejected, RULES))), false);
+  }
+  const open = said("Thank you for applying for the open position.");
+  check(open, { skip: "no_title" }, RULES);
+  const real = said("Thank you for applying.\nPosition: Open Source Engineer");
+  check(real, { jobTitle: "Open Source Engineer" }, RULES);
+});

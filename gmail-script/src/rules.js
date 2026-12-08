@@ -150,6 +150,8 @@ function matches(r, msg, domain) {
 }
 
 var CONNECTORS = ["and", "of", "the", "&", "de", "ng", "sa", "for", "-"];
+// A title made only of these says nothing ("the open position").
+var FILLER = ["open", "a", "the", "this", "position", "role", "opportunity", "vacancy", "job"];
 // Job boards and applicant tracking systems send the email; they are not the employer.
 // Matched on the leading word, so "Indeed Apply" is out and "Leverage" is in.
 var NOT_EMPLOYERS =
@@ -168,7 +170,11 @@ function cleanName(value, maxWords, capitalised) {
     end++;
   }
   while (end && CONNECTORS.indexOf(words[end - 1]) >= 0) end--;
-  return words.slice(0, end).join(" ").replace(/[.,!]+$/, "");
+  var name = words.slice(0, end).join(" ").replace(/[.,!]+$/, "");
+  var filler = name.toLowerCase().split(" ").every(function (w) {
+    return FILLER.indexOf(w) >= 0;
+  });
+  return !capitalised && filler ? "" : name;
 }
 
 function firstCapture(patterns, msg, maxWords, capitalised) {
