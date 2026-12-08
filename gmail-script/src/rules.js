@@ -1,0 +1,234 @@
+// Pure rules, no Apps Script calls: which emails are job events, and what they say.
+// A rule id is permanent: it is part of source_key, so renaming one brings old cards back.
+
+var NO_TITLE = "Role not stated";
+
+var PLATFORM_DOMAINS = {
+  jobstreet: ["jobstreet.com", "jobstreet.com.ph"],
+  linkedin: ["linkedin.com"],
+  indeed: ["indeed.com", "indeedemail.com"],
+  kalibrr: ["kalibrr.com"],
+};
+
+// Kind order is precedence: rejections and interviews also thank you for applying.
+var KINDS = ["rejected", "interviewing", "applied"];
+
+var PHRASES = {
+  rejected: [
+    /\b(?:will not|won't) be (?:moving|proceeding) (?:forward )?with your (?:application|candidacy)/i,
+    /\b(?:decided|chosen) not to (?:move|proceed) (?:forward )?with your (?:application|candidacy)/i,
+    /\b(?:decided|chosen) to (?:move|proceed|go) (?:forward )?with (?:other|another) (?:candidate|applicant)/i,
+    /\byour application (?:was not|has not been|was un|has been un)\s?successful/i,
+  ],
+  interviewing: [
+    /\b(?:would like|'d like|are pleased|are happy) to invite you (?:to|for) (?:an? |the )?(?:[\w-]+ )?interview/i,
+    /\b(?:choose|pick|select|book) a (?:time|slot|schedule) for your (?:[\w-]+ )?interview/i,
+    /^(?:invitation to (?:an )?interview|interview invitation)\b/i,
+  ],
+  applied: [
+    /\bthank(?:s| you) for (?:applying|your application)\b/i,
+    /\b(?:we have|we've) received your application\b/i,
+    /\byour application (?:has been|was) (?:successfully )?(?:received|submitted)\b/i,
+  ],
+};
+
+// Where a company name ends: end of line or sentence, never the dot in "Examplia.io".
+var END = "(?=\\.\\s|\\.$|[!,|\\n]|$)";
+var NOT_A_NAME = "(?!(?:the|our|this|a|an|your)\\b)";
+
+var GENERIC_EXTRACT = {
+  company: [
+    new RegExp("\\b(?:position|role|opening) (?:at|with) " + NOT_A_NAME + "(.+?)" + END, "im"),
+    new RegExp("^company:[ \\t]*\\n?[ \\t]*(.+?)$", "im"),
+    new RegExp("\\bapplication (?:for|to) " + NOT_A_NAME + ".{2,100}? at " + NOT_A_NAME + "(.+?)" + END, "im"),
+    new RegExp("\\b(?:applying|application) (?:to|at|with) " + NOT_A_NAME + "(.+?)" + END, "im"),
+  ],
+  title: [
+    /\b(?:for|to) (?:the|our) ((?:(?! (?:for|to) ).){2,100}?) (?:position|role|opening)\b/i,
+    /^(?:position|role|job title):[ \t]*\n?[ \t]*(.+)$/im,
+    new RegExp("\\bapplication (?:for|to) " + NOT_A_NAME + "(.{2,100}?) at ", "i"),
+  ],
+};
+
+function rule(id, label, platform, status, subject, body, extract) {
+  return {
+    id: id,
+    label: label,
+    platform: platform,
+    // A platform rule is enabled only when `basis` names the redacted example it was written from.
+    enabled: !platform,
+    basis: null,
+    fromDomains: platform ? PLATFORM_DOMAINS[platform] : [],
+    subject: subject,
+    body: body,
+    type: status === "applied" ? "new_application" : "status_change",
+    proposedStatus: status,
+    extract: extract,
+    review: !platform,
+  };
+}
+
+function generic(id, label, status) {
+  return rule(id, label, null, status, PHRASES[status], PHRASES[status], GENERIC_EXTRACT);
+}
+
+// The platform shapes are placeholders (synthetic, not yet checked against a real email).
+var RULES = [
+  rule("jobstreet-applied", "JobStreet application", "jobstreet", "applied",
+    [/^your application for .+ was successfully submitted/i], [], {
+      company: [/\bwas sent to (.+?)(?=\.\s|\.$|\n|$)/im],
+      title: [/\byour application for (.+?) was successfully/i],
+    }),
+  rule("linkedin-applied", "LinkedIn application", "linkedin", "applied",
+    [/\byour application was sent to /i], [], {
+      company: [/\bapplication was sent to (.+)$/im],
+      title: [/^position:[ \t]*\n?[ \t]*(.+)$/im],
+    }),
+  rule("linkedin-rejected", "LinkedIn rejection", "linkedin", "rejected",
+    [], PHRASES.rejected, {
+      company: [/^your application to .+? at (.+)$/im],
+      title: [/^your application to (.+?) at /im],
+    }),
+  rule("indeed-applied", "Indeed application", "indeed", "applied",
+    [/^indeed application:/i], [], {
+      company: [/\bwere sent to (.+?)(?=\.\s|\.$|\n|$)/im],
+      title: [/^indeed application:[ \t]*(.+)$/im],
+    }),
+  rule("kalibrr-applied", "Kalibrr application", "kalibrr", "applied",
+    [/^you applied for /i], [], {
+      company: [/^you applied for .+? at (.+)$/im],
+      title: [/^you applied for (.+?) at /im],
+    }),
+  generic("generic-rejected", "Rejection wording", "rejected"),
+  generic("generic-interview", "Interview wording", "interviewing"),
+  generic("generic-applied", "Application confirmation", "applied"),
+];
+
+function senderDomain(from) {
+  var address = (/<([^<>]*)>\s*$/.exec(from) || [null, from])[1];
+  return address.slice(address.lastIndexOf("@") + 1).trim().toLowerCase();
+}
+
+function inDomains(domain, domains) {
+  return domains.some(function (d) {
+    return domain === d || domain.endsWith("." + d);
+  });
+}
+
+// Match text: one line per sentence, without the conditional clauses
+// ("If shortlisted, we would like to invite you to an interview" invites nobody).
+function statements(text) {
+  return text
+    .replace(/’/g, "'")
+    .split(/\n\s*\n|(?<=[.!?])\s+/)
+    .map(function (s) {
+      return s.replace(/\s+/g, " ").replace(/\b(?:if|should)\b.*$/i, "").trim();
+    });
+}
+
+function matches(r, msg, domain) {
+  if (!r.enabled || (r.fromDomains.length && !inDomains(domain, r.fromDomains))) return false;
+  function hit(patterns, text) {
+    return statements(text).some(function (s) {
+      return patterns.some(function (p) {
+        return p.test(s);
+      });
+    });
+  }
+  return hit(r.subject, msg.subject) || hit(r.body, msg.body);
+}
+
+var CONNECTORS = ["and", "of", "the", "&", "de", "ng", "sa", "for", "-"];
+// Job boards and applicant tracking systems send the email; they are not the employer.
+var NOT_EMPLOYERS =
+  /^(?:jobstreet(?: by seek)?|seek|linkedin|indeed|kalibrr|workable|greenhouse|lever|workday|smartrecruiters)$/i;
+
+// A capture often runs on into a sentence, a recruiter or an address. Keep the leading run of
+// name-like words only. ponytail: this also cuts "Software engineer" to "Software" and drops an
+// all-lowercase brand; loosen it when a real email shows the need.
+function cleanName(value, maxWords) {
+  if (/@|:\/\//.test(value)) return "";
+  var words = value.split(/ [-–] |[?;:\n]| \(/)[0].trim().split(/\s+/);
+  var end = 0;
+  while (end < words.length && end < maxWords) {
+    var word = words[end];
+    if (!/[\p{Lu}\p{N}]/u.test(word) && CONNECTORS.indexOf(word) < 0) break;
+    end++;
+  }
+  while (end && CONNECTORS.indexOf(words[end - 1]) >= 0) end--;
+  return words.slice(0, end).join(" ").replace(/[.,!]+$/, "");
+}
+
+function firstCapture(patterns, msg, maxWords) {
+  for (var i = 0; i < patterns.length; i++) {
+    var texts = [msg.subject, msg.body];
+    for (var j = 0; j < texts.length; j++) {
+      var found = patterns[i].exec(texts[j]);
+      var name = found ? cleanName(found[1], maxWords) : "";
+      if (name) return name;
+    }
+  }
+  return "";
+}
+
+// The sender's name, unless it is a job board (the company is not "LinkedIn") or no name at all.
+function displayName(from, domain) {
+  var platform = Object.keys(PLATFORM_DOMAINS).some(function (p) {
+    return inDomains(domain, PLATFORM_DOMAINS[p]);
+  });
+  var found = /^\s*"?([^"<]*?)"?\s*</.exec(from);
+  var name = found ? found[1].trim() : "";
+  return platform || /@|^(?:no.?reply|do.?not.?reply|notifications?)$/i.test(name) ? "" : name;
+}
+
+// null: not a job email. {skip}: one we cannot use. Otherwise the match.
+function classify(msg, rules) {
+  var domain = senderDomain(msg.from);
+  function rank(r) {
+    return KINDS.indexOf(r.proposedStatus) * 2 + (r.platform ? 0 : 1);
+  }
+  var r = (rules || RULES)
+    .filter(function (candidate) {
+      return matches(candidate, msg, domain);
+    })
+    .sort(function (a, b) {
+      return rank(a) - rank(b);
+    })[0];
+  if (!r) return null;
+
+  var company = firstCapture(r.extract.company, msg, 8);
+  var review = r.review;
+  if (!company) {
+    company = displayName(msg.from, domain);
+    review = true;
+  }
+  if (!company || NOT_EMPLOYERS.test(company)) return { skip: "no_company" };
+  var title = firstCapture(r.extract.title, msg, 12);
+  if (!title && r.proposedStatus === "applied") return { skip: "no_title" };
+  var url = /\bhttps?:\/\/[^\s<>"')]*\/(?:jobs?|careers?)\/[^\s<>"')]+/i.exec(msg.body);
+  return {
+    ruleId: r.id,
+    label: r.label,
+    type: r.type,
+    proposedStatus: r.proposedStatus,
+    company: company,
+    jobTitle: title || NO_TITLE,
+    jobUrl: url ? url[0].replace(/[.,;:!?]+$/, "") : undefined,
+    review: review || !title,
+  };
+}
+
+// Reads only likely senders and subjects. ponytail: a rejection from a company domain under an
+// unrelated subject is never read; add phrases here when a real one is missed.
+function buildQuery(days, before) {
+  var terms = ["application", "applying", "applied", "interview", "candidacy"].map(function (w) {
+    return "subject:" + w;
+  });
+  Object.keys(PLATFORM_DOMAINS).forEach(function (p) {
+    PLATFORM_DOMAINS[p].forEach(function (d) {
+      terms.push("from:" + d);
+    });
+  });
+  var range = "} newer_than:" + days + "d" + (before ? " before:" + before : "");
+  return "{" + terms.join(" ") + range + " -from:me";
+}

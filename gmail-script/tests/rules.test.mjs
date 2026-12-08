@@ -1,0 +1,179 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import * as f from "./fixtures/messages.mjs";
+import { load, plain } from "./load.mjs";
+
+const { RULES, classify, buildQuery, htmlToText } = load();
+const all = RULES.map((r) => ({ ...r, enabled: true }));
+
+const check = (msg, expected, rules = all) => {
+  const got = plain(classify(msg, rules));
+  const picked = got && Object.fromEntries(Object.keys(expected).map((k) => [k, got[k]]));
+  assert.deepStrictEqual(picked, expected);
+};
+
+const confirmation = (jobTitle) => ({
+  type: "new_application",
+  proposedStatus: "applied",
+  company: "Examplia Labs",
+  jobTitle,
+  review: false,
+});
+for (const [name, msg, title] of [
+  ["JobStreet", f.jobstreet, "Backend Developer"],
+  ["LinkedIn", f.linkedin, "Data Analyst"],
+  ["Indeed", f.indeed, "QA Engineer"],
+  ["Kalibrr", f.kalibrr, "Product Designer"],
+]) {
+  test(`${name} confirmation`, () => check(msg, confirmation(title)));
+}
+
+const generic = { company: "Examplia Labs", jobTitle: "Backend Developer", review: true };
+const applied = { type: "new_application", proposedStatus: "applied", ...generic };
+
+test("generic confirmation needs review", () =>
+  check(f.genericConfirmation, {
+    ...applied,
+    jobUrl: "https://examplia.example/careers/backend-developer",
+  }, RULES));
+
+test("rejection is not a confirmation", () => {
+  check(f.linkedinRejection, {
+    type: "status_change",
+    proposedStatus: "rejected",
+    company: "Examplia Labs",
+    jobTitle: "Data Analyst",
+    review: false,
+  });
+  check(f.rejection, { type: "status_change", proposedStatus: "rejected", ...generic }, RULES);
+});
+
+test("interview invite", () =>
+  check(f.interview, { type: "status_change", proposedStatus: "interviewing", ...generic }, RULES));
+
+test("polite wording stays a confirmation", () => {
+  check(f.politeConfirmation, applied, RULES);
+});
+
+test("untitled rejection and interview", () => {
+  const untitled = { company: "Examplia Labs", jobTitle: "Role not stated", review: true };
+  check(f.untitledRejection, { proposedStatus: "rejected", ...untitled });
+  check(f.untitledInterview, { proposedStatus: "interviewing", ...untitled });
+});
+
+test("untitled confirmation is skipped", () =>
+  check(f.untitledConfirmation, { skip: "no_title" }, RULES));
+
+test("display name stands in for a missing company, never for a platform", () => {
+  check(f.displayNameOnly, { company: "Examplia Labs", review: true }, RULES);
+  const noFallback = all.map((r) => ({ ...r, review: false }));
+  check(f.displayNameOnly, { company: "Examplia Labs", review: true }, noFallback);
+  check(f.platformNoCompany, { skip: "no_company" }, RULES);
+  check(f.platformNoCompany, { skip: "no_company" });
+  check(f.noCompany, { skip: "no_company" }, RULES);
+  const address = '"hr@examplia.example" <noreply@examplia.example>';
+  check({ ...f.displayNameOnly, from: address }, { skip: "no_company" }, RULES);
+});
+
+test("alerts and newsletters are ignored", () => {
+  assert.equal(classify(f.jobAlert, all), null);
+  assert.equal(classify(f.newsletter, all), null);
+});
+
+test("unproven platform rules ship disabled", () => {
+  for (const r of RULES.filter((r) => r.platform)) {
+    if (r.basis === null) assert.equal(r.enabled, false, `${r.id} has no basis`);
+    if (r.enabled) assert.ok(r.basis, `${r.id} is enabled without a basis`);
+  }
+  for (const r of RULES.filter((r) => !r.platform)) {
+    assert.deepStrictEqual([r.enabled, r.review], [true, true], r.id);
+  }
+});
+
+test("query limits reading to candidates", () => {
+  const q = buildQuery(3);
+  assert.match(q, /\bnewer_than:3d\b/);
+  assert.match(q, /from:jobstreet\.com/);
+  assert.match(q, /subject:application/);
+  assert.doesNotMatch(q, /before:/);
+  assert.match(q, / -from:me$/);
+  assert.match(buildQuery(30, "1700000000"), / -from:me$/);
+  assert.match(buildQuery(30, "1700000000"), /\bbefore:1700000000\b/);
+});
+
+test("generic rules split 'application to <title> at <company>'", () =>
+  check(
+    f.linkedinRejection,
+    { company: "Examplia Labs", jobTitle: "Data Analyst", review: true },
+    RULES,
+  ));
+
+const NOT_SENT = "Your application was not successful.";
+const mail = (subject, body) => ({ ...f.noCompany, subject, body });
+
+test("company stops where the name stops", () => {
+  const tail =
+    "Thank you for applying for the Backend Developer position at Examplia Labs and our recruiter Maria Santos will call you soon";
+  check(mail("Thank you", tail), { company: "Examplia Labs" }, RULES);
+  const dashed = mail("Your application with Examplia Labs - Maria Santos", NOT_SENT);
+  check(dashed, { company: "Examplia Labs" }, RULES);
+});
+
+test("table cells do not run into the company", () => {
+  const html =
+    `<p>${NOT_SENT}</p><table><tr><td>Thank you for applying to Examplia Labs</td>` +
+    "<td>Contact: maria.santos@examplia.example</td></tr></table>";
+  check(mail("Update", htmlToText(html)), { company: "Examplia Labs" }, RULES);
+});
+
+test("table cells do not run into the title", () => {
+  const html =
+    "<p>Thank you for applying to Examplia Labs.</p><table><tr><td>Position: Tester</td>" +
+    "<td>Recruiter: Maria Santos maria@examplia.example</td></tr></table>";
+  check(mail("Update", htmlToText(html)), { jobTitle: "Tester" }, RULES);
+  const split = html.replace("Position: Tester</td>", "Position:</td><td>Tester</td>");
+  check(mail("Update", htmlToText(split)), { jobTitle: "Tester" }, RULES);
+});
+
+test("real names survive the cut", () => {
+  for (const name of [
+    "Smith and Co",
+    "ePLDT",
+    "Bank of the Philippine Islands",
+    "7-Eleven",
+    "Johnson & Johnson",
+  ]) {
+    check(mail(`Thank you for applying to ${name}`, NOT_SENT), { company: name }, RULES);
+  }
+});
+
+test("names are capped and never hold an address or link", () => {
+  const words = "Q B C D E F G H I J K L M N";
+  check(mail(`Thank you for applying to ${words}`, NOT_SENT), { company: "Q B C D E F G H" }, RULES);
+  check(
+    mail("Thank you for applying to Examplia Labs", `Position: ${words}\n${NOT_SENT}`),
+    { jobTitle: "Q B C D E F G H I J K L" },
+    RULES,
+  );
+  for (const bad of ["Maria@examplia.example", "HTTPS://examplia.example"]) {
+    check(mail(`Thank you for applying to ${bad}`, NOT_SENT), { skip: "no_company" }, RULES);
+  }
+});
+
+test("a paragraph without punctuation does not swallow the next one", () => {
+  const html =
+    "<p>If you have questions reply here</p>" +
+    "<p>We have decided to move forward with other candidates for the Tester role at Examplia Labs.</p>";
+  check(mail("Update", htmlToText(html)), { proposedStatus: "rejected" }, RULES);
+});
+
+test("a job board or tracking system is never the company", () => {
+  for (const name of [
+    "JobStreet", "JobStreet by SEEK", "SEEK", "LinkedIn", "Indeed", "Kalibrr", "Workable",
+    "Greenhouse", "Lever", "Workday", "SmartRecruiters",
+  ]) {
+    const named = { ...mail("Update", NOT_SENT), from: `${name} <x@mailer.example>` };
+    check(named, { skip: "no_company" }, RULES);
+    check(mail(`Thank you for applying to ${name}`, NOT_SENT), { skip: "no_company" }, RULES);
+  }
+});

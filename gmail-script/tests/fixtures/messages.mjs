@@ -1,0 +1,112 @@
+// Synthetic messages only: no real companies, people or addresses. Platform shapes are invented.
+let n = 0;
+const msg = (from, subject, ...body) => ({
+  id: `m${++n}`,
+  threadId: `t${n}`,
+  from,
+  subject,
+  body: body.join("\n"),
+  date: Date.parse("2026-03-01T20:00:00Z"),
+});
+
+const CAREERS = "Examplia Careers <careers@examplia.example>";
+
+export const jobstreet = msg(
+  "JobStreet <noreply@jobstreet.com>",
+  "Your application for Backend Developer was successfully submitted",
+  "Your application was sent to Examplia Labs.",
+  "https://www.jobstreet.com/job/12345",
+);
+export const linkedin = msg(
+  "LinkedIn <jobs-noreply@linkedin.com>",
+  "Sam, your application was sent to Examplia Labs",
+  "Position: Data Analyst",
+);
+export const indeed = msg(
+  "Indeed Apply <indeedapply@indeed.com>",
+  "Indeed Application: QA Engineer",
+  "The following items were sent to Examplia Labs.",
+);
+export const kalibrr = msg(
+  "Kalibrr <no-reply@kalibrr.com>",
+  "You applied for Product Designer at Examplia Labs",
+  "Good luck.",
+);
+export const linkedinRejection = msg(
+  "LinkedIn <jobs-noreply@linkedin.com>",
+  "Your application to Data Analyst at Examplia Labs",
+  "Thank you for applying. We will not be moving forward with your application.",
+);
+export const genericConfirmation = msg(
+  CAREERS,
+  "Thank you for applying",
+  "Thank you for applying for the Backend Developer position at Examplia Labs.",
+  "See https://examplia.example/careers/backend-developer.",
+);
+export const politeConfirmation = msg(
+  CAREERS,
+  "Thank you for applying",
+  "We received your application for the Backend Developer position at Examplia Labs.",
+  "Unfortunately we cannot reply to every applicant. If shortlisted, we will invite you to an interview.",
+  "If you are shortlisted, we would like to invite you to an interview.",
+);
+// An address, an unpunctuated line and a recruiter name next to the fields we extract.
+export const chatty = msg(
+  CAREERS,
+  "Your application with Examplia Labs - Maria Santos",
+  "Thank you for applying for the Backend Developer position at Examplia Labs and our recruiter Maria Santos will call you soon",
+  "Write to maria.santos@examplia.example",
+);
+export const rejection = msg(
+  CAREERS,
+  "Your application",
+  "Thank you for applying for the Backend Developer position at Examplia Labs.",
+  "We have decided to move",
+  "forward with other candidates.",
+);
+export const interview = msg(
+  CAREERS,
+  "Next steps",
+  "We’d like to invite you to an interview for the Backend Developer position at Examplia Labs.",
+);
+export const untitledRejection = msg(
+  CAREERS,
+  "Your application to Examplia Labs",
+  "Your application was not successful.",
+  "https://examplia.example/jobs/42",
+);
+export const untitledInterview = msg(
+  CAREERS,
+  "Interview invitation",
+  "Thank you for applying to Examplia Labs. We would like to invite you for an interview.",
+);
+export const untitledConfirmation = msg(
+  CAREERS,
+  "Thank you for applying to Examplia Labs",
+  "We will be in touch.",
+);
+export const displayNameOnly = msg(
+  '"Examplia Labs" <talent@examplia.example>',
+  "Your application",
+  "Your application was not successful.",
+);
+export const platformNoCompany = msg(
+  "LinkedIn <jobs-noreply@linkedin.com>",
+  "Your application",
+  "Your application was not successful.",
+);
+export const noCompany = msg(
+  "careers@examplia.example",
+  "Your application",
+  "Your application was not successful.",
+);
+export const jobAlert = msg(
+  "JobStreet <alerts@jobstreet.com>",
+  "10 new jobs for you: Backend Developer at Examplia Labs",
+  "Apply now. Interview tips inside.",
+);
+export const newsletter = msg(
+  "Examplia Weekly <news@examplia.example>",
+  "How to ace your interview",
+  "Unfortunately many applications are rejected. Read our guide before applying.",
+);
