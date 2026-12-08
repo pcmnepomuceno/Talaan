@@ -220,6 +220,9 @@ var MONEY =
 var TITLE_PAY =
   /(?:\b(?:php|usd|rs\.?|inr|p) ?)?(?:\d{1,3}(?:,\d{3})+|(?:\d[\d.]*k? ?)?\bper (?:month|year|hour|annum)\b|\d[\d.]*k? ?(?:\/ ?(?:month|year|hour)|monthly|annually|hourly)\b)|\b(?:sgd|eur|inr|rs\.?) ?\d|\b(?:php|usd) ?(?:\d{2}|\d+k\b)|\bp ?(?:\d{4}|\d+k\b)/i;
 
+// JobStreet's stand-in for an employer who hides the name.
+var HIDDEN_EMPLOYER = /^private advertiser\b/i;
+
 // A capture often runs on into a sentence, a recruiter or an address. A company is the leading run
 // of name-like words; a title is often sentence case, so it only gets the cuts and the cap.
 // ponytail: an all-lowercase brand is dropped; loosen it when a real email shows the need.
@@ -227,10 +230,11 @@ function cleanName(value, maxWords, capitalised) {
   if (/@|:\/\//.test(value)) return "";
   var cut = value.split(capitalised ? MONEY : TITLE_PAY)[0].split(/ [-–] |[?;:|\n]| \(|[$₱€£]|\b(?:PHP|USD) ?\d{2}/)[0];
   var words = cut.trim().split(/\s+/);
+  var kept = HIDDEN_EMPLOYER.test(words.join(" ")) ? 2 : 0; // Words that need no capital.
   var end = 0;
   while (end < words.length && end < maxWords) {
     var word = words[end];
-    if (capitalised && !/[\p{Lu}\p{N}]/u.test(word) && CONNECTORS.indexOf(word) < 0) break;
+    if (capitalised && end >= kept && !/[\p{Lu}\p{N}]/u.test(word) && CONNECTORS.indexOf(word) < 0) break;
     end++;
   }
   while (end && CONNECTORS.indexOf(words[end - 1]) >= 0) end--;
@@ -358,7 +362,7 @@ function classify(msg, rules) {
     company: company,
     jobTitle: title || NO_TITLE,
     jobUrl: r.extract.link === false ? undefined : jobLink(msg.body, r.extract.link),
-    review: review || !title,
+    review: review || !title || /^private advertiser$/i.test(company),
   };
 }
 

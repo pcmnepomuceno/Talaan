@@ -625,3 +625,10 @@ test("the search lists every example shape", () => {
   }
   assert.ok(!selected({ from: "x@examplia.example", subject: "Lunch on Friday" }));
 });
+
+test("a Private Advertiser posting is kept whole and marked for review", () => {
+  for (const name of ["Private Advertiser", "Private advertiser", "PRIVATE ADVERTISER", "private advertiser"]) {
+    const msg = { ...f.jobstreet, body: f.jobstreet.body.replace("Examplia Labs", `${name}.`) };
+    check(msg, { company: name, review: true }, RULES);
+  }
+});
