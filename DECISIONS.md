@@ -956,3 +956,20 @@
 - **A different job URL is not a signal:** it is not used to rule a near match out, because the same posting has different URLs on different boards.
 - **Frontend:** an accept that created an application reloads the pending list, so the other cards get the flag. Known limit: a card whose decision is in flight can briefly come back and then get a 409, which removes it with a banner, and the reload's `pending_count` can also leave the badge one too high until the next refresh.
 - **`lower()` is not exactly Postgres `lower()`:** they agree for nearly all text, except Greek final sigma and Turkish dotted I (Python lowercases 'ΟΔΟΣ' to 'οδος' and 'İ' to 'i̇'); such a pair is then neither tracked nor flagged exact, which is the same gap as before for those letters.
+
+---
+
+# Decision: The Gmail script's access, memory and handling of unreadable mail
+- **Date:** 2026-12-08
+- **Access:** the script uses the Advanced Gmail service with `gmail.modify`, plus `script.external_request` and `script.scriptapp`. `GmailApp` needs the full `mail.google.com` scope, which also allows permanent deletion. `gmail.modify` can still send mail, so a test fails if the built file contains a call that sends, deletes, forwards or trashes.
+- **Three script properties** besides the token: `TALAAN_LAST_COMPLETE` (when the last finished pass started), `TALAAN_RESUME_BEFORE` (where a split pass continues) and `TALAAN_CHAIN_STARTED` (when that pass began). They are window bookkeeping, not a list of processed mail: the server's `source_key` dedupe handles repeats.
+- **No notes field:** `rule_label` and `from_domain` carry the context, so no migration and no free text that could hold mail content.
+- **Labels are guesses, not the processed marker:** they show what a rule thought and are added after Talaan has the suggestion. The script never searches by label, so a later email in a labelled thread is still read.
+- **Unreadable messages:** a message is read twice, then skipped and counted. The resume cursor of a split pass goes before a message that was fetched but could not be decoded; a message whose fetch failed has no date, so it is passed once something older is read.
+- **Outage:** if more than a quarter of the reads in a run fail, however few there were, no property changes and the run is not marked complete. Reading also stops early once at least 8 reads have been tried and more than a quarter failed. What was read is still posted.
+- **First backfill:** a run that reaches the end with a failed read (and no outage) is not marked complete and starts the 30 days again.
+- **"Role not stated":** such a card is sent without `job_url`, so no URL match can attach it and the inbox shows the application picker.
+- **401 or 403:** the run throws instead of logging, so Apps Script sends its failure email and the owner learns that the token needs replacing.
+- **Accepted:** a message that cannot be read can be lost, for example when the cursor of a split pass has moved beyond it and a later part finishes.
+- **Accepted:** a split pass can stall. When few messages remain and one is unreadable, every run is an outage, the cursor stays and newer mail waits, for up to about 60 days.
+- **Rejected:** holding the cursor on a failed read (one bad message stalled the whole backfill), and a fourth property listing failed messages.
