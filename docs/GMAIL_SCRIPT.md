@@ -164,7 +164,7 @@ The log of each run is under **Executions** in Apps Script.
 
 **"Stopping: HTTP 429".** Too many requests in an hour. The next run tries again.
 
-**"Stopping: too many unreadable messages."** More than a quarter of the emails in this run could not be opened. That can be a temporary Gmail problem, or just one unreadable email in a run with very few emails (one of three, for example). The script sends what it did read, saves nothing about its position, and tries again next hour.
+**"Stopping: too many unreadable messages."** Either none of the emails this run tried could be opened, or it tried at least 8 and more than a quarter could not be opened. That is often a temporary Gmail problem. The script sends what it did read, saves nothing about its position, and tries again next hour.
 
 **"Could not read message ..."** One email could not be opened. The number is Gmail's ID for it.
 
@@ -230,8 +230,8 @@ The script uses plain rules, not understanding. These are the known limits.
 
 - An email that cannot be read can be lost: once the script moves past it, it does not come back.
 - A full Talaan inbox pauses a long first read, so newer mail waits until you clear the inbox.
-- During the first read, if the run that reaches the end could not read an email, the script starts the 30 days again next hour, until it can read the email or the email is older than 30 days.
-- When only a few emails are left of a long read and one of them cannot be read, the script can stay at that point, and newer mail waits, for up to about 60 days.
+- During the first read, if the run that reaches the end could not read an email (and did not stop for too many unreadable messages), the script starts the 30 days again next hour, until it can read the email or the email is older than 30 days.
+- Partway through a long read, the script stays at that point if none of the emails left to a run can be read (for example, the only one remaining), or if it tries at least 8 and more than a quarter keep failing. Newer mail then waits until those emails are too old to be searched: up to about 60 days, or until they are 30 days old during the first read.
 - If the script is off for more than 60 days, older mail is not read.
 
 **Failure emails**

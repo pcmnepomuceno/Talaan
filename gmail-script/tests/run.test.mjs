@@ -526,8 +526,14 @@ test("a later run skips an unreadable message and completes", () => {
 });
 
 test("a run that could read nothing is never complete", () => {
-  const { seen, store } = run({ messages: [broken(0), broken(1)], props: LATER });
-  assert.deepStrictEqual([seen.writes, kept(store)], [[], LATER]);
+  // The second case is a split pass with one message left.
+  for (const [messages, props] of [
+    [[broken(0), broken(1)], LATER],
+    [[broken(0)], { ...LATER, ...CHAIN }],
+  ]) {
+    const { seen, store } = run({ messages, props });
+    assert.deepStrictEqual([seen.writes, kept(store)], [[], props]);
+  }
 });
 
 test("more than a quarter unreadable is an outage: reading stops and nothing is written", () => {
@@ -548,13 +554,25 @@ test("a quarter exactly, or a bad start of fewer than eight reads, goes on", () 
   }
 });
 
-test("the quarter applies to a short run, at its end or at a time stop", () => {
-  const ended = run({ messages: withBroken(3, 2), props: LATER });
-  assert.equal(summary(ended.seen).stopped, OUTAGE);
-  assert.deepStrictEqual(ended.seen.writes, []);
-  const timed = run({ messages: withBroken(8, 0), readMs: 80000 });
-  assert.equal(summary(timed.seen).stopped, OUTAGE);
-  assert.deepStrictEqual(timed.seen.writes, []);
+test("fewer than eight reads are not an outage: the run completes", () => {
+  for (const [n, ...bad] of [[3, 2], [7, 4, 5, 6]]) {
+    const { seen, store } = run({ messages: withBroken(n, ...bad), props: LATER });
+    assert.equal(summary(seen).stopped, null, `${bad.length} of ${n}`);
+    assert.deepStrictEqual(kept(store), { TALAAN_LAST_COMPLETE: String(NOW) });
+  }
+});
+
+test("eight reads with three unreadable are an outage", () => {
+  const { seen } = run({ messages: withBroken(8, 5, 6, 7), props: LATER });
+  assert.equal(summary(seen).stopped, OUTAGE);
+  assert.deepStrictEqual(seen.writes, []);
+});
+
+test("a time stop with fewer than eight reads keeps its cursor", () => {
+  // 80 s per read, and the unreadable one is read twice: two messages are tried.
+  const { seen, store } = run({ messages: withBroken(8, 0), readMs: 80000 });
+  assert.equal(summary(seen).stopped, "time budget");
+  assert.equal(store.TALAAN_RESUME_BEFORE, cursor(1));
 });
 
 const summaryLine = (seen) => seen.logs.at(-1);

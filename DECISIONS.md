@@ -966,10 +966,10 @@
 - **No notes field:** `rule_label` and `from_domain` carry the context, so no migration and no free text that could hold mail content.
 - **Labels are guesses, not the processed marker:** they show what a rule thought and are added after Talaan has the suggestion. The script never searches by label, so a later email in a labelled thread is still read.
 - **Unreadable messages:** a message is read twice, then skipped and counted. The resume cursor of a split pass goes before a message that was fetched but could not be decoded; a message whose fetch failed has no date, so it is passed once something older is read.
-- **Outage:** if more than a quarter of the reads in a run fail, however few there were, no property changes and the run is not marked complete. Reading also stops early once at least 8 reads have been tried and more than a quarter failed. What was read is still posted.
-- **First backfill:** a run that reaches the end with a failed read (and no outage) is not marked complete and starts the 30 days again.
+- **Outage:** once at least 8 reads have been tried, more than a quarter of them failing is an outage: reading stops, no property changes and the run is not marked complete. The same applies, however few reads there were, when none of them succeeded. What was read is still posted.
+- **First backfill:** a run that reaches the end with a failed read (and no outage, with at least one message read) is not marked complete and starts the 30 days again.
 - **"Role not stated":** such a card is sent without `job_url`, so no URL match can attach it and the inbox shows the application picker.
 - **401 or 403:** the run throws instead of logging, so Apps Script sends its failure email and the owner learns that the token needs replacing.
 - **Accepted:** a message that cannot be read can be lost, for example when the cursor of a split pass has moved beyond it and a later part finishes.
-- **Accepted:** a split pass can stall. When few messages remain and one is unreadable, every run is an outage, the cursor stays and newer mail waits, for up to about 60 days.
+- **Accepted:** a split pass can stall. If none of the messages a run lists can be read (for example the only remaining one), or if at least 8 are tried and more than a quarter keep failing, the run is not complete and the cursor stays, so newer mail waits until those messages are too old to be searched: up to about 60 days, or until they are 30 days old during the first backfill.
 - **Rejected:** holding the cursor on a failed read (one bad message stalled the whole backfill), and a fourth property listing failed messages.

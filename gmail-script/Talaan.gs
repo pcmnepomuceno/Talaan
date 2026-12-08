@@ -710,10 +710,12 @@ function syncMail(deps, dryRun) {
     if (oldest === null || date < oldest) oldest = date;
   }
 
-  // More than a quarter of the reads failing is an outage, not a few bad messages.
+  // More than a quarter of the reads failing is an outage, not a few bad messages. Under 8 reads
+  // the share says too little.
   function outage() {
     var failed = summary.skipped.read_error || 0;
-    return failed * 4 > failed + summary.read;
+    var tried = failed + summary.read;
+    return tried >= 8 && failed * 4 > tried;
   }
 
   // Reading, decoding and classifying all count as the read: tried twice, then skipped. The error
@@ -753,7 +755,7 @@ function syncMail(deps, dryRun) {
       }
       take(page.ids[i]);
       if (pending.length === BATCH) stop = send();
-      if (summary.read + (summary.skipped.read_error || 0) >= 8 && outage()) {
+      if (outage()) {
         failing = true;
         break;
       }
@@ -762,7 +764,9 @@ function syncMail(deps, dryRun) {
   } while (pageToken && !stop && !late && !failing);
   if (!stop && pending.length) stop = send();
   if (!stop && late) stop = "time budget";
-  if (outage()) stop = "too many unreadable messages"; // Writes no property.
+  // A run that could read none of what it tried is never complete, however few there were.
+  var blind = !summary.read && summary.skipped.read_error;
+  if (outage() || blind) stop = "too many unreadable messages"; // Writes no property.
 
   // Resume from the newest item still unposted, else from the oldest message read (which also
   // moves past mail that matched nothing). The 1 re-reads that second; the server dedupes.
