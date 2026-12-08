@@ -708,3 +708,29 @@ test("the 250 ms pause never runs past the reading time", () => {
   assert.equal(summary(seen).stopped, "time budget");
   assert.equal(store.TALAAN_RESUME_BEFORE, cursor(0));
 });
+
+test("only the dry run says where a no_company or no_title skip came from", () => {
+  const nameless = mail(1, "Thank you for applying", "Secret body words.");
+  nameless.payload.headers[0].value = "Private Person <hr.person@gmail.com>";
+  const messages = [untitled(0), nameless, unknown(2)];
+  const skips = (seen) => seen.logs.filter((l) => l.startsWith("Skipped "));
+  const dry = run({ messages }, { dryRun: true });
+  assert.deepStrictEqual(skips(dry.seen), [
+    "Skipped m0: no_title; from_domain examplia.example; rule generic-applied",
+    "Skipped m1: no_company; from_domain gmail.com; rule generic-applied",
+  ]);
+  const logs = dry.seen.logs.join("\n");
+  for (const secret of [
+    "Thank you",
+    "We will be in touch",
+    "Secret body",
+    "Examplia Labs",
+    "Examplia Careers",
+    "Private Person",
+    "hr.person",
+    "careers@",
+  ]) {
+    assert.ok(!logs.includes(secret), secret);
+  }
+  assert.deepStrictEqual(skips(run({ messages }).seen), []);
+});

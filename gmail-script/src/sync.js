@@ -346,6 +346,10 @@ function syncMail(deps, dryRun) {
     }
     summary.read++;
     reached(msg.date);
+    if (dryRun && match && match.skip) {
+      var domain = usableDomain(senderDomain(msg.from)) || "unknown";
+      deps.log("Skipped " + id + ": " + match.skip + "; from_domain " + domain + "; rule " + match.ruleId);
+    }
     if (!entry) return addOne(summary.skipped, match ? match.skip : "not_job");
     pending.push(entry);
   }

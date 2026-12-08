@@ -320,7 +320,7 @@ var PITCH = [
   /\bcomplete your application\b/i,
 ];
 
-// null: not a job email. {skip}: one we cannot use. Otherwise the match.
+// null: not a job email. {skip, ruleId}: one we cannot use. Otherwise the match.
 function classify(msg, rules) {
   var domain = senderDomain(msg.from);
   function rank(r) {
@@ -347,9 +347,9 @@ function classify(msg, rules) {
     company = domainCompany(domain);
     review = true;
   }
-  if (!company || NOT_EMPLOYERS.test(company)) return { skip: "no_company" };
+  if (!company || NOT_EMPLOYERS.test(company)) return { skip: "no_company", ruleId: r.id };
   var title = firstCapture(r.extract.title, msg, 12);
-  if (!title && r.proposedStatus === "applied") return { skip: "no_title" };
+  if (!title && r.proposedStatus === "applied") return { skip: "no_title", ruleId: r.id };
   return {
     ruleId: r.id,
     label: r.label,
@@ -790,6 +790,10 @@ function syncMail(deps, dryRun) {
     }
     summary.read++;
     reached(msg.date);
+    if (dryRun && match && match.skip) {
+      var domain = usableDomain(senderDomain(msg.from)) || "unknown";
+      deps.log("Skipped " + id + ": " + match.skip + "; from_domain " + domain + "; rule " + match.ruleId);
+    }
     if (!entry) return addOne(summary.skipped, match ? match.skip : "not_job");
     pending.push(entry);
   }

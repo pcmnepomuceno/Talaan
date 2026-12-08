@@ -92,6 +92,8 @@ A dry run reads your mail and shows what it would send. It does not contact Tala
 
 Each line that starts with "Would post" is one suggestion, with the labels the email would get. Check that the company and job title look right and are readable.
 
+Each line that starts with "Skipped" is an email that looked like a job email but had no usable company or title. The line shows Gmail's ID for it, the part of the sender's address after the `@`, and the name of the rule that matched. Only the dry run prints these lines.
+
 The last line is the summary. It looks like this:
 
 ```text

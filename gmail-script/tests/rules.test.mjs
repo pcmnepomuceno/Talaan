@@ -103,7 +103,7 @@ test("job board, ATS, mailer and free-mail domains never name the company", () =
   ];
   for (const domain of [...names.map((n) => `mail.${n}.com`), ...real]) {
     const got = plain(classify(from(`Maria Santos <x@${domain}>`), RULES));
-    assert.deepStrictEqual(got, { skip: "no_company" }, domain);
+    assert.equal(got?.skip, "no_company", domain);
   }
   check(f.platformNoCompany, { skip: "no_company" });
 });
@@ -376,7 +376,7 @@ test("more free-mail and mailer domains never name the company", () => {
     "sparkpost.com", "e.sparkpostmail.com",
   ]) {
     const got = plain(classify(from(`Maria Santos <x@${domain}>`), RULES));
-    assert.deepStrictEqual(got, { skip: "no_company" }, domain);
+    assert.equal(got?.skip, "no_company", domain);
   }
   for (const domain of ["examplia.me", "examplia.live", "mail.examplia.com", "examplia.pm"]) {
     check(from(`x@${domain}`), { company: "Examplia" }, RULES);
