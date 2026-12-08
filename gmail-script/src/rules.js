@@ -11,7 +11,9 @@ var PLATFORM_DOMAINS = {
 };
 
 // Kind order is precedence: rejections and interviews also thank you for applying.
-var KINDS = ["rejected", "interviewing", "applied"];
+var KINDS = ["rejected", "interviewing", "screening", "applied"];
+
+var EXAM = "(?:technical|written|online|coding|aptitude) (?:exam(?:ination)?|assessment|test)\\b";
 
 var PHRASES = {
   rejected: [
@@ -26,6 +28,12 @@ var PHRASES = {
     /\b(?:would like|'d like|are pleased|are happy) to invite you (?:to|for) (?:an? |the )?(?:[\w-]+ )?interview/i,
     /\b(?:choose|pick|select|book) a (?:time|slot|schedule) for your (?:[\w-]+ )?interview/i,
     /^(?:invitation to (?:an )?interview|interview invitation)\b/i,
+  ],
+  // An exam is screening, not an interview. Only an invitation made now: "will be invited" is not.
+  screening: [
+    new RegExp("\\b(?:we|like to|pleased to|happy to) invite you\\b.{0,120}?\\b" + EXAM, "i"),
+    new RegExp("\\byou (?:are|have been) invited\\b.{0,120}?\\b" + EXAM, "i"),
+    new RegExp("\\binvitation to (?:take )?(?:the |an? |our )?" + EXAM, "i"),
   ],
   applied: [
     /\bthank(?:s| you) for (?:applying|your application)\b/i,
@@ -127,6 +135,7 @@ var RULES = [
     }, "owner-example:kalibrr-confirmation"),
   generic("generic-rejected", "Rejection wording", "rejected"),
   generic("generic-interview", "Interview wording", "interviewing"),
+  generic("generic-exam", "Exam invitation", "screening"),
   generic("generic-applied", "Application confirmation", "applied"),
 ];
 
@@ -322,7 +331,8 @@ function classify(msg, rules) {
 // Reads only likely senders and subjects. ponytail: a rejection from a company domain under an
 // unrelated subject is never read; add phrases here when a real one is missed.
 function buildQuery(days, before) {
-  var terms = ["application", "applying", "applied", "interview", "candidacy"].map(function (w) {
+  var words = ["application", "applying", "applied", "interview", "candidacy", "exam", "assessment"];
+  var terms = words.map(function (w) {
     return "subject:" + w;
   });
   Object.keys(PLATFORM_DOMAINS).forEach(function (p) {

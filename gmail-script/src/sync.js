@@ -44,7 +44,8 @@ function toItem(msg, match) {
 }
 
 function labelsFor(match) {
-  return [LABELS[match.proposedStatus]].concat(match.review ? ["Talaan/Review"] : []);
+  // A status with no label of its own (screening) gets only the review label.
+  return [LABELS[match.proposedStatus]].concat(match.review ? "Talaan/Review" : []).filter(Boolean);
 }
 
 // props are strings from Script Properties: lastComplete (TALAAN_LAST_COMPLETE, epoch ms),

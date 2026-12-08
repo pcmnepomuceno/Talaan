@@ -164,3 +164,14 @@ export const resultRejection = msg(
   "We regret to say that we cannot offer you a position for now.",
   "https://samplewick.example/jobs/42",
 );
+export const examInvite = msg(
+  "Maria Santos <maria@samplewick.example>",
+  "Samplewick: invitation to a written exam",
+  "Good day!",
+  "",
+  "We have received your application. The trainee program starts with a test.",
+  "",
+  "We invite you to sit our technical exam next week.",
+  "",
+  "When: March 5 at 9:00 AM",
+);

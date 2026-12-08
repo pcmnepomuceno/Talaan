@@ -86,6 +86,8 @@ test("labels are additive", () => {
   assert.deepStrictEqual(labels("rejected", true), ["Talaan/Rejected", "Talaan/Review"]);
   assert.deepStrictEqual(labels("applied", false), ["Talaan/Applied"]);
   assert.deepStrictEqual(labels("interviewing", false), ["Talaan/Interview"]);
+  // There is no screening label: the review label alone marks the thread.
+  assert.deepStrictEqual(labels("screening", true), ["Talaan/Review"]);
 });
 
 test("a numeric string date works", () => {

@@ -514,10 +514,40 @@ test("applicant systems of the examples never name the company", () => {
   }
 });
 
+test("an exam invitation proposes screening", () => {
+  const expected = {
+    type: "status_change",
+    proposedStatus: "screening",
+    company: "Samplewick",
+    jobTitle: "Role not stated",
+    review: true,
+  };
+  check(f.examInvite, expected, RULES);
+  check({ ...f.examInvite, subject: "Next steps" }, expected, RULES);
+  check({ ...f.examInvite, body: "Good day!" }, expected, RULES);
+  for (const line of [
+    "You are invited to take our online assessment.",
+    "We would like to invite you to a coding test.",
+  ]) {
+    check(said(line), { proposedStatus: "screening" }, RULES);
+  }
+});
+
+test("an exam that is only a possibility changes nothing", () => {
+  for (const line of [
+    "Shortlisted applicants will be invited to take an online assessment.",
+    "We will invite you to a technical exam if your profile matches.",
+    "If shortlisted, we invite you to take a technical exam.",
+  ]) {
+    const msg = said(`Thank you for applying.\nPosition: Tester\n\n${line}`);
+    check(msg, { proposedStatus: "applied" }, RULES);
+  }
+});
+
 test("the search lists every example shape", () => {
   for (const msg of [
     f.linkedin, f.linkedinNamed, f.linkedinRejection, f.jobstreet, f.jobstreetDamaged, f.indeed, f.kalibrr,
-    f.atsRejection, f.recruiterRejection, f.resultRejection,
+    f.atsRejection, f.recruiterRejection, f.resultRejection, f.examInvite,
   ]) {
     assert.ok(selected(msg), msg.subject);
   }
