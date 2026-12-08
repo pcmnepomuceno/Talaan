@@ -3,7 +3,7 @@ import test from "node:test";
 import * as f from "./fixtures/messages.mjs";
 import { load, plain } from "./load.mjs";
 
-const { RULES, classify, buildQuery, htmlToText } = load();
+const { RULES, classify, buildQuery, htmlToText, toItem } = load();
 const all = RULES.map((r) => ({ ...r, enabled: true }));
 
 const check = (msg, expected, rules = all) => {
@@ -282,4 +282,42 @@ test("a sentence that starts with a condition says nothing yet", () => {
 test("a new line that starts with a condition is its own statement", () => {
   const body = "Hi Sam,\nIf shortlisted, we would like to invite you to an interview";
   assert.equal(classify(said(body), RULES), null);
+});
+
+test("two jobs behind one tracker never share a job_url", () => {
+  for (const id of ["1", "2"]) {
+    const url = `https://click.mailer.example/jobs/open?u=${id}`;
+    const msg = { ...f.rejection, body: `${f.rejection.body}\nSee ${url}.` };
+    assert.equal("job_url" in plain(toItem(msg, classify(msg, RULES))), false, url);
+  }
+});
+
+test("only a link that names one job is sent", () => {
+  for (const url of [
+    "https://examplia.example/jobs/search?id=1",
+    "https://examplia.example/en/careers/apply",
+    "https://examplia.example/careers/view/",
+    "https://links.examplia.example/jobs/42",
+    "https://email7.examplia.example/jobs/42",
+    "https://trk.examplia.example/jobs/42",
+    "https://u9.ct.sendgrid.net/jobs/42",
+    "https://x.us1.list-manage.com/jobs/42",
+    "https://mandrillapp.com/jobs/42",
+    "https://d1.na1.hubspotlinks.com/jobs/42",
+    "https://abc.r.us-east-1.awstrack.me/jobs/42",
+    "https://mailchi.mp/jobs/42",
+    "https://examplia.example/ls/click/jobs/42",
+    "https://examplia.example/wf/click/jobs/42",
+    "https://examplia.example/jobs/redirect/42",
+    "https://examplia.example/track/jobs/42",
+  ]) {
+    assert.equal(link(f.rejection, url, RULES), undefined, url);
+  }
+  for (const url of [
+    "https://www.linkedin.com/comm/jobs/view/4012345678",
+    "https://examplia.example/jobs/backend-developer",
+    "https://clickworks.example/careers/42",
+  ]) {
+    assert.equal(link(f.rejection, `${url}?tracking=abc`, RULES), url);
+  }
 });

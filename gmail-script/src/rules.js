@@ -201,6 +201,23 @@ function domainCompany(domain) {
   return name[0].toUpperCase() + name.slice(1);
 }
 
+// A link names one job only if its path does: not a menu or search page, and not a click tracker,
+// whose real target is in the query we drop (every job would share one address).
+var GENERIC_SEGMENT =
+  /^(?:jobs?|careers?|view|viewjob|apply|search|click|openings?|positions?|vacanc(?:y|ies)|comm|[a-z]{2}(?:-[a-z]{2})?)$/i;
+var TRACKER_HOST =
+  /^(?:clicks?|links?|email|track|trk|url)\d*\.|(?:^|\.)(?:sendgrid\.net|list-manage\.com|mandrillapp\.com|awstrack\.me|mailchi\.mp|rsgsv\.net)(?::\d+)?$|hubspotlinks/i;
+var TRACKER_PATH = /\/(?:ls\/click|wf\/click|clicks?|track(?:ing)?|redirect|redir)(?:\/|$)/i;
+
+function namesOneJob(host, path) {
+  if (TRACKER_HOST.test(host) || TRACKER_PATH.test(path)) return false;
+  var segments = path.split("/").filter(Boolean);
+  var generic = segments.every(function (s) {
+    return GENERIC_SEGMENT.test(s);
+  });
+  return !generic && (segments.length > 1 || /\d/.test(segments[0]));
+}
+
 // Scheme, host and path only: queries, fragments and credentials can carry personal tokens.
 // The one exception is the jk of a link that the matched rule's own pattern found.
 function jobLink(body, own) {
@@ -208,8 +225,10 @@ function jobLink(body, own) {
   var jk = found ? "?jk=" + /[?&]jk=(\w+)$/i.exec(found[0])[1] : "";
   found = found || /\bhttps?:\/\/[^\s<>"')?#]*\/(?:jobs?|careers?)\/[^\s<>"')]+/i.exec(body);
   if (!found) return undefined;
-  var parts = /^(https?:\/\/)(?:[^\/?#]*@)?([^?#]*)/i.exec(found[0]);
-  return parts[1] + parts[2].replace(/[.,;:!?]+$/, "") + jk;
+  var parts = /^(https?:\/\/)(?:[^\/?#]*@)?([^\/?#]*)([^?#]*)/i.exec(found[0]);
+  var path = parts[3].replace(/[.,;:!?]+$/, "");
+  if (!jk && !namesOneJob(parts[2], path)) return undefined;
+  return parts[1] + parts[2] + path + jk;
 }
 
 // null: not a job email. {skip}: one we cannot use. Otherwise the match.
