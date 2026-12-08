@@ -386,3 +386,10 @@ test("once again and once more are not conditions", () => {
     check(said(body), { proposedStatus: "rejected" }, RULES);
   }
 });
+
+test("May the month is not a possibility word", () => {
+  const body = "When we met in May, we had already decided to move forward with other candidates.";
+  check(said(body), { proposedStatus: "rejected" }, RULES);
+  const maybe = "When your application was not successful, you may hear why.";
+  assert.equal(classify(said(maybe), RULES), null);
+});

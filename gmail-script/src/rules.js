@@ -121,7 +121,8 @@ function inDomains(domain, domains) {
 
 // Match text, one statement per sentence, paragraph or line that opens with a condition. A
 // statement that STARTS with one is dropped ("If shortlisted, we would like to invite you").
-// "When" and "once" also tell the past, so they need a word that looks ahead.
+// "When" and "once" also tell the past, so they need a word that looks ahead. Only a lowercase
+// "may" is such a word: "May" is the month.
 var CONDITION =
   /^\W*(?:(?:if|should|unless|in case)\b|(?:when|once(?!\s+(?:again|more)\b))\b(?=.*\b(?:will|we'll|may|might|would)\b))/i;
 
@@ -133,7 +134,11 @@ function statements(text) {
       return s.replace(/\s+/g, " ").trim();
     })
     .filter(function (s) {
-      return !CONDITION.test(s);
+      return !CONDITION.test(
+        s.replace(/\bmay\b/gi, function (word) {
+          return word === "may" ? word : "";
+        }),
+      );
     });
 }
 
