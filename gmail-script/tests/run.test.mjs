@@ -332,3 +332,73 @@ test("with no token nothing is read or posted", () => {
   assert.deepStrictEqual([seen.queries.length, seen.fetches.length], [0, 0]);
   assert.deepStrictEqual(seen.logs, ["TALAAN_TOKEN is not set; nothing to do."]);
 });
+
+// The cursor for a message: its time in seconds, plus 1.
+const cursor = (i) => String(Math.floor((NOW - (i + 1) * 60000) / 1000) + 1);
+const kept = ({ TALAAN_TOKEN, ...rest }) => rest;
+const slow = (ms, clock, reply = answer()) => (sent) => {
+  clock.t += ms;
+  return reply(sent);
+};
+
+test("a finished run records when it started and clears the cursor", () => {
+  const props = { TALAAN_RESUME_BEFORE: "1999999999", TALAAN_CHAIN_STARTED: String(NOW - 5000) };
+  const chain = run({ messages: many(2), props, readMs: 1000 });
+  assert.deepStrictEqual(kept(chain.store), { TALAAN_LAST_COMPLETE: String(NOW - 5000) });
+  assert.match(chain.seen.queries[0], /before:1999999999/);
+  const single = run({ messages: many(2), readMs: 1000 });
+  assert.deepStrictEqual(kept(single.store), { TALAAN_LAST_COMPLETE: String(NOW) });
+});
+
+test("a later run reads from the last complete run", () => {
+  const { seen } = run({ props: { TALAAN_LAST_COMPLETE: String(NOW - 3600000) } });
+  assert.match(seen.queries[0], /newer_than:3d -from:me$/);
+});
+
+test("the time guard posts what it read and sets the cursor", () => {
+  // 80 s per read: after the third, only the 30 s kept for the last POST are left.
+  const messages = [applied(0), applied(1), unknown(2), applied(3)];
+  const { seen, store } = run({ messages, readMs: 80000 });
+  assert.deepStrictEqual(seen.reads, ["m0", "m1", "m2"]);
+  assert.deepStrictEqual(seen.fetches.map((x) => items(x).length), [2]);
+  assert.deepStrictEqual(kept(store), {
+    TALAAN_RESUME_BEFORE: cursor(2),
+    TALAAN_CHAIN_STARTED: String(NOW),
+  });
+});
+
+test("items that could not be posted are read again", () => {
+  const messages = [unknown(0), applied(1), applied(2)];
+  const { seen, store } = run({ messages, readMs: 95000 });
+  assert.equal(seen.fetches.length, 0);
+  assert.equal(store.TALAAN_RESUME_BEFORE, cursor(1));
+});
+
+test("no retry without 70 seconds left: a time stop", () => {
+  const clock = { t: NOW };
+  const replies = [slow(210000, clock, status(503))];
+  const { seen, store } = run({ messages: many(25), replies, clock });
+  assert.equal(seen.fetches.length, 1);
+  assert.equal(store.TALAAN_RESUME_BEFORE, cursor(0));
+});
+
+test("a window full of unknown mail still gets finished", () => {
+  const messages = [applied(0), ...many(12, unknown).slice(1), applied(12)];
+  const clock = { t: NOW };
+  const f = fakes({ messages, readMs: 50000, clock });
+  for (let runs = 0; runs < 10 && !f.store.TALAAN_LAST_COMPLETE; runs++) {
+    runOnce(f.deps);
+    clock.t += 3600000;
+  }
+  assert.equal(f.store.TALAAN_LAST_COMPLETE, String(NOW));
+  assert.ok(f.seen.reads.includes("m12"));
+  assert.ok(f.seen.fetches.flatMap(items).some((x) => x.source_key.startsWith("gmail:m12:")));
+});
+
+test("any other stop writes no property", () => {
+  const props = { TALAAN_LAST_COMPLETE: "1", TALAAN_RESUME_BEFORE: "1999999999" };
+  for (const replies of [[status(429)], [status(500), status(500)], [answer(["inbox_full"])]]) {
+    const { seen } = run({ messages: many(25), replies, props });
+    assert.deepStrictEqual(seen.writes, []);
+  }
+});

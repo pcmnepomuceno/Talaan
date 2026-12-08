@@ -185,6 +185,28 @@ function applyResults(deps, batch, results, labelIds, summary) {
   return full ? "inbox full" : null;
 }
 
+var WINDOW_PROPS = {
+  lastComplete: "TALAAN_LAST_COMPLETE",
+  resumeBefore: "TALAAN_RESUME_BEFORE",
+  chainStarted: "TALAAN_CHAIN_STARTED",
+};
+
+function readWindow(props) {
+  var stored = {};
+  Object.keys(WINDOW_PROPS).forEach(function (key) {
+    var value = props.get(WINDOW_PROPS[key]);
+    if (value) stored[key] = value;
+  });
+  return stored;
+}
+
+function writeWindow(props, next) {
+  Object.keys(WINDOW_PROPS).forEach(function (key) {
+    if (next[key]) props.set(WINDOW_PROPS[key], next[key]);
+    else props.remove(WINDOW_PROPS[key]);
+  });
+}
+
 // One pass over the search window, newest first. Logs counts and ids, never mail text.
 function runOnce(deps) {
   var token = deps.props.get("TALAAN_TOKEN");
@@ -195,11 +217,14 @@ function runOnce(deps) {
   var labelIds = labelIdsByName(deps);
   var startedAt = deps.now();
   var deadline = startedAt + TIME_BUDGET_MS;
-  var plan = planWindow({}, startedAt);
+  var stored = readWindow(deps.props);
+  var plan = planWindow(stored, startedAt);
   var query = buildQuery(plan.days, plan.before);
   var summary = { read: 0, results: {}, skipped: {}, stopped: null };
   var pending = [];
   var stop = null;
+  var late = false; // No more reading, but what was read can still be posted.
+  var oldest = null; // The oldest message read, for the resume cursor.
 
   function send() {
     var items = pending.map(function (p) {
@@ -217,8 +242,14 @@ function runOnce(deps) {
       var msg = readMessage(deps, id);
       var match = classify(msg);
       summary.read++;
+      if (oldest === null || msg.date < oldest) oldest = msg.date;
       if (!match || match.skip) return addOne(summary.skipped, match ? match.skip : "not_job");
-      pending.push({ item: toItem(msg, match), threadId: msg.threadId, labels: labelsFor(match) });
+      pending.push({
+        item: toItem(msg, match),
+        threadId: msg.threadId,
+        labels: labelsFor(match),
+        date: msg.date,
+      });
     } catch (e) {
       deps.log("Could not read message " + id + ".");
       addOne(summary.skipped, "read_error");
@@ -229,12 +260,29 @@ function runOnce(deps) {
   do {
     var page = deps.gmail.listIds(query, pageToken);
     for (var i = 0; i < page.ids.length && !stop; i++) {
+      if (deps.now() >= deadline - POST_RESERVE_MS) {
+        late = true;
+        break;
+      }
       take(page.ids[i]);
       if (pending.length === BATCH) stop = send();
     }
     pageToken = page.nextPageToken;
-  } while (pageToken && !stop);
+  } while (pageToken && !stop && !late);
   if (!stop && pending.length) stop = send();
+  if (!stop && late) stop = "time budget";
+
+  // Resume from the newest item still unposted, else from the oldest message read (which also
+  // moves past mail that matched nothing). The 1 re-reads that second; the server dedupes.
+  var from = pending.length
+    ? Math.max.apply(null, pending.map(function (p) { return p.date; }))
+    : oldest;
+  var next = advanceWindow(stored, {
+    startedAt: startedAt,
+    complete: !stop,
+    resumeBefore: stop === "time budget" && from !== null ? Math.floor(from / 1000) + 1 : "",
+  });
+  if (next !== stored) writeWindow(deps.props, next);
 
   if (stop) deps.log("Stopping: " + stop + ".");
   summary.stopped = stop;
