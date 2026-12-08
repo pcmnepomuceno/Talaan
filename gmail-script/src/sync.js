@@ -207,14 +207,28 @@ function writeWindow(props, next) {
   });
 }
 
+// The lock keeps runs from overlapping, dry runs included.
+function runOnce(deps, options) {
+  if (!deps.lock.tryLock()) {
+    deps.log("Another run is in progress; skipping.");
+    return;
+  }
+  try {
+    syncMail(deps, Boolean(options && options.dryRun));
+  } finally {
+    deps.lock.release();
+  }
+}
+
 // One pass over the search window, newest first. Logs counts and ids, never mail text.
-function runOnce(deps) {
+// A dry run only reads: no POST, no label calls, no property writes.
+function syncMail(deps, dryRun) {
   var token = deps.props.get("TALAAN_TOKEN");
   if (!token) {
     deps.log("TALAAN_TOKEN is not set; nothing to do.");
     return;
   }
-  var labelIds = labelIdsByName(deps);
+  var labelIds = dryRun ? {} : labelIdsByName(deps);
   var startedAt = deps.now();
   var deadline = startedAt + TIME_BUDGET_MS;
   var stored = readWindow(deps.props);
@@ -227,6 +241,14 @@ function runOnce(deps) {
   var oldest = null; // The oldest message read, for the resume cursor.
 
   function send() {
+    if (dryRun) {
+      pending.forEach(function (p) {
+        deps.log("Would post " + JSON.stringify(p.item) + "; labels: " + p.labels.join(", "));
+        addOne(summary.results, "would_post");
+      });
+      pending = [];
+      return null;
+    }
     var items = pending.map(function (p) {
       return p.item;
     });
@@ -282,7 +304,7 @@ function runOnce(deps) {
     complete: !stop,
     resumeBefore: stop === "time budget" && from !== null ? Math.floor(from / 1000) + 1 : "",
   });
-  if (next !== stored) writeWindow(deps.props, next);
+  if (!dryRun && next !== stored) writeWindow(deps.props, next);
 
   if (stop) deps.log("Stopping: " + stop + ".");
   summary.stopped = stop;

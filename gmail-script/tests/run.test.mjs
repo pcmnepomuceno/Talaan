@@ -100,6 +100,7 @@ function fakes({
       seen.sleeps.push(ms);
       clock.t += ms;
     },
+    lock: { tryLock: () => true, release: () => {} },
     decode: (data, charset) => new TextDecoder(charset).decode(Buffer.from(data, "base64url")),
   };
   return { deps, seen, clock, store };
@@ -401,4 +402,54 @@ test("any other stop writes no property", () => {
     const { seen } = run({ messages: many(25), replies, props });
     assert.deepStrictEqual(seen.writes, []);
   }
+});
+
+const SKIPPING = "Another run is in progress; skipping.";
+const lock = (free) => {
+  const calls = [];
+  return {
+    calls,
+    tryLock: () => (calls.push("try"), free),
+    release: () => calls.push("release"),
+  };
+};
+
+test("held lock skips: nothing is read, posted or written", () => {
+  const f = fakes({ messages: many(1) });
+  f.deps.lock = lock(false);
+  f.deps.gmail.labels = () => assert.fail("labels were read");
+  runOnce(f.deps);
+  const { queries, reads, fetches, writes, logs } = f.seen;
+  assert.deepStrictEqual([queries, reads, fetches, writes], [[], [], [], []]);
+  assert.deepStrictEqual(logs, [SKIPPING]);
+  assert.deepStrictEqual(f.deps.lock.calls, ["try"]);
+});
+
+test("the lock is released, after a throw too", () => {
+  for (const replies of [[], [status(401)]]) {
+    const f = fakes({ messages: many(1), replies });
+    f.deps.lock = lock(true);
+    try {
+      runOnce(f.deps);
+    } catch {
+      assert.deepStrictEqual(f.seen.writes, []);
+    }
+    assert.deepStrictEqual(f.deps.lock.calls, ["try", "release"]);
+  }
+});
+
+test("dry run posts nothing, labels nothing and writes nothing", () => {
+  const f = fakes({ messages: [...many(21), rejected(21)] });
+  f.deps.lock = lock(true);
+  f.deps.gmail.labels = () => assert.fail("labels were read");
+  runOnce(f.deps, { dryRun: true });
+  const { fetches, labelled, writes, logs } = f.seen;
+  assert.deepStrictEqual([fetches.length, labelled.length, writes.length], [0, 0, 0]);
+  const would = logs.filter((l) => l.startsWith("Would post "));
+  assert.equal(would.length, 22);
+  assert.match(would[0], /"company":"Examplia Labs","job_title":"Tester".*; labels: Talaan\/Applied, Talaan\/Review$/);
+  assert.match(would[21], /; labels: Talaan\/Rejected, Talaan\/Review$/);
+  assert.ok(!logs.join("\n").includes(SENTENCE) && !logs.join("\n").includes(TOKEN));
+  assert.deepStrictEqual(summary(f.seen).results, { would_post: 22 });
+  assert.deepStrictEqual(f.deps.lock.calls, ["try", "release"]);
 });
