@@ -177,3 +177,15 @@ test("a job board or tracking system is never the company", () => {
     check(mail(`Thank you for applying to ${name}`, NOT_SENT), { skip: "no_company" }, RULES);
   }
 });
+
+test("titles keep their lowercase words", () => {
+  for (const title of [
+    "Software engineer",
+    "software engineer",
+    "C++ developer",
+    "Specialist in Marketing",
+  ]) {
+    const msg = mail("Thank you for applying to Examplia Labs", `Position: ${title}`);
+    check(msg, { jobTitle: title }, RULES);
+  }
+});

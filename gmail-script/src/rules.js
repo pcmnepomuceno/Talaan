@@ -143,28 +143,28 @@ var CONNECTORS = ["and", "of", "the", "&", "de", "ng", "sa", "for", "-"];
 var NOT_EMPLOYERS =
   /^(?:jobstreet(?: by seek)?|seek|linkedin|indeed|kalibrr|workable|greenhouse|lever|workday|smartrecruiters)$/i;
 
-// A capture often runs on into a sentence, a recruiter or an address. Keep the leading run of
-// name-like words only. ponytail: this also cuts "Software engineer" to "Software" and drops an
-// all-lowercase brand; loosen it when a real email shows the need.
-function cleanName(value, maxWords) {
+// A capture often runs on into a sentence, a recruiter or an address. A company is the leading run
+// of name-like words; a title is often sentence case, so it only gets the cuts and the cap.
+// ponytail: an all-lowercase brand is dropped; loosen it when a real email shows the need.
+function cleanName(value, maxWords, capitalised) {
   if (/@|:\/\//.test(value)) return "";
   var words = value.split(/ [-–] |[?;:\n]| \(/)[0].trim().split(/\s+/);
   var end = 0;
   while (end < words.length && end < maxWords) {
     var word = words[end];
-    if (!/[\p{Lu}\p{N}]/u.test(word) && CONNECTORS.indexOf(word) < 0) break;
+    if (capitalised && !/[\p{Lu}\p{N}]/u.test(word) && CONNECTORS.indexOf(word) < 0) break;
     end++;
   }
   while (end && CONNECTORS.indexOf(words[end - 1]) >= 0) end--;
   return words.slice(0, end).join(" ").replace(/[.,!]+$/, "");
 }
 
-function firstCapture(patterns, msg, maxWords) {
+function firstCapture(patterns, msg, maxWords, capitalised) {
   for (var i = 0; i < patterns.length; i++) {
     var texts = [msg.subject, msg.body];
     for (var j = 0; j < texts.length; j++) {
       var found = patterns[i].exec(texts[j]);
-      var name = found ? cleanName(found[1], maxWords) : "";
+      var name = found ? cleanName(found[1], maxWords, capitalised) : "";
       if (name) return name;
     }
   }
@@ -196,7 +196,7 @@ function classify(msg, rules) {
     })[0];
   if (!r) return null;
 
-  var company = firstCapture(r.extract.company, msg, 8);
+  var company = firstCapture(r.extract.company, msg, 8, true);
   var review = r.review;
   if (!company) {
     company = displayName(msg.from, domain);
