@@ -632,3 +632,11 @@ test("a Private Advertiser posting is kept whole and marked for review", () => {
     check(msg, { company: name, review: true }, RULES);
   }
 });
+
+test("Private Advertiser is matched as a whole-word prefix", () => {
+  const named = (name) => ({ ...f.jobstreet, body: f.jobstreet.body.replace("Examplia Labs", `${name}.`) });
+  const hidden = "Private Advertiser Philippines";
+  check(named(hidden), { company: hidden, review: true }, RULES);
+  const other = "Private Advertisers Group";
+  check(named(other), { company: other, review: false }, RULES);
+});

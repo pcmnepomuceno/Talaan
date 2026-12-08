@@ -354,7 +354,7 @@ function classify(msg, rules) {
     company: company,
     jobTitle: title || NO_TITLE,
     jobUrl: r.extract.link === false ? undefined : jobLink(msg.body, r.extract.link),
-    review: review || !title || /^private advertiser$/i.test(company),
+    review: review || !title || HIDDEN_EMPLOYER.test(company),
   };
 }
 
