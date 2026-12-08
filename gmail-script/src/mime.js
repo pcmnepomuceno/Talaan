@@ -19,13 +19,13 @@ var ENTITIES = {
   lsquo: "‘", rsquo: "’", ldquo: "“", rdquo: "”", ntilde: "ñ", Ntilde: "Ñ",
 };
 
-var MAX_HTML = 100000;
+var MAX_TEXT = 100000;
 
 // Linear on broken HTML: an unclosed comment, style or script runs to the end, and tag patterns
-// never cross another "<". Blocks end a paragraph, cells and <br> end a line.
+// never cross another "<". Blocks end a paragraph, cells and <br> end a line. The cap is on the
+// text, so a large stylesheet never pushes the message out.
 function htmlToText(html) {
   return html
-    .slice(0, MAX_HTML)
     .replace(/<!--[\s\S]*?(?:-->|$)|<(head|style|script)\b[\s\S]*?(?:<\/\1\s*>|(?=<body\b)|$)/gi, "")
     .replace(/\s+/g, " ")
     .replace(/<\/?(?:p|div|tr|table|ul|ol|li|h[1-6])\b[^<>]*>/gi, "\n\n")
@@ -40,7 +40,8 @@ function htmlToText(html) {
     .replace(/[ \t]+/g, " ")
     .replace(/ ?\n ?/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
-    .trim();
+    .trim()
+    .slice(0, MAX_TEXT);
 }
 
 // text/plain if there is any, else stripped text/html. Attachments (filename set) are never read.

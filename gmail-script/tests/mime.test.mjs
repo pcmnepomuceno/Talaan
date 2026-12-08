@@ -51,9 +51,25 @@ test("odd mime types do not throw", () => {
 
 test("unclosed tags are handled in linear time", () => {
   for (const piece of ["<p", "<!--", "<style", "<script>", "<head>"]) {
-    const html = piece.repeat(Math.ceil(200000 / piece.length));
+    const html = piece.repeat(Math.ceil(3_000_000 / piece.length));
     const start = Date.now();
     htmlToText(html);
-    assert.ok(Date.now() - start < 1000, `${piece} took ${Date.now() - start} ms`);
+    assert.ok(Date.now() - start < 3000, `${piece} took ${Date.now() - start} ms`);
   }
 });
+
+const SENTENCE = "Thank you for applying to Examplia Labs.";
+
+test("a large stylesheet does not push the text out", () => {
+  const css = ".a { color: red }\n".repeat(Math.ceil(115_000 / 18));
+  assert.equal(htmlToText(`<head><style>${css}</style></head><body><p>${SENTENCE}</p>`), SENTENCE);
+});
+
+test("large styled markup does not push the text out", () => {
+  const cell = '<td style="padding:0;margin:0;font-family:Arial,sans-serif;color:#222">&nbsp;</td>';
+  const rows = `<table><tr>${cell.repeat(Math.ceil(116_000 / cell.length))}</tr></table>`;
+  assert.match(htmlToText(`${rows}<p>Your application was not successful.</p>`), /not successful\.$/);
+});
+
+test("the stripped text is capped", () =>
+  assert.equal(htmlToText("<p>" + "x".repeat(150_000)).length, 100_000));
