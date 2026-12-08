@@ -190,12 +190,17 @@ function firstCapture(patterns, msg, maxWords, capitalised) {
 }
 
 // Job boards, applicant tracking systems, mailers and free mail: their domain is not the employer.
+// A bare word blocks that name under any suffix; an entry with a dot blocks that domain only.
 var NOT_EMPLOYER_DOMAINS = (
   "linkedin jobstreet seek jobsdb indeed indeedemail kalibrr " +
   "greenhouse greenhouse-mail lever workday myworkday myworkdayjobs smartrecruiters jobvite " +
   "ashby ashbyhq bamboohr workable workablemail icims taleo successfactors recruitee breezy " +
-  "teamtailor applytojob sendgrid amazonses mailgun mandrillapp mcsv sparkpostmail " +
-  "gmail googlemail yahoo ymail outlook hotmail live icloud me aol proton protonmail gmx zoho"
+  "teamtailor applytojob zohorecruit " +
+  "sendgrid amazonses mailgun mandrill mandrillapp mailchimp mailchimpapp mcsv rsgsv mcdlv " +
+  "list-manage mailchi.mp constantcontact ccsend hubspot hubspotemail hs-send hubspotlinks " +
+  "mailjet mjt.lu postmarkapp mtasv brevo sendinblue sendibm1 sparkpost sparkpostmail " +
+  "gmail googlemail yahoo ymail rocketmail outlook hotmail live msn icloud me aol proton " +
+  "protonmail pm.me gmx zoho zohomail mail.com"
 ).split(" ");
 
 // "careers.examplia.com.ph" is "Examplia": the label before the suffix, where a country code
@@ -205,7 +210,11 @@ function domainCompany(domain) {
   var labels = domain.split(".");
   if (/(?:^|\.)(?:com|co|net|org|edu|gov|ac|or|ne)\.[a-z]{2}$/.test(domain)) labels.pop();
   var name = labels[labels.length - 2];
-  if (!name || name.startsWith("xn--") || NOT_EMPLOYER_DOMAINS.indexOf(name) >= 0) return "";
+  var dotted = NOT_EMPLOYER_DOMAINS.filter(function (d) {
+    return d.indexOf(".") >= 0;
+  });
+  var blocked = NOT_EMPLOYER_DOMAINS.indexOf(name) >= 0 || inDomains(domain, dotted);
+  if (!name || name.startsWith("xn--") || blocked) return "";
   return name[0].toUpperCase() + name.slice(1);
 }
 

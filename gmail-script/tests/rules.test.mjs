@@ -357,3 +357,23 @@ test("a title of filler words is no title", () => {
   const real = said("Thank you for applying.\nPosition: Open Source Engineer");
   check(real, { jobTitle: "Open Source Engineer" }, RULES);
 });
+
+test("more free-mail and mailer domains never name the company", () => {
+  for (const domain of [
+    "pm.me", "msn.com", "mail.com", "eu.mail.com", "zohorecruit.com", "zohomail.com",
+    "rocketmail.com", "yahoo.com.ph", "outlook.com", "hotmail.com", "live.com", "icloud.com",
+    "proton.me", "protonmail.com", "aol.com", "gmx.net", "mail.sendgrid.net", "mailchimp.com",
+    "mail1.mcsv.net", "mail2.rsgsv.net", "x.mailchimpapp.net", "mcdlv.net", "x.list-manage.com",
+    "mailchi.mp", "amazonses.com", "us-west-2.amazonses.com", "mg.mailgun.org", "mailgun.net",
+    "mandrillapp.com", "mandrill.com", "constantcontact.com", "in.ccsend.com", "hubspot.com",
+    "bf1.hubspotemail.net", "x.hs-send.com", "hubspotlinks.com", "mailjet.com", "x.mjt.lu",
+    "postmarkapp.com", "pm.mtasv.net", "brevo.com", "sendinblue.com", "a.sendibm1.com",
+    "sparkpost.com", "e.sparkpostmail.com",
+  ]) {
+    const got = plain(classify(from(`Maria Santos <x@${domain}>`), RULES));
+    assert.deepStrictEqual(got, { skip: "no_company" }, domain);
+  }
+  for (const domain of ["examplia.me", "examplia.live", "mail.examplia.com", "examplia.pm"]) {
+    check(from(`x@${domain}`), { company: "Examplia" }, RULES);
+  }
+});
