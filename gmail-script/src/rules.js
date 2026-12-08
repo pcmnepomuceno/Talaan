@@ -123,7 +123,7 @@ function inDomains(domain, domains) {
 // statement that STARTS with one is dropped ("If shortlisted, we would like to invite you").
 // "When" and "once" also tell the past, so they need a word that looks ahead.
 var CONDITION =
-  /^\W*(?:(?:if|should|unless|in case)\b|(?:when|once)\b(?=.*\b(?:will|we'll|may|might|would)\b))/i;
+  /^\W*(?:(?:if|should|unless|in case)\b|(?:when|once(?!\s+(?:again|more)\b))\b(?=.*\b(?:will|we'll|may|might|would)\b))/i;
 
 function statements(text) {
   return text

@@ -377,3 +377,12 @@ test("more free-mail and mailer domains never name the company", () => {
     check(from(`x@${domain}`), { company: "Examplia" }, RULES);
   }
 });
+
+test("once again and once more are not conditions", () => {
+  for (const opener of ["Once again", "Once more"]) {
+    const body =
+      "Thank you for applying for the Tester position at Examplia Labs.\n" +
+      `${opener}, we regret that we will not be moving forward with your application.`;
+    check(said(body), { proposedStatus: "rejected" }, RULES);
+  }
+});
