@@ -222,3 +222,29 @@ test("only the matched Indeed rule keeps jk", () => {
     "https://ph.indeed.com/jobs/9",
   );
 });
+
+const said = (body) => mail("Your application to Examplia Labs", body);
+
+test("a condition inside a sentence does not hide it", () => {
+  for (const [body, proposedStatus] of [
+    ["We thought you should hear it from us directly: we have decided to move forward with other candidates.", "rejected"],
+    ["Even if this is not the news you hoped for, we will not be moving forward with your application.", "rejected"],
+    ["As you should have seen on our site, we would like to invite you to an interview next week.", "interviewing"],
+  ]) {
+    check(said(body), { proposedStatus }, RULES);
+  }
+});
+
+test("a sentence that starts with a condition says nothing yet", () => {
+  for (const opener of ["If", "Should you be", "Once", "When", "Unless", "In case"]) {
+    const body = `${opener} shortlisted, we would like to invite you to an interview.`;
+    assert.equal(classify(said(body), RULES), null, body);
+  }
+  const body = "Unless you hear from us in 14 days, your application was not successful.";
+  assert.equal(classify(said(body), RULES), null, body);
+});
+
+test("a new line that starts with a condition is its own statement", () => {
+  const body = "Hi Sam,\nIf shortlisted, we would like to invite you to an interview";
+  assert.equal(classify(said(body), RULES), null);
+});

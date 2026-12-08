@@ -119,14 +119,19 @@ function inDomains(domain, domains) {
   });
 }
 
-// Match text: one line per sentence, without the conditional clauses
-// ("If shortlisted, we would like to invite you to an interview" invites nobody).
+// Match text, one statement per sentence, paragraph or line that opens with a condition. A
+// statement that STARTS with one is dropped ("Once shortlisted, we would like to invite you").
+var CONDITION = /^\W*(?:if|should|once|when|unless|in case)\b/i;
+
 function statements(text) {
   return text
     .replace(/’/g, "'")
-    .split(/\n\s*\n|(?<=[.!?])\s+/)
+    .split(/\n\s*\n|(?<=[.!?])\s+|\n(?=(?:If|Should|Once|When|Unless|In case)\b)/)
     .map(function (s) {
-      return s.replace(/\s+/g, " ").replace(/\b(?:if|should)\b.*$/i, "").trim();
+      return s.replace(/\s+/g, " ").trim();
+    })
+    .filter(function (s) {
+      return !CONDITION.test(s);
     });
 }
 
