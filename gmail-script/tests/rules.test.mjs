@@ -544,6 +544,41 @@ test("an exam that is only a possibility changes nothing", () => {
   }
 });
 
+const PAY = /\$|₱|12,345|23,456|USD|PHP|Pay\b/;
+
+test("a recruiter pitch is not a job event, whatever invitation it words", () => {
+  assert.equal(classify(f.pitch, RULES), null);
+  assert.equal(classify(f.pitchWithInvite, RULES), null);
+  const exam = { ...f.pitch, body: `${f.pitch.body}\n\nWe invite you to take an online assessment.` };
+  assert.equal(classify(exam, RULES), null);
+});
+
+test("pitch wording never hides a confirmation or a rejection", () => {
+  for (const [line, proposed_status] of [
+    ["Thank you for applying.", "applied"],
+    ["Your application was not successful.", "rejected"],
+  ]) {
+    const item = sent({ ...f.pitch, body: `${f.pitch.body}\n\n${line}` });
+    assert.deepStrictEqual(
+      [item?.proposed_status, item?.company, item?.job_title],
+      [proposed_status, "Samplecorp", "Software Engineer"],
+    );
+    assert.doesNotMatch(JSON.stringify(item), PAY);
+  }
+  const invite = { ...f.pitchWithInvite, body: f.pitchWithInvite.body.replace("Complete Your Application", "") };
+  assert.equal(sent(invite)?.proposed_status, "interviewing");
+});
+
+test("pay next to a name is cut off", () => {
+  for (const pay of ["$12,345", "₱12,345", "PHP 12,345", "USD12,345"]) {
+    const body = `Thank you for applying.\nCompany: Samplecorp ${pay}\nRole: Software Engineer ${pay}`;
+    const item = sent(mail("Update", body));
+    assert.deepStrictEqual([item.company, item.job_title], ["Samplecorp", "Software Engineer"], pay);
+  }
+  const php = sent(mail("Update", "Thank you for applying to Samplecorp.\nRole: Senior PHP Developer"));
+  assert.equal(php.job_title, "Senior PHP Developer");
+});
+
 test("the search lists every example shape", () => {
   for (const msg of [
     f.linkedin, f.linkedinNamed, f.linkedinRejection, f.jobstreet, f.jobstreetDamaged, f.indeed, f.kalibrr,

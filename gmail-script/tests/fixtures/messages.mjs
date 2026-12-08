@@ -175,3 +175,23 @@ export const examInvite = msg(
   "",
   "When: March 5 at 9:00 AM",
 );
+// A staffing agency advertising a job: not an event of an application.
+export const pitch = msg(
+  "Maria Santos <maria@staffing.example>",
+  "Opening: Software Engineer",
+  "Hi Sam,",
+  "",
+  "Have a look at this requirement and its rate.",
+  "",
+  "Company: Samplecorp",
+  "",
+  "Role: Software Engineer",
+  "Pay: $12,345 - $23,456 USD",
+  "",
+  "Use this button: Complete Your Application",
+);
+export const pitchWithInvite = {
+  ...pitch,
+  subject: "Interview invitation: Software Engineer",
+  body: `${pitch.body}\n\nWe would like to invite you to an interview.`,
+};

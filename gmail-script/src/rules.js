@@ -206,7 +206,7 @@ var NOT_EMPLOYERS =
 // ponytail: an all-lowercase brand is dropped; loosen it when a real email shows the need.
 function cleanName(value, maxWords, capitalised) {
   if (/@|:\/\//.test(value)) return "";
-  var words = value.split(/ [-–] |[?;:\n]| \(/)[0].trim().split(/\s+/);
+  var words = value.split(/ [-–] |[?;:\n]| \(|[$₱€£]|\b(?:PHP|USD) ?\d{2}/)[0].trim().split(/\s+/);
   var end = 0;
   while (end < words.length && end < maxWords) {
     var word = words[end];
@@ -292,6 +292,14 @@ function jobLink(body, own) {
   return parts[1] + parts[2] + path + jk;
 }
 
+// A staffing agency's advert: company, role and pay as fields, and a button to apply.
+var PITCH = [
+  /^\W*company[ \t]*:/im,
+  /^\W*role[ \t]*:/im,
+  /^\W*(?:pay|pay rate|rate|salary|compensation)[ \t]*:/im,
+  /\bcomplete your application\b/i,
+];
+
 // null: not a job email. {skip}: one we cannot use. Otherwise the match.
 function classify(msg, rules) {
   var domain = senderDomain(msg.from);
@@ -306,6 +314,12 @@ function classify(msg, rules) {
       return rank(a) - rank(b);
     })[0];
   if (!r) return null;
+  // Only an invitation can come from an advert: a confirmation or rejection is never hidden.
+  var invitation = r.proposedStatus === "interviewing" || r.proposedStatus === "screening";
+  var advert = PITCH.every(function (p) {
+    return p.test(msg.body);
+  });
+  if (invitation && advert) return null;
 
   var company = firstCapture(r.extract.company, msg, 8, true);
   var review = r.review;
