@@ -3,7 +3,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import vm from "node:vm";
 
-const SOURCES = ["rules.js", "mime.js", "sync.js"];
+const SOURCES = ["config.js", "rules.js", "mime.js", "sync.js"];
 
 export function load() {
   const context = vm.createContext({});

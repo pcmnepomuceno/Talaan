@@ -68,3 +68,53 @@ function advanceWindow(props, run) {
   if (props.lastComplete) next.lastComplete = props.lastComplete;
   return next;
 }
+
+var RETRY_MIN_MS = 70000;
+
+// The results of a 200, one per item in order, or null when the body is anything else.
+function readResults(body, count) {
+  try {
+    var results = JSON.parse(body).results;
+    var ok = results.length === count && results.every(function (r, i) {
+      return r.index === i && typeof r.status === "string";
+    });
+    return ok ? results : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+// POSTs one batch: {results}, or {stop: reason}. A timeout or 5xx is retried once; that is safe
+// because the server dedupes on source_key. A refused token throws, so Apps Script emails the
+// user. Nothing the server or the exception says is logged.
+function postBatch(deps, items, token, deadline) {
+  var request = {
+    method: "post",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    payload: JSON.stringify({ items: items }),
+  };
+  for (var attempt = 1; ; attempt++) {
+    if (deps.now() >= deadline) return { stop: "time budget" };
+    var response = null;
+    try {
+      response = deps.fetch(TALAAN_API + "/suggestions", request);
+    } catch (e) {
+      response = null;
+    }
+    var code = response && response.status;
+    if (code === 401 || code === 403) {
+      throw new Error(
+        "Talaan refused the token (" + code + "). Create a new token and update TALAAN_TOKEN.",
+      );
+    }
+    if (code === 200) {
+      var results = readResults(response.body, items.length);
+      return results ? { results: results } : { stop: "unexpected response" };
+    }
+    var failure = response ? "HTTP " + code : "no response";
+    if ((response && code < 500) || attempt === 2) return { stop: failure };
+    if (deadline - deps.now() < RETRY_MIN_MS) return { stop: "time budget" };
+    deps.log("Talaan: " + failure + "; retrying once.");
+    deps.sleep(5000);
+  }
+}
