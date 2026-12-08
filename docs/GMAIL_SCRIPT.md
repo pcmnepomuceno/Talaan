@@ -166,7 +166,14 @@ The log of each run is under **Executions** in Apps Script.
 
 **"Stopping: too many unreadable messages."** Either none of the emails this run tried could be opened, or it tried at least 8 and more than a quarter could not be opened. That is often a temporary Gmail problem. The script sends what it did read, saves nothing about its position, and tries again next hour.
 
-**"Could not read message ..."** One email could not be opened. The number is Gmail's ID for it.
+**"Could not read message ..."** One email could not be opened. The line gives Gmail's ID for it and a reason:
+
+- `rate_limit`: Gmail was asked too much, too fast.
+- `not_found`: the email is gone, for example deleted during the run.
+- `decode_error`: the text could not be decoded. The line names only the type of that part, such as `text/html`.
+- `other`: anything else.
+
+When Gmail itself refused to hand over the email, the line also quotes the first 100 characters of Gmail's error.
 
 **"Rejected items: ..."** Talaan refused some suggestions and the log names the fields. Those emails are not labelled.
 

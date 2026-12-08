@@ -126,6 +126,19 @@ function postBatch(deps, items, token, deadline) {
   }
 }
 
+var RATE_LIMIT = /rate.?limit|quota|too many (?:concurrent )?requests|too many times|\b429\b/i;
+
+// What the log says about an unreadable message. Only the Gmail get call's own message is quoted:
+// any later error can carry mail text.
+function failureReason(error, fetched, token) {
+  if (fetched) {
+    return error && error.mimeType ? "decode_error (" + error.mimeType + ")" : "other";
+  }
+  var text = String((error && error.message) || error);
+  var kind = RATE_LIMIT.test(text) ? "rate_limit" : /not.?found|\b404\b/i.test(text) ? "not_found" : "other";
+  return kind + " (" + text.split(token).join("[token]").replace(/\s+/g, " ").slice(0, 100) + ")";
+}
+
 function readMessage(raw, decode) {
   return {
     id: raw.id,
@@ -279,12 +292,13 @@ function syncMail(deps, dryRun) {
     return tried >= 8 && failed * 4 > tried;
   }
 
-  // Reading, decoding and classifying all count as the read: tried twice, then skipped. The error
-  // itself is never logged, since it can quote the message.
+  // Reading, decoding and classifying all count as the read: tried twice, then skipped.
   function take(id, retried) {
     var raw = null;
+    var fetched = false;
     try {
       raw = deps.gmail.get(id);
+      fetched = true;
       var msg = readMessage(raw, decode);
       var match = classify(msg);
       var entry = match && !match.skip && {
@@ -295,7 +309,7 @@ function syncMail(deps, dryRun) {
       };
     } catch (e) {
       if (!retried) return take(id, true);
-      deps.log("Could not read message " + id + ".");
+      deps.log("Could not read message " + id + ": " + failureReason(e, fetched, token));
       // Fetched but not decoded: its date is known, so the cursor goes before it.
       if (raw && raw.internalDate) reached(Number(raw.internalDate) - 1000);
       return addOne(summary.skipped, "read_error");

@@ -73,7 +73,7 @@ function fakes({
         clock.t += readMs;
         const message = messages.find((m) => m.id === id);
         if (message.flaky && seen.reads.filter((r) => r === id).length === 1) throw new Error("once");
-        if (message.broken) throw new Error("cannot read " + SENTENCE);
+        if (message.broken) throw new Error("cannot read");
         return message;
       },
       labels: () => Object.entries(labels).map(([name, id]) => ({ id, name })),
@@ -595,4 +595,49 @@ test("the summary counts what was read, what was not, and the body format", () =
   runOnce(bytes.deps);
   assert.match(summaryLine(bytes.seen), /^Summary: read 0, unreadable 1, body format bytes\. /);
   assert.ok(!bytes.seen.logs.join("\n").includes(SENTENCE));
+});
+
+const failing = (get, decode) => {
+  const f = fakes({ messages: [applied(0)] });
+  if (get) f.deps.gmail.get = get;
+  if (decode) f.deps.decode = decode;
+  runOnce(f.deps);
+  return f.seen.logs.filter((l) => l.startsWith("Could not read message "));
+};
+const throwing = (text) => () => {
+  throw new Error(text);
+};
+
+test("an unreadable message logs one line with its category", () => {
+  for (const [text, kind] of [
+    ["User-rate limit exceeded.  Retry after 2026-06-01T00:00:10Z", "rate_limit"],
+    ["Rate Limit Exceeded", "rate_limit"],
+    ["Quota exceeded for quota metric 'Queries'", "rate_limit"],
+    ["Too many concurrent requests for user", "rate_limit"],
+    ["Service invoked too many times for one day: gmail.", "rate_limit"],
+    ["Request failed with code 429", "rate_limit"],
+    ["Requested entity was not found.", "not_found"],
+    ["Invalid argument", "other"],
+  ]) {
+    const message = `API call to gmail.users.messages.get failed with error: ${text}`;
+    const short = message.replace(/\s+/g, " ").slice(0, 100);
+    assert.deepStrictEqual(failing(throwing(message)), [`Could not read message m0: ${kind} (${short})`], text);
+  }
+  const [line] = failing(throwing(`Bad header Bearer ${TOKEN}`));
+  assert.equal(line, "Could not read message m0: other (Bad header Bearer [token])");
+});
+
+test("a decode or classify error logs no error message, only the part type", () => {
+  const html = applied(0);
+  html.payload.mimeType = "text/html";
+  assert.deepStrictEqual(failing(() => html, throwing(`rate limit ${SENTENCE}`)), [
+    "Could not read message m0: decode_error (text/html)",
+  ]);
+  const unparsable = () => ({
+    id: "m0",
+    get payload() {
+      throw new Error(SENTENCE);
+    },
+  });
+  assert.deepStrictEqual(failing(unparsable), ["Could not read message m0: other"]);
 });

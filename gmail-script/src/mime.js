@@ -51,7 +51,12 @@ function bodyText(payload, decode) {
     if (part.filename) return;
     (part.parts || []).forEach(walk);
     if (Object.hasOwn(found, part.mimeType) && part.body && part.body.data) {
-      found[part.mimeType].push(decode(part.body.data, charsetOf(part)));
+      try {
+        found[part.mimeType].push(decode(part.body.data, charsetOf(part)));
+      } catch (e) {
+        // The error can quote the message, so only the part type goes on.
+        throw { mimeType: part.mimeType };
+      }
     }
   })(payload);
   return found["text/plain"].join("\n").trim() || htmlToText(found["text/html"].join("\n"));
