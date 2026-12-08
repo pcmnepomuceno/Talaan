@@ -641,3 +641,70 @@ test("a decode or classify error logs no error message, only the part type", () 
   });
   assert.deepStrictEqual(failing(unparsable), ["Could not read message m0: other"]);
 });
+
+const RATE = "API call to gmail.users.messages.get failed with error: User-rate limit exceeded";
+
+// Message m<i> throws `error` the first `times` times it is read.
+const faulty = (n, i, error, times = Infinity, options = {}) => {
+  const f = fakes({ messages: many(n), ...options });
+  const get = f.deps.gmail.get;
+  let thrown = 0;
+  f.deps.gmail.get = (id) => {
+    const message = get(id);
+    if (id === `m${i}` && thrown < times) {
+      thrown++;
+      throw new Error(error);
+    }
+    return message;
+  };
+  runOnce(f.deps);
+  return f;
+};
+
+test("a rate-limit or server error is retried after 1, 2 and 4 seconds", () => {
+  for (const error of [
+    RATE,
+    "Backend Error",
+    "Internal error encountered.",
+    "The service is currently unavailable.",
+    "Service unavailable",
+    "We're sorry, a server error occurred. Please wait a bit and try again.",
+    "Request failed with code 502",
+  ]) {
+    const recovered = faulty(1, 0, error, 3);
+    assert.deepStrictEqual(recovered.seen.sleeps, [1000, 2000, 4000], error);
+    assert.equal(items(recovered.seen.fetches[0]).length, 1, error);
+    const lost = faulty(1, 0, error);
+    assert.deepStrictEqual([readsOf(lost.seen, "m0"), summary(lost.seen).skipped.read_error], [4, 1], error);
+  }
+});
+
+test("any other error is retried once, at once", () => {
+  const { seen } = faulty(2, 0, "Requested entity was not found.");
+  assert.deepStrictEqual([readsOf(seen, "m0"), seen.sleeps], [2, []]);
+});
+
+test("after a rate limit every later read waits 250 ms; a server error does not slow the run", () => {
+  assert.deepStrictEqual(faulty(4, 1, RATE, 1).seen.sleeps, [1000, 250, 250]);
+  assert.deepStrictEqual(faulty(4, 1, "Backend Error", 1).seen.sleeps, [1000]);
+});
+
+test("time running out during a backoff is a time stop, and the cursor stays before the message", () => {
+  // Reading must end 240 s in.
+  const second = faulty(2, 1, RATE, Infinity, { readMs: 119500 });
+  assert.deepStrictEqual([second.seen.sleeps, readsOf(second.seen, "m1")], [[], 1]);
+  assert.equal(summary(second.seen).stopped, "time budget");
+  assert.equal(summary(second.seen).skipped.read_error, undefined);
+  assert.equal(second.seen.fetches.length, 1);
+  assert.equal(second.store.TALAAN_RESUME_BEFORE, cursor(0));
+  const first = faulty(1, 0, RATE, Infinity, { readMs: 239500 });
+  assert.deepStrictEqual([first.seen.sleeps, first.seen.writes], [[], []]);
+  assert.equal(summary(first.seen).stopped, "time budget");
+});
+
+test("the 250 ms pause never runs past the reading time", () => {
+  const { seen, store } = faulty(2, 0, RATE, 1, { readMs: 119400 });
+  assert.deepStrictEqual([seen.sleeps, readsOf(seen, "m1")], [[1000], 0]);
+  assert.equal(summary(seen).stopped, "time budget");
+  assert.equal(store.TALAAN_RESUME_BEFORE, cursor(0));
+});

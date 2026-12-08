@@ -572,13 +572,22 @@ function postBatch(deps, items, token, deadline) {
 
 var RATE_LIMIT = /rate.?limit|quota|too many (?:concurrent )?requests|too many times|\b429\b/i;
 
+// Gmail errors worth waiting for.
+var SERVER_ERROR = /backend error|server error|internal error|service (?:is )?(?:currently )?unavailable|\b5\d\d\b/i;
+var BACKOFF_MS = [1000, 2000, 4000];
+var PACE_MS = 250; // Between reads, once Gmail has rate-limited this run.
+
+function errorText(error) {
+  return String((error && error.message) || error);
+}
+
 // What the log says about an unreadable message. Only the Gmail get call's own message is quoted:
 // any later error can carry mail text.
 function failureReason(error, fetched, token) {
   if (fetched) {
     return error && error.mimeType ? "decode_error (" + error.mimeType + ")" : "other";
   }
-  var text = String((error && error.message) || error);
+  var text = errorText(error);
   var kind = RATE_LIMIT.test(text) ? "rate_limit" : /not.?found|\b404\b/i.test(text) ? "not_found" : "other";
   return kind + " (" + text.split(token).join("[token]").replace(/\s+/g, " ").slice(0, 100) + ")";
 }
@@ -689,6 +698,7 @@ function syncMail(deps, dryRun) {
   var labelIds = dryRun ? {} : labelIdsByName(deps);
   var startedAt = deps.now();
   var deadline = startedAt + TIME_BUDGET_MS;
+  var readUntil = deadline - POST_RESERVE_MS;
   var stored = readWindow(deps.props);
   var plan = planWindow(stored, startedAt);
   var query = buildQuery(plan.days, plan.before);
@@ -699,6 +709,14 @@ function syncMail(deps, dryRun) {
   var failing = false; // The same, because too many reads are failing.
   var oldest = null; // The oldest message read, for the resume cursor.
   var format = "none"; // How body.data arrived: the type only, for the summary.
+  var paced = false;
+
+  // Sleeps only if reading time is left afterwards; otherwise the run is late.
+  function pause(ms) {
+    if (deps.now() + ms >= readUntil) late = true;
+    else deps.sleep(ms);
+    return !late;
+  }
 
   function decode(data, charset) {
     format = typeof data === "string" ? "string" : "bytes";
@@ -736,8 +754,10 @@ function syncMail(deps, dryRun) {
     return tried >= 8 && failed * 4 > tried;
   }
 
-  // Reading, decoding and classifying all count as the read: tried twice, then skipped.
-  function take(id, retried) {
+  // Reading, decoding and classifying all count as the read: tried twice, then skipped. A rate
+  // limit or server error from Gmail is instead retried after each backoff; if the time runs out
+  // first, the message is left for the next run.
+  function take(id, waited, retried) {
     var raw = null;
     var fetched = false;
     try {
@@ -752,7 +772,17 @@ function syncMail(deps, dryRun) {
         date: msg.date,
       };
     } catch (e) {
-      if (!retried) return take(id, true);
+      var text = fetched ? "" : errorText(e);
+      var limited = RATE_LIMIT.test(text);
+      if (limited) paced = true;
+      if (limited || SERVER_ERROR.test(text)) {
+        if (waited < BACKOFF_MS.length) {
+          if (pause(BACKOFF_MS[waited])) take(id, waited + 1, retried);
+          return;
+        }
+      } else if (!retried) {
+        return take(id, waited, true);
+      }
       deps.log("Could not read message " + id + ": " + failureReason(e, fetched, token));
       // Fetched but not decoded: its date is known, so the cursor goes before it.
       if (raw && raw.internalDate) reached(Number(raw.internalDate) - 1000);
@@ -767,12 +797,13 @@ function syncMail(deps, dryRun) {
   var pageToken;
   do {
     var page = deps.gmail.listIds(query, pageToken);
-    for (var i = 0; i < page.ids.length && !stop; i++) {
-      if (deps.now() >= deadline - POST_RESERVE_MS) {
+    for (var i = 0; i < page.ids.length && !stop && !late; i++) {
+      if (deps.now() >= readUntil) {
         late = true;
         break;
       }
-      take(page.ids[i]);
+      if (paced && !pause(PACE_MS)) break;
+      take(page.ids[i], 0);
       if (pending.length === BATCH) stop = send();
       if (outage()) {
         failing = true;
@@ -865,6 +896,9 @@ function readingDeps() {
       },
     },
     decode: decodeBody,
+    sleep: function (ms) {
+      Utilities.sleep(ms);
+    },
     log: function (text) {
       console.log(text);
     },
@@ -886,9 +920,6 @@ function talaanRun() {
     properties.deleteProperty(key);
   };
   deps.fetch = fetchTalaan;
-  deps.sleep = function (ms) {
-    Utilities.sleep(ms);
-  };
   runOnce(deps);
 }
 

@@ -55,6 +55,9 @@ function readingDeps() {
       },
     },
     decode: decodeBody,
+    sleep: function (ms) {
+      Utilities.sleep(ms);
+    },
     log: function (text) {
       console.log(text);
     },
@@ -76,9 +79,6 @@ function talaanRun() {
     properties.deleteProperty(key);
   };
   deps.fetch = fetchTalaan;
-  deps.sleep = function (ms) {
-    Utilities.sleep(ms);
-  };
   runOnce(deps);
 }
 

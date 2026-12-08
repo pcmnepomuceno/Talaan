@@ -31,6 +31,7 @@ function world({
   labels = NAMES,
   triggers = [],
   reply,
+  getErrors = [],
 } = {}) {
   const calls = [];
   const logs = [];
@@ -55,6 +56,7 @@ function world({
           },
           get(user, id, args) {
             call("get", user, id, args);
+            if (getErrors.length) throw new Error(getErrors.shift());
             return byId[id];
           },
         },
@@ -164,6 +166,13 @@ test("talaanDryRun writes nothing anywhere", () => {
   assert.deepStrictEqual([...kinds].sort(), ["get", "list", "releaseLock", "tryLock"]);
   assert.match(w.logs.join("\n"), /Would post /);
   assert.ok(!w.logs.join("\n").includes(TOKEN));
+});
+
+test("the dry run can back off too", () => {
+  const w = world({ getErrors: ["User-rate limit exceeded"] });
+  w.script.talaanDryRun();
+  assert.deepStrictEqual(w.of("sleep"), [[1000]]);
+  assert.match(w.logs.join("\n"), /Would post /);
 });
 
 test("an HTTP error is an answer, and a refused token escapes", () => {

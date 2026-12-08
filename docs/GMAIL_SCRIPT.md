@@ -99,7 +99,7 @@ Summary: read 42, unreadable 0, body format string. {"read":42,"results":{"would
 ```
 
 - **read**: emails the script opened and understood well enough to judge.
-- **unreadable**: emails it could not open, even on a second try. This should be 0 or close to it.
+- **unreadable**: emails it could not open, even after trying again. This should be 0 or close to it.
 - **body format**: how Gmail handed over the email text. `string` and `bytes` are both fine. `none` means no email text was seen, which is expected only when nothing matched the search.
 - **would_post**: suggestions it would send.
 - **not_job**: not a job application email.
@@ -174,6 +174,8 @@ The log of each run is under **Executions** in Apps Script.
 - `other`: anything else.
 
 When Gmail itself refused to hand over the email, the line also quotes the first 100 characters of Gmail's error.
+
+After a rate limit or a Gmail server error, the script waits 1, 2 and then 4 seconds before trying that email again. After a rate limit it also reads more slowly for the rest of the run. If the run's time ends while it is waiting, it stops with `time budget` and does not count that email as unreadable.
 
 **"Rejected items: ..."** Talaan refused some suggestions and the log names the fields. Those emails are not labelled.
 
