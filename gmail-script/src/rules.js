@@ -140,8 +140,9 @@ function matches(r, msg, domain) {
 
 var CONNECTORS = ["and", "of", "the", "&", "de", "ng", "sa", "for", "-"];
 // Job boards and applicant tracking systems send the email; they are not the employer.
+// Matched on the leading word, so "Indeed Apply" is out and "Leverage" is in.
 var NOT_EMPLOYERS =
-  /^(?:jobstreet(?: by seek)?|seek|linkedin|indeed|kalibrr|workable|greenhouse|lever|workday|smartrecruiters)$/i;
+  /^(?:jobstreet|seek|linkedin|indeed|kalibrr|workable|greenhouse|lever|workday|myworkday|smartrecruiters)\b/i;
 
 // A capture often runs on into a sentence, a recruiter or an address. A company is the leading run
 // of name-like words; a title is often sentence case, so it only gets the cuts and the cap.

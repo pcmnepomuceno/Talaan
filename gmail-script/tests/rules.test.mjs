@@ -189,3 +189,12 @@ test("titles keep their lowercase words", () => {
     check(msg, { jobTitle: title }, RULES);
   }
 });
+
+test("a leading job board word is not a company", () => {
+  for (const name of ["Indeed Apply", "JobStreet Philippines", "MyWorkday", "LinkedIn Jobs"]) {
+    const named = { ...mail("Update", NOT_SENT), from: `${name} <x@mailer.example>` };
+    check(named, { skip: "no_company" }, RULES);
+    check(mail(`Thank you for applying to ${name}`, NOT_SENT), { skip: "no_company" }, RULES);
+  }
+  check(mail("Thank you for applying to Leverage", NOT_SENT), { company: "Leverage" }, RULES);
+});
