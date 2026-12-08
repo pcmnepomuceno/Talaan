@@ -360,7 +360,7 @@ function classify(msg, rules) {
 
 // Reads only likely senders and subjects. ponytail: a rejection from a company domain under an
 // unrelated subject is never read; add phrases here when a real one is missed.
-function buildQuery(days, before) {
+function buildQuery(days, before, olderThan) {
   var words = ["application", "applying", "applied", "interview", "candidacy", "exam", "assessment"];
   var terms = words.map(function (w) {
     return "subject:" + w;
@@ -370,6 +370,7 @@ function buildQuery(days, before) {
       terms.push("from:" + d);
     });
   });
-  var range = "} newer_than:" + days + "d" + (before ? " before:" + before : "");
+  var older = olderThan ? " older_than:" + olderThan + "d" : "";
+  var range = "} newer_than:" + days + "d" + older + (before ? " before:" + before : "");
   return "{" + terms.join(" ") + range + " -from:me";
 }

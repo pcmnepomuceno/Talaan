@@ -277,3 +277,33 @@ test("talaanShowText says plainly when it has no message to show", () => {
   const failed = shown([], { getErrors: ["Hello there"] });
   assert.deepStrictEqual(failed.logs, ["Could not read message m1."]);
 });
+
+const SPLIT = {
+  TALAAN_TOKEN: TOKEN,
+  TALAAN_LAST_COMPLETE: "1",
+  TALAAN_RESUME_BEFORE: "1999999999",
+  TALAAN_CHAIN_STARTED: "2",
+};
+
+test("talaanDryRunOlder searches 30 to 60 days back, whatever the window properties say", () => {
+  for (const props of [SPLIT, { TALAAN_TOKEN: TOKEN }]) {
+    const w = world({ props });
+    w.script.talaanDryRunOlder({ triggerUid: "1" });
+    const [[, args]] = w.of("list");
+    assert.match(args.q, /\} newer_than:60d older_than:30d -from:me$/);
+  }
+  const usual = world({ props: SPLIT });
+  usual.script.talaanDryRun();
+  assert.match(usual.of("list")[0][1].q, /\} newer_than:\d+d before:1999999999 -from:me$/);
+});
+
+test("talaanDryRunOlder writes nothing anywhere", () => {
+  // An unreadable message on a first run is what would reset the window in a real run.
+  for (const getErrors of [[], ["gone", "gone"]]) {
+    const w = world({ props: SPLIT, getErrors });
+    w.script.talaanDryRunOlder();
+    const kinds = new Set(w.calls.map(([kind]) => kind));
+    assert.deepStrictEqual([...kinds].sort(), ["get", "list", "releaseLock", "tryLock"]);
+    assert.deepStrictEqual(w.store, SPLIT);
+  }
+});

@@ -86,6 +86,11 @@ function talaanDryRun() {
   runOnce(readingDeps(), { dryRun: true });
 }
 
+// A dry run over mail 30 to 60 days old, which the first real run does not reach.
+function talaanDryRunOlder() {
+  runOnce(readingDeps(), { older: true });
+}
+
 // By hand only, never called by the script: shows what the rules read in one message. What it
 // logs is mail content.
 function talaanShowText() {

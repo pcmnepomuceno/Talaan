@@ -17,7 +17,7 @@ test("Talaan.gs parses as a script and calls the API host directly", () => {
   const context = vm.createContext({});
   new vm.Script(read("Talaan.gs")).runInContext(context);
   assert.match(context.TALAAN_API, /^https:\/\/[\w-]+\.onrender\.com\/api\/v1$/);
-  for (const name of ["talaanRun", "talaanDryRun", "talaanSetup"]) {
+  for (const name of ["talaanRun", "talaanDryRun", "talaanDryRunOlder", "talaanSetup", "talaanShowText"]) {
     assert.equal(typeof context[name], "function", name);
   }
 });

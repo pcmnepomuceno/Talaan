@@ -368,7 +368,7 @@ function classify(msg, rules) {
 
 // Reads only likely senders and subjects. ponytail: a rejection from a company domain under an
 // unrelated subject is never read; add phrases here when a real one is missed.
-function buildQuery(days, before) {
+function buildQuery(days, before, olderThan) {
   var words = ["application", "applying", "applied", "interview", "candidacy", "exam", "assessment"];
   var terms = words.map(function (w) {
     return "subject:" + w;
@@ -378,7 +378,8 @@ function buildQuery(days, before) {
       terms.push("from:" + d);
     });
   });
-  var range = "} newer_than:" + days + "d" + (before ? " before:" + before : "");
+  var older = olderThan ? " older_than:" + olderThan + "d" : "";
+  var range = "} newer_than:" + days + "d" + older + (before ? " before:" + before : "");
   return "{" + terms.join(" ") + range + " -from:me";
 }
 
@@ -703,14 +704,16 @@ function writeWindow(props, next) {
   });
 }
 
-// The lock keeps runs from overlapping, dry runs included.
+// The lock keeps runs from overlapping, dry runs included. options.older looks at mail 30 to 60
+// days old, and is always a dry run.
 function runOnce(deps, options) {
   if (!deps.lock.tryLock()) {
     deps.log("Another run is in progress; skipping.");
     return;
   }
   try {
-    syncMail(deps, Boolean(options && options.dryRun));
+    var older = Boolean(options && options.older);
+    syncMail(deps, older || Boolean(options && options.dryRun), older);
   } finally {
     deps.lock.release();
   }
@@ -718,7 +721,7 @@ function runOnce(deps, options) {
 
 // One pass over the search window, newest first. Logs counts and ids, never mail text.
 // A dry run only reads: no POST, no label calls, no property writes.
-function syncMail(deps, dryRun) {
+function syncMail(deps, dryRun, older) {
   var token = deps.props.get("TALAAN_TOKEN");
   if (!token) {
     deps.log("TALAAN_TOKEN is not set; nothing to do.");
@@ -730,7 +733,7 @@ function syncMail(deps, dryRun) {
   var readUntil = deadline - POST_RESERVE_MS;
   var stored = readWindow(deps.props);
   var plan = planWindow(stored, startedAt);
-  var query = buildQuery(plan.days, plan.before);
+  var query = older ? buildQuery(60, "", 30) : buildQuery(plan.days, plan.before);
   var summary = { read: 0, results: {}, skipped: {}, stopped: null };
   var pending = [];
   var stop = null;
@@ -965,6 +968,11 @@ function talaanRun() {
 
 function talaanDryRun() {
   runOnce(readingDeps(), { dryRun: true });
+}
+
+// A dry run over mail 30 to 60 days old, which the first real run does not reach.
+function talaanDryRunOlder() {
+  runOnce(readingDeps(), { older: true });
 }
 
 // By hand only, never called by the script: shows what the rules read in one message. What it

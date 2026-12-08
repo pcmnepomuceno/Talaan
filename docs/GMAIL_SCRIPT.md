@@ -115,6 +115,10 @@ Summary: read 42, unreadable 0, body format string. {"read":42,"results":{"would
 
 If most emails are unreadable, stop here and do not go on to the next step.
 
+### Check older mail
+
+**talaanDryRunOlder** is the same dry run over mail 30 to 60 days old, to see how the rules handle emails the first dry run does not reach. It also sends, labels and saves nothing. The real script does not go back that far on its first run, so these suggestions are not sent later. If it stops with `time budget`, running it again starts from the same newest emails; it does not continue.
+
 ## 5. Turn it on
 
 1. Choose **talaanSetup** in the function list and select **Run**.

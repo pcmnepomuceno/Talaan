@@ -247,14 +247,16 @@ function writeWindow(props, next) {
   });
 }
 
-// The lock keeps runs from overlapping, dry runs included.
+// The lock keeps runs from overlapping, dry runs included. options.older looks at mail 30 to 60
+// days old, and is always a dry run.
 function runOnce(deps, options) {
   if (!deps.lock.tryLock()) {
     deps.log("Another run is in progress; skipping.");
     return;
   }
   try {
-    syncMail(deps, Boolean(options && options.dryRun));
+    var older = Boolean(options && options.older);
+    syncMail(deps, older || Boolean(options && options.dryRun), older);
   } finally {
     deps.lock.release();
   }
@@ -262,7 +264,7 @@ function runOnce(deps, options) {
 
 // One pass over the search window, newest first. Logs counts and ids, never mail text.
 // A dry run only reads: no POST, no label calls, no property writes.
-function syncMail(deps, dryRun) {
+function syncMail(deps, dryRun, older) {
   var token = deps.props.get("TALAAN_TOKEN");
   if (!token) {
     deps.log("TALAAN_TOKEN is not set; nothing to do.");
@@ -274,7 +276,7 @@ function syncMail(deps, dryRun) {
   var readUntil = deadline - POST_RESERVE_MS;
   var stored = readWindow(deps.props);
   var plan = planWindow(stored, startedAt);
-  var query = buildQuery(plan.days, plan.before);
+  var query = older ? buildQuery(60, "", 30) : buildQuery(plan.days, plan.before);
   var summary = { read: 0, results: {}, skipped: {}, stopped: null };
   var pending = [];
   var stop = null;
