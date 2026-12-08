@@ -710,7 +710,8 @@ function syncMail(deps, dryRun) {
   var pending = [];
   var stop = null;
   var late = false; // No more reading, but what was read can still be posted.
-  var failing = false; // The same, because too many reads are failing.
+  var failing = false; // The same, because too many reads are failing, or Gmail keeps refusing.
+  var halted = null; // The stop reason when Gmail keeps refusing.
   var oldest = null; // The oldest message read, for the resume cursor.
   var format = "none"; // How body.data arrived: the type only, for the summary.
   var paced = false;
@@ -760,7 +761,7 @@ function syncMail(deps, dryRun) {
 
   // Reading, decoding and classifying all count as the read: tried twice, then skipped. A rate
   // limit or server error from Gmail is instead retried after each backoff; if the time runs out
-  // first, the message is left for the next run.
+  // first, the message is left for the next run. If it outlasts them all, the run halts.
   function take(id, waited, retried) {
     var raw = null;
     var fetched = false;
@@ -779,15 +780,17 @@ function syncMail(deps, dryRun) {
       var text = fetched ? "" : errorText(e);
       var limited = RATE_LIMIT.test(text);
       if (limited) paced = true;
-      if (limited || SERVER_ERROR.test(text)) {
-        if (waited < BACKOFF_MS.length) {
-          if (pause(BACKOFF_MS[waited])) take(id, waited + 1, retried);
-          return;
-        }
-      } else if (!retried) {
-        return take(id, waited, true);
+      var temporary = limited || SERVER_ERROR.test(text);
+      if (temporary && waited < BACKOFF_MS.length) {
+        if (pause(BACKOFF_MS[waited])) take(id, waited + 1, retried);
+        return;
       }
+      if (!temporary && !retried) return take(id, waited, true);
       deps.log("Could not read message " + id + ": " + failureReason(e, fetched, token));
+      if (temporary) {
+        halted = limited ? "Gmail rate limit" : "Gmail server error";
+        return;
+      }
       // Fetched but not decoded: its date is known, so the cursor goes before it.
       if (raw && raw.internalDate) reached(Number(raw.internalDate) - 1000);
       return addOne(summary.skipped, "read_error");
@@ -813,7 +816,7 @@ function syncMail(deps, dryRun) {
       if (paced && !pause(PACE_MS)) break;
       take(page.ids[i], 0);
       if (pending.length === BATCH) stop = send();
-      if (outage()) {
+      if (halted || outage()) {
         failing = true;
         break;
       }
@@ -825,6 +828,7 @@ function syncMail(deps, dryRun) {
   // A run that could read none of what it tried is never complete, however few there were.
   var blind = !summary.read && summary.skipped.read_error;
   if (outage() || blind) stop = "too many unreadable messages"; // Writes no property.
+  if (halted) stop = halted; // The same: the next run reads that message again.
 
   // Resume from the newest item still unposted, else from the oldest message read (which also
   // moves past mail that matched nothing). The 1 re-reads that second; the server dedupes.

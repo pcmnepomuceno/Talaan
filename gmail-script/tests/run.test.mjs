@@ -674,8 +674,7 @@ test("a rate-limit or server error is retried after 1, 2 and 4 seconds", () => {
     const recovered = faulty(1, 0, error, 3);
     assert.deepStrictEqual(recovered.seen.sleeps, [1000, 2000, 4000], error);
     assert.equal(items(recovered.seen.fetches[0]).length, 1, error);
-    const lost = faulty(1, 0, error);
-    assert.deepStrictEqual([readsOf(lost.seen, "m0"), summary(lost.seen).skipped.read_error], [4, 1], error);
+    assert.equal(readsOf(faulty(1, 0, error).seen, "m0"), 4, error);
   }
 });
 
@@ -733,4 +732,23 @@ test("only the dry run says where a no_company or no_title skip came from", () =
     assert.ok(!logs.includes(secret), secret);
   }
   assert.deepStrictEqual(skips(run({ messages }).seen), []);
+});
+
+test("a rate limit or server error that outlasts the retries stops the run and writes nothing", () => {
+  for (const [error, stop] of [
+    [RATE, "Gmail rate limit"],
+    ["Backend Error", "Gmail server error"],
+  ]) {
+    for (const props of [{}, LATER, { ...LATER, ...CHAIN }]) {
+      const { seen, store } = faulty(5, 2, error, Infinity, { props });
+      assert.equal(summary(seen).stopped, stop);
+      assert.deepStrictEqual([readsOf(seen, "m2"), readsOf(seen, "m3")], [4, 0]);
+      assert.equal(seen.labelled.length, 2); // What was read is still posted.
+      assert.equal(summary(seen).skipped.read_error, undefined);
+      assert.deepStrictEqual([seen.writes, kept(store)], [[], props]);
+      assert.ok(seen.logs.includes(`Stopping: ${stop}.`));
+    }
+    // With nothing read at all, the reason is still Gmail's.
+    assert.equal(summary(faulty(1, 0, error).seen).stopped, stop);
+  }
 });
