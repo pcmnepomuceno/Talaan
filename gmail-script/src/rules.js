@@ -120,8 +120,10 @@ function inDomains(domain, domains) {
 }
 
 // Match text, one statement per sentence, paragraph or line that opens with a condition. A
-// statement that STARTS with one is dropped ("Once shortlisted, we would like to invite you").
-var CONDITION = /^\W*(?:if|should|once|when|unless|in case)\b/i;
+// statement that STARTS with one is dropped ("If shortlisted, we would like to invite you").
+// "When" and "once" also tell the past, so they need a word that looks ahead.
+var CONDITION =
+  /^\W*(?:(?:if|should|unless|in case)\b|(?:when|once)\b(?=.*\b(?:will|we'll|may|might|would)\b))/i;
 
 function statements(text) {
   return text

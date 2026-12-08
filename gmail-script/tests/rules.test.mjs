@@ -321,3 +321,23 @@ test("only a link that names one job is sent", () => {
     assert.equal(link(f.rejection, `${url}?tracking=abc`, RULES), url);
   }
 });
+
+test("when and once are conditions only when they look ahead", () => {
+  for (const [body, proposedStatus] of [
+    ["When we reviewed your application, we decided to move forward with other candidates.", "rejected"],
+    ["Once again, thank you for applying.", "applied"],
+  ]) {
+    const msg = said(`${body}\nPosition: Tester`);
+    check(msg, { proposedStatus }, RULES);
+  }
+  for (const body of [
+    "Once we have received your application, we will contact you.",
+    "When your application was not successful, we'll write to you.",
+    "When your application was not successful, we’ll write to you.",
+    "Once your application has been received, you may hear from us.",
+    "When your application was unsuccessful, we might say why.",
+    "Once we've received your application, you would get a reference.",
+  ]) {
+    assert.equal(classify(said(body), RULES), null, body);
+  }
+});
