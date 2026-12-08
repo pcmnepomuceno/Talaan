@@ -1,4 +1,5 @@
-// Synthetic messages only: no real companies, people or addresses. Platform shapes are invented.
+// Synthetic messages only: no real companies, people or addresses. A platform rule with a basis
+// is tested in the shape of that example, with invented values.
 let n = 0;
 const msg = (from, subject, ...body) => ({
   id: `m${++n}`,
@@ -17,10 +18,20 @@ export const jobstreet = msg(
   "Your application was sent to Examplia Labs.",
   "https://www.jobstreet.com/job/12345",
 );
+const LINKEDIN = "LinkedIn <jobs-noreply@linkedin.com>";
 export const linkedin = msg(
-  "LinkedIn <jobs-noreply@linkedin.com>",
+  LINKEDIN,
+  "Your application was sent to Examplia Labs",
   "Sam, your application was sent to Examplia Labs",
-  "Position: Data Analyst",
+  "Data Analyst · Examplia Labs · Sample City",
+  "View job: https://www.linkedin.com/jobs/view/1000001/",
+);
+export const linkedinNamed = msg(
+  LINKEDIN,
+  "Sam, Your application was sent to Examplia Labs",
+  "Your application was sent to Examplia Labs",
+  "Data Analyst · Examplia Labs · Sample City (Hybrid)",
+  "View job: https://www.linkedin.com/comm/jobs/view/1000002?trackingId=abc",
 );
 export const indeed = msg(
   "Indeed Apply <indeedapply@indeed.com>",
@@ -33,9 +44,13 @@ export const kalibrr = msg(
   "Good luck.",
 );
 export const linkedinRejection = msg(
-  "LinkedIn <jobs-noreply@linkedin.com>",
+  LINKEDIN,
   "Your application to Data Analyst at Examplia Labs",
-  "Thank you for applying. We will not be moving forward with your application.",
+  "Your update from Examplia Labs",
+  "Data Analyst · Examplia Labs · Sample City",
+  "Applied on March 1",
+  "After review, we will not be moving forward with your application.",
+  "View job: https://www.linkedin.com/jobs/view/1000003/",
 );
 export const genericConfirmation = msg(
   CAREERS,

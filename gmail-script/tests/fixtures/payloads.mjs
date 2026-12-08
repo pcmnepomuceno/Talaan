@@ -34,3 +34,27 @@ export const latin1 = part("text/plain", "Résumé reçu", {
   charset: "ISO-8859-1",
   encoding: "latin1",
 });
+
+// Platform shapes as HTML-only mail (synthetic values).
+const mail = (from, subject, html) => ({
+  ...part("text/html", `<html><head><style>td { color: black }</style></head><body>${html}</body></html>`),
+  headers: [
+    { name: "From", value: from },
+    { name: "Subject", value: subject },
+    { name: "Content-Type", value: 'text/html; charset="UTF-8"' },
+  ],
+});
+const LINKEDIN = "LinkedIn <jobs-noreply@linkedin.com>";
+export const linkedinHtml = mail(
+  LINKEDIN,
+  "Sam, Your application was sent to Examplia Labs",
+  "<table><tr><td>Your application was sent to <b>Examplia Labs</b></td></tr>" +
+    '<tr><td><a href="https://www.linkedin.com/comm/jobs/view/1000004">Data Analyst &middot; ' +
+    "Examplia Labs &middot; Sample City</a></td></tr></table>",
+);
+export const linkedinRejectionHtml = mail(
+  LINKEDIN,
+  "Your application to Data Analyst at Examplia Labs",
+  "<h2>Your update from Examplia Labs</h2><p>Data Analyst · Examplia Labs · Sample City</p>" +
+    "<p>Unfortunately, we will not be moving forward with your application.</p>",
+);

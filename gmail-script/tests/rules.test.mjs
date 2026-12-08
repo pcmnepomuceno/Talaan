@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as f from "./fixtures/messages.mjs";
+import * as p from "./fixtures/payloads.mjs";
 import { load, plain } from "./load.mjs";
 
-const { RULES, classify, buildQuery, htmlToText, toItem } = load();
+const { RULES, classify, buildQuery, htmlToText, toItem, headerValue, bodyText } = load();
 const all = RULES.map((r) => ({ ...r, enabled: true }));
 
 const check = (msg, expected, rules = all) => {
@@ -142,7 +143,7 @@ test("query limits reading to candidates", () => {
 
 test("generic rules split 'application to <title> at <company>'", () =>
   check(
-    f.linkedinRejection,
+    { ...f.linkedinRejection, from: f.rejection.from },
     { company: "Examplia Labs", jobTitle: "Data Analyst", review: true },
     RULES,
   ));
@@ -392,4 +393,71 @@ test("May the month is not a possibility word", () => {
   check(said(body), { proposedStatus: "rejected" }, RULES);
   const maybe = "When your application was not successful, you may hear why.";
   assert.equal(classify(said(maybe), RULES), null);
+});
+
+// The shapes written from the owner's examples, checked with the rules as shipped.
+const decode = (data, charset) => new TextDecoder(charset).decode(Buffer.from(data, "base64url"));
+const fromPayload = (payload) => ({
+  ...f.rejection,
+  from: headerValue(payload, "From"),
+  subject: headerValue(payload, "Subject"),
+  body: bodyText(payload, decode),
+});
+const sent = (msg) => {
+  const match = classify(msg);
+  return match && !match.skip ? plain(toItem(msg, match)) : plain(match);
+};
+// What a platform confirmation or rejection posts.
+const posts = (msg, ruleId, expected) => {
+  const item = sent(msg);
+  const fields = ["company", "job_title", "proposed_status", "job_url"];
+  const got = Object.fromEntries(fields.map((k) => [k, item?.[k]]));
+  assert.deepStrictEqual(got, { job_url: undefined, ...expected });
+  assert.equal(item.source_key, `gmail:${msg.id}:${ruleId}`);
+  assert.doesNotMatch(item.rule_label, /check/);
+  assert.doesNotMatch(JSON.stringify(item), /Sam\b|Sample City/);
+};
+const basis = (id) => RULES.find((r) => r.id === id).basis;
+// Whether the Gmail search of buildQuery would list the message.
+const selected = (msg) => {
+  const domain = msg.from.replace(/>$/, "").split("@").pop();
+  const terms = /\{(.*)\}/.exec(buildQuery(3))[1].split(" ");
+  return terms.some((term) => {
+    const [key, value] = term.split(":");
+    if (key === "from") return domain === value || domain.endsWith(`.${value}`);
+    return new RegExp(`\\b${value}\\b`, "i").test(msg.subject);
+  });
+};
+const analyst = { company: "Examplia Labs", job_title: "Data Analyst" };
+
+test("LinkedIn confirmation as sent, with or without the name in the subject", () => {
+  const applied = { ...analyst, proposed_status: "applied" };
+  const view = "https://www.linkedin.com/jobs/view/1000001/";
+  posts(f.linkedin, "linkedin-applied", { ...applied, job_url: view });
+  const comm = "https://www.linkedin.com/comm/jobs/view/1000002";
+  posts(f.linkedinNamed, "linkedin-applied", { ...applied, job_url: comm });
+  posts(fromPayload(p.linkedinHtml), "linkedin-applied", applied);
+  assert.equal(basis("linkedin-applied"), "owner-example:linkedin-confirmation");
+});
+
+test("LinkedIn rejection as sent beats the confirmation", () => {
+  const rejected = { ...analyst, proposed_status: "rejected" };
+  const view = "https://www.linkedin.com/jobs/view/1000003/";
+  posts(f.linkedinRejection, "linkedin-rejected", { ...rejected, job_url: view });
+  posts(fromPayload(p.linkedinRejectionHtml), "linkedin-rejected", rejected);
+  const both = { ...f.linkedinRejection, subject: f.linkedin.subject };
+  assert.equal(sent(both).proposed_status, "rejected");
+  assert.equal(basis("linkedin-rejected"), "owner-example:linkedin-rejection");
+});
+
+test("LinkedIn rules read only the jobs address", () => {
+  const other = { ...f.linkedin, from: "Maria Santos <messages-noreply@linkedin.com>" };
+  assert.equal(classify(other), null);
+});
+
+test("the search lists every example shape", () => {
+  for (const msg of [f.linkedin, f.linkedinNamed, f.linkedinRejection]) {
+    assert.ok(selected(msg), msg.subject);
+  }
+  assert.ok(!selected({ from: "x@examplia.example", subject: "Lunch on Friday" }));
 });

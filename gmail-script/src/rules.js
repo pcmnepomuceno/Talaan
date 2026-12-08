@@ -50,15 +50,17 @@ var GENERIC_EXTRACT = {
   ],
 };
 
-function rule(id, label, platform, status, subject, body, extract) {
+// basis: the neutral id of the owner's example the rule was written from. from: the senders of
+// that example (domains or whole addresses); the platform's domains otherwise.
+function rule(id, label, platform, status, subject, body, extract, basis, from) {
   return {
     id: id,
     label: label,
     platform: platform,
-    // A platform rule is enabled only when `basis` names the redacted example it was written from.
-    enabled: !platform,
-    basis: null,
-    fromDomains: platform ? PLATFORM_DOMAINS[platform] : [],
+    // A platform rule is enabled only when it has a basis.
+    enabled: !platform || Boolean(basis),
+    basis: basis || null,
+    fromDomains: from || (platform ? PLATFORM_DOMAINS[platform] : []),
     subject: subject,
     body: body,
     type: status === "applied" ? "new_application" : "status_change",
@@ -75,7 +77,12 @@ function generic(id, label, status) {
 // Indeed identifies the job in the query, so its own rule may read a viewjob link and keep jk.
 var INDEED_LINK = /\bhttps?:\/\/(?:[\w.-]+(?::[^\s\/@]*)?@)?(?:[\w-]+\.)*indeed\.com\/viewjob\?(?:[^\s<>"')#]*&)?jk=\w+/i;
 
-// The platform shapes are placeholders (synthetic, not yet checked against a real email).
+var LINKEDIN_JOBS = ["jobs-noreply@linkedin.com"];
+// LinkedIn names the job on one line: "title · company · location".
+var DOT_TITLE = /^[^\S\n]*([^·\r\n]+?)[^\S\n]*·[^·\r\n]+·/m;
+var DOT_COMPANY = /^[^·\r\n]+·[^\S\n]*([^·\r\n]+?)[^\S\n]*·/m;
+
+// A platform rule without a basis is a placeholder shape, not checked against a real email.
 var RULES = [
   rule("jobstreet-applied", "JobStreet application", "jobstreet", "applied",
     [/^your application for .+ was successfully submitted/i], [], {
@@ -83,15 +90,15 @@ var RULES = [
       title: [/\byour application for (.+?) was successfully/i],
     }),
   rule("linkedin-applied", "LinkedIn application", "linkedin", "applied",
-    [/\byour application was sent to /i], [], {
-      company: [/\bapplication was sent to (.+)$/im],
-      title: [/^position:[ \t]*\n?[ \t]*(.+)$/im],
-    }),
+    [/^(?:[^,]{1,60}, )?your application was sent to /i], [], {
+      company: [DOT_COMPANY, /\bapplication was sent to (.+)$/im],
+      title: [DOT_TITLE],
+    }, "owner-example:linkedin-confirmation", LINKEDIN_JOBS),
   rule("linkedin-rejected", "LinkedIn rejection", "linkedin", "rejected",
-    [], PHRASES.rejected, {
-      company: [/^your application to .+? at (.+)$/im],
-      title: [/^your application to (.+?) at /im],
-    }),
+    [], [/\bwill not be moving forward\b/i], {
+      company: [/^your update from (.+)$/im, /^your application to .+ at (.+)$/im],
+      title: [/^your application to (.+) at /im],
+    }, "owner-example:linkedin-rejection", LINKEDIN_JOBS),
   rule("indeed-applied", "Indeed application", "indeed", "applied",
     [/^indeed application:/i], [], {
       company: [/\bwere sent to (.+?)(?=\.\s|\.$|\n|$)/im],
@@ -108,9 +115,13 @@ var RULES = [
   generic("generic-applied", "Application confirmation", "applied"),
 ];
 
+function senderAddress(from) {
+  return (/<([^<>]*)>\s*$/.exec(from) || [null, from])[1].trim().toLowerCase();
+}
+
 function senderDomain(from) {
-  var address = (/<([^<>]*)>\s*$/.exec(from) || [null, from])[1];
-  return address.slice(address.lastIndexOf("@") + 1).trim().toLowerCase();
+  var address = senderAddress(from);
+  return address.slice(address.lastIndexOf("@") + 1).trim();
 }
 
 function inDomains(domain, domains) {
@@ -143,7 +154,11 @@ function statements(text) {
 }
 
 function matches(r, msg, domain) {
-  if (!r.enabled || (r.fromDomains.length && !inDomains(domain, r.fromDomains))) return false;
+  var sender =
+    !r.fromDomains.length ||
+    r.fromDomains.indexOf(senderAddress(msg.from)) >= 0 ||
+    inDomains(domain, r.fromDomains);
+  if (!r.enabled || !sender) return false;
   function hit(patterns, text) {
     return statements(text).some(function (s) {
       return patterns.some(function (p) {
