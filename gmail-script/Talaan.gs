@@ -596,6 +596,23 @@ function failureReason(error, fetched, token) {
   return kind + " (" + text.split(token).join("[token]").replace(/\s+/g, " ").slice(0, 100) + ")";
 }
 
+// A sender for the dry run log. Without an "@" the header may be only a name.
+function logDomain(from) {
+  return (senderAddress(from).indexOf("@") >= 0 && usableDomain(senderDomain(from))) || "unknown";
+}
+
+function topCounts(counts, most) {
+  return Object.keys(counts)
+    .sort(function (a, b) {
+      return counts[b] - counts[a] || a.localeCompare(b);
+    })
+    .slice(0, most)
+    .map(function (key) {
+      return key + " " + counts[key];
+    })
+    .join(", ");
+}
+
 function readMessage(raw, decode) {
   return {
     id: raw.id,
@@ -715,6 +732,7 @@ function syncMail(deps, dryRun) {
   var oldest = null; // The oldest message read, for the resume cursor.
   var format = "none"; // How body.data arrived: the type only, for the summary.
   var paced = false;
+  var otherSenders = {}; // Dry run: not_job mail by sender domain.
 
   // Sleeps only if reading time is left afterwards; otherwise the run is late.
   function pause(ms) {
@@ -798,9 +816,9 @@ function syncMail(deps, dryRun) {
     summary.read++;
     reached(msg.date);
     if (dryRun && match && match.skip) {
-      var domain = usableDomain(senderDomain(msg.from)) || "unknown";
-      deps.log("Skipped " + id + ": " + match.skip + "; from_domain " + domain + "; rule " + match.ruleId);
+      deps.log("Skipped " + id + ": " + match.skip + "; from_domain " + logDomain(msg.from) + "; rule " + match.ruleId);
     }
+    if (dryRun && !match) addOne(otherSenders, logDomain(msg.from));
     if (!entry) return addOne(summary.skipped, match ? match.skip : "not_job");
     pending.push(entry);
   }
@@ -847,6 +865,8 @@ function syncMail(deps, dryRun) {
 
   if (stop) deps.log("Stopping: " + stop + ".");
   summary.stopped = stop;
+  var others = topCounts(otherSenders, 10);
+  if (others) deps.log("not_job by from_domain: " + others);
   var counts = "read " + summary.read + ", unreadable " + unreadable + ", body format " + format;
   deps.log("Summary: " + counts + ". " + JSON.stringify(summary));
 }

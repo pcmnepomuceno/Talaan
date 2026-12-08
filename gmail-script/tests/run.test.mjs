@@ -752,3 +752,29 @@ test("a rate limit or server error that outlasts the retries stops the run and w
     assert.equal(summary(faulty(1, 0, error).seen).stopped, stop);
   }
 });
+
+test("only the dry run counts not_job mail by sender domain, the top ten", () => {
+  const from = (i, sender) => {
+    const message = unknown(i);
+    message.payload.headers[0].value = sender;
+    return message;
+  };
+  const senders = [
+    ...Array(3).fill("Secret Sender <hr.person@busy.example>"),
+    "juan.delacruz",
+    "Mail Person <>",
+    ...Array.from({ length: 11 }, (_, i) => `x@d${String(i).padStart(2, "0")}.example`).reverse(),
+  ];
+  const messages = [...senders.map((sender, i) => from(i, sender)), applied(senders.length)];
+  const counted = (seen) => seen.logs.filter((l) => l.startsWith("not_job by from_domain: "));
+  const dry = run({ messages }, { dryRun: true });
+  const singles = Array.from({ length: 8 }, (_, i) => `d0${i}.example 1`).join(", ");
+  assert.deepStrictEqual(counted(dry.seen), [
+    `not_job by from_domain: busy.example 3, unknown 2, ${singles}`,
+  ]);
+  const logs = dry.seen.logs.join("\n");
+  for (const secret of ["Hello", "lunch", "Secret Sender", "hr.person", "juan.delacruz", "Mail Person", "x@"]) {
+    assert.ok(!logs.includes(secret), secret);
+  }
+  assert.deepStrictEqual(counted(run({ messages }).seen), []);
+});

@@ -94,6 +94,8 @@ Each line that starts with "Would post" is one suggestion, with the labels the e
 
 Each line that starts with "Skipped" is an email that looked like a job email but had no usable company or title. The line shows Gmail's ID for it, the part of the sender's address after the `@`, and the name of the rule that matched. Only the dry run prints these lines.
 
+The dry run also prints a line that starts with "not_job by from_domain". It counts the emails that were not job emails by the part of the sender's address after the `@`, for the ten most frequent. A sender without a usable one counts as `unknown`.
+
 The last line is the summary. It looks like this:
 
 ```text
