@@ -1,0 +1,7 @@
+{
+  "name": "talaan-gmail-script",
+  "private": true,
+  "scripts": {
+    "test": "node --test"
+  }
+}
