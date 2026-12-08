@@ -47,11 +47,24 @@ function labelsFor(match) {
   return [LABELS[match.proposedStatus]].concat(match.review ? ["Talaan/Review"] : []);
 }
 
-// props: lastComplete (epoch ms) and resumeBefore (epoch seconds), strings from Script Properties
-// TALAAN_LAST_COMPLETE and TALAAN_RESUME_BEFORE. 60 days is the most the server's dedupe allows.
+// props are strings from Script Properties: lastComplete (TALAAN_LAST_COMPLETE, epoch ms),
+// resumeBefore (TALAAN_RESUME_BEFORE, epoch seconds) and chainStarted (TALAAN_CHAIN_STARTED,
+// epoch ms). 60 days is the most the server's dedupe allows.
 function planWindow(props, now) {
   var last = Number(props.lastComplete || NaN);
   var days = isNaN(last) ? 30 : Math.min(60, Math.max(3, Math.ceil((now - last) / DAY_MS) + 1));
   var before = /^\d+$/.test(props.resumeBefore) ? props.resumeBefore : "";
   return before ? { days: days, before: before } : { days: days };
+}
+
+// The props after a run; a missing key means delete that property. run: startedAt (epoch ms),
+// complete, and resumeBefore when the time budget stopped it. lastComplete is when the chain of
+// runs STARTED: mail that arrived while it was resuming is newer than anything it listed.
+function advanceWindow(props, run) {
+  var started = props.chainStarted || String(run.startedAt);
+  if (run.complete) return { lastComplete: started };
+  if (!run.resumeBefore) return props;
+  var next = { resumeBefore: String(run.resumeBefore), chainStarted: started };
+  if (props.lastComplete) next.lastComplete = props.lastComplete;
+  return next;
 }
