@@ -13,7 +13,7 @@ You need a Talaan account, a Gmail account, a computer and about 15 minutes.
 It only opens emails that match a search:
 
 - the subject has one of these words: application, applying, applied, interview, candidacy, exam, assessment; or
-- the sender is JobStreet, LinkedIn, Indeed or Kalibrr (any address on `jobstreet.com`, `jobstreet.com.ph`, `linkedin.com`, `indeed.com`, `indeedemail.com` or `kalibrr.com`).
+- the sender is any address on `jobstreet.com`, `jobstreet.com.ph` or `kalibrr.com`, or is LinkedIn's `jobs-noreply@linkedin.com` or Indeed's `indeedapply@indeed.com`.
 
 It skips mail you sent, and it never opens attachments. The first time, it looks back 30 days. After that it looks back at least 3 days, further if it has not finished for a while, and never more than 60 days.
 
@@ -227,7 +227,7 @@ The script uses plain rules, not understanding. These are the known limits.
 
 **Which emails are read**
 
-- A rejection whose subject has none of the searched words is never read, unless it comes from one of the job sites listed above.
+- A rejection whose subject has none of the searched words is never read, unless it comes from one of the job site senders listed above.
 - Some sentences that start with a condition ("If", "Should", "Unless", "In case", and "When" or "Once" about the future) are ignored on purpose.
 - Rejection or invitation wording the rules do not know, such as "you have not been shortlisted" or "we would like to schedule an interview", arrives as a confirmation marked "(check)" or not at all.
 - An application confirmation with no job title is ignored.

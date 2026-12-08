@@ -133,7 +133,14 @@ test("unproven platform rules ship disabled", () => {
 test("query limits reading to candidates", () => {
   const q = buildQuery(3);
   assert.match(q, /\bnewer_than:3d\b/);
-  assert.match(q, /from:jobstreet\.com/);
+  assert.deepStrictEqual(q.match(/from:[^ }]+/g), [
+    "from:jobstreet.com",
+    "from:jobstreet.com.ph",
+    "from:jobs-noreply@linkedin.com",
+    "from:indeedapply@indeed.com",
+    "from:kalibrr.com",
+    "from:me",
+  ]);
   assert.match(q, /subject:application/);
   assert.doesNotMatch(q, /before:/);
   assert.match(q, / -from:me$/);
@@ -424,11 +431,12 @@ const posts = (msg, ruleId, expected) => {
 const basis = (id) => RULES.find((r) => r.id === id).basis;
 // Whether the Gmail search of buildQuery would list the message.
 const selected = (msg) => {
-  const domain = msg.from.replace(/>$/, "").split("@").pop();
+  const address = msg.from.replace(/>$/, "").split("<").pop();
+  const domain = address.split("@").pop();
   const terms = /\{(.*)\}/.exec(buildQuery(3))[1].split(" ");
   return terms.some((term) => {
     const [key, value] = term.split(":");
-    if (key === "from") return domain === value || domain.endsWith(`.${value}`);
+    if (key === "from") return [address, domain].includes(value) || domain.endsWith(`.${value}`);
     return new RegExp(`\\b${value}\\b`, "i").test(msg.subject);
   });
 };
@@ -623,6 +631,11 @@ test("the search lists every example shape", () => {
   ]) {
     assert.ok(selected(msg), msg.subject);
   }
+  for (const raw of [p.linkedinHtml, p.linkedinRejectionHtml, p.jobstreetHtml, p.indeedHtml, p.kalibrrHtml]) {
+    const msg = fromPayload(raw);
+    assert.ok(selected(msg), msg.subject);
+  }
+  assert.ok(!selected({ from: "messages-noreply@linkedin.com", subject: "Lunch on Friday" }));
   assert.ok(!selected({ from: "x@examplia.example", subject: "Lunch on Friday" }));
 });
 

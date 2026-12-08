@@ -3,10 +3,11 @@
 
 var NO_TITLE = "Role not stated";
 
+// Domains or whole addresses. These are what the search lists.
 var PLATFORM_DOMAINS = {
   jobstreet: ["jobstreet.com", "jobstreet.com.ph"],
-  linkedin: ["linkedin.com"],
-  indeed: ["indeed.com", "indeedemail.com"],
+  linkedin: ["jobs-noreply@linkedin.com"],
+  indeed: ["indeedapply@indeed.com"],
   kalibrr: ["kalibrr.com"],
 };
 
@@ -97,7 +98,6 @@ function generic(id, label, status) {
 // Indeed identifies the job in the query, so its own rule may read a viewjob link and keep jk.
 var INDEED_LINK = /\bhttps?:\/\/(?:[\w.-]+(?::[^\s\/@]*)?@)?(?:[\w-]+\.)*indeed\.com\/viewjob\?(?:[^\s<>"')#]*&)?jk=\w+/i;
 
-var LINKEDIN_JOBS = ["jobs-noreply@linkedin.com"];
 // LinkedIn names the job on one line: "title · company · location".
 var DOT_TITLE = /^[^\S\n]*([^·\r\n]+?)[^\S\n]*·[^·\r\n]+·/m;
 var DOT_COMPANY = /^[^·\r\n]+·[^\S\n]*([^·\r\n]+?)[^\S\n]*·/m;
@@ -114,19 +114,19 @@ var RULES = [
     [/^(?:[^,]{1,60}, )?your application was sent to /i], [], {
       company: [DOT_COMPANY, /\bapplication was sent to (.+)$/im],
       title: [DOT_TITLE],
-    }, "owner-example:linkedin-confirmation", LINKEDIN_JOBS),
+    }, "owner-example:linkedin-confirmation"),
   rule("linkedin-rejected", "LinkedIn rejection", "linkedin", "rejected",
     [], [/\bwill not be moving forward\b/i], {
       company: [/^your update from (.+)$/im, /^your application to .+ at (.+)$/im],
       title: [/^your application to (.+) at /im],
-    }, "owner-example:linkedin-rejection", LINKEDIN_JOBS),
+    }, "owner-example:linkedin-rejection"),
   rule("indeed-applied", "Indeed application", "indeed", "applied",
     [/^indeed application:/i], [], {
       // The body is "Application submitted", the title, then "company - location".
       company: [/^application submitted\s*\n\s*[^\n]+\n\s*([^\r\n]+?) [-–] /im],
       title: [/^indeed application:[ \t]*(.+)$/im],
       link: false, // The example has no job link (INDEED_LINK waits for one that does).
-    }, "owner-example:indeed-confirmation", ["indeedapply@indeed.com"]),
+    }, "owner-example:indeed-confirmation"),
   rule("kalibrr-applied", "Kalibrr application", "kalibrr", "applied",
     [/^application sent to .+ at /i], [], {
       // The first group is greedy, so the split is on the last " at ".
