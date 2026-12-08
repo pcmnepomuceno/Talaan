@@ -21,6 +21,7 @@ const DAYS = [30, 90, 365] as const;
 const DEFAULT_DAYS = "90";
 const ANNOUNCEMENT = "Token created. It is shown once, in the panel above the list.";
 const COPY_FAILED = "Couldn't copy. Select it and copy it yourself.";
+const GMAIL_GUIDE = "https://github.com/pcmnepomuceno/Talaan/blob/main/docs/GMAIL_SCRIPT.md";
 const SCOPES: [TokenScope, string][] = [
   ["suggestions:write", "Add suggestions to my inbox"],
   ["export:read", "Read my export"],
@@ -233,6 +234,11 @@ export function TokensSection() {
         A token lets a script of yours read your export or add suggestions without your password. Each token can do only what you tick,
         and you can revoke it any time.
       </p>
+      <div className="-mx-2 flex">
+        <TextAction href={GMAIL_GUIDE} external>
+          Set up the Gmail script
+        </TextAction>
+      </div>
       <p aria-live="polite" className="sr-only">
         {created ? ANNOUNCEMENT : ""}
       </p>
