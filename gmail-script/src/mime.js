@@ -45,7 +45,8 @@ function htmlToText(html) {
 }
 
 // text/plain if there is any, else stripped text/html. Attachments (filename set) are never read.
-function bodyText(payload, decode) {
+// {type: the part used, text, html: the HTML part as sent}.
+function bodyPart(payload, decode) {
   var found = { "text/plain": [], "text/html": [] };
   (function walk(part) {
     if (part.filename) return;
@@ -59,5 +60,12 @@ function bodyText(payload, decode) {
       }
     }
   })(payload);
-  return found["text/plain"].join("\n").trim() || htmlToText(found["text/html"].join("\n"));
+  var plain = found["text/plain"].join("\n").trim();
+  var html = found["text/html"].join("\n");
+  if (plain) return { type: "text/plain", text: plain, html: html };
+  return { type: html ? "text/html" : "none", text: htmlToText(html), html: html };
+}
+
+function bodyText(payload, decode) {
+  return bodyPart(payload, decode).text;
 }

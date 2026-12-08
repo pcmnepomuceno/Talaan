@@ -1,4 +1,4 @@
-// Apps Script glue: the services behind runOnce, and the three functions to run in the editor.
+// Apps Script glue: the services behind runOnce, and the functions to run in the editor.
 // Errors are not caught here, so a refused token reaches Apps Script's failure email.
 
 // Throws only when there is no answer at all; an HTTP error is an answer.
@@ -84,6 +84,31 @@ function talaanRun() {
 
 function talaanDryRun() {
   runOnce(readingDeps(), { dryRun: true });
+}
+
+// By hand only, never called by the script: shows what the rules read in one message. What it
+// logs is mail content.
+function talaanShowText() {
+  var deps = readingDeps();
+  var id = (deps.props.get("DEBUG_MESSAGE_ID") || "").trim();
+  if (!id) return deps.log("Add the script property DEBUG_MESSAGE_ID, then run this again.");
+  try {
+    var body = bodyPart(deps.gmail.get(id).payload, deps.decode);
+  } catch (e) {
+    return deps.log("Could not read message " + id + "."); // The error can quote the message.
+  }
+  var lines = body.text
+    .split(/\r?\n/)
+    .filter(function (line) {
+      return line.trim();
+    })
+    .slice(0, 40);
+  deps.log("Message " + id + ", part used: " + body.type);
+  lines.forEach(deps.log);
+  var inText = /\bhttps?:\/\//i.test(lines.join("\n"));
+  var inHrefs = /<a\b[^<>]*?\shref\s*=\s*["']?\s*https?:/i.test(body.html);
+  deps.log("Link in the shown text: " + (inText ? "yes" : "no"));
+  deps.log("Link in the HTML part's hrefs: " + (inHrefs ? "yes" : "no"));
 }
 
 // Run once by hand, and again after changing the token or deleting a label.

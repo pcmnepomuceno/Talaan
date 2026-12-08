@@ -225,3 +225,55 @@ test("talaanSetup stops on a token it cannot use", () => {
     assert.deepStrictEqual([w.of("createLabel"), w.of("createTrigger")], [[], []]);
   }
 });
+
+const part = (mimeType, text) => ({ mimeType, body: { data: Buffer.from(text).toString("base64url") } });
+const shown = (parts, options = {}) => {
+  const raw = { id: "m1", payload: { mimeType: "multipart/alternative", parts } };
+  const w = world({ props: { DEBUG_MESSAGE_ID: " m1 " }, pages: [[raw]], ...options });
+  w.script.talaanShowText();
+  return w;
+};
+const NUMBERED = Array.from({ length: 45 }, (_, i) => `line ${i + 1}`);
+const HTML = '<p>Hello there</p><a class="b" href="https://x.example/p?code=hidden">View job</a>';
+
+test("talaanShowText logs the first 40 lines of one message and only reads", () => {
+  const text = ["https://x.example/job", "", ...NUMBERED].join("\r\n\r\n");
+  const w = shown([part("text/plain", text)]);
+  assert.deepStrictEqual(w.logs, [
+    "Message m1, part used: text/plain",
+    "https://x.example/job",
+    ...NUMBERED.slice(0, 39),
+    "Link in the shown text: yes",
+    "Link in the HTML part's hrefs: no",
+  ]);
+  assert.deepStrictEqual(w.of("get"), [["me", "m1", { format: "full" }]]);
+  const kinds = new Set(w.calls.map(([kind]) => kind));
+  assert.deepStrictEqual([...kinds], ["get"]); // No fetch, label, property write or search.
+});
+
+test("talaanShowText chooses the part the rules read, and reports hrefs without printing them", () => {
+  assert.deepStrictEqual(shown([part("text/html", HTML)]).logs, [
+    "Message m1, part used: text/html",
+    "Hello there",
+    "View job",
+    "Link in the shown text: no",
+    "Link in the HTML part's hrefs: yes",
+  ]);
+  assert.deepStrictEqual(shown([part("text/plain", "Plain words"), part("text/html", HTML)]).logs, [
+    "Message m1, part used: text/plain",
+    "Plain words",
+    "Link in the shown text: no",
+    "Link in the HTML part's hrefs: yes",
+  ]);
+  assert.equal(shown([]).logs[0], "Message m1, part used: none");
+  const notALink = shown([part("text/html", '<a data-href="https://x.example/p">View</a>')]);
+  assert.equal(notALink.logs.at(-1), "Link in the HTML part's hrefs: no");
+});
+
+test("talaanShowText says plainly when it has no message to show", () => {
+  const unset = shown([], { props: {} });
+  assert.deepStrictEqual(unset.logs, ["Add the script property DEBUG_MESSAGE_ID, then run this again."]);
+  assert.deepStrictEqual(unset.calls, []);
+  const failed = shown([], { getErrors: ["Hello there"] });
+  assert.deepStrictEqual(failed.logs, ["Could not read message m1."]);
+});

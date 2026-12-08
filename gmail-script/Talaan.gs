@@ -429,7 +429,8 @@ function htmlToText(html) {
 }
 
 // text/plain if there is any, else stripped text/html. Attachments (filename set) are never read.
-function bodyText(payload, decode) {
+// {type: the part used, text, html: the HTML part as sent}.
+function bodyPart(payload, decode) {
   var found = { "text/plain": [], "text/html": [] };
   (function walk(part) {
     if (part.filename) return;
@@ -443,7 +444,14 @@ function bodyText(payload, decode) {
       }
     }
   })(payload);
-  return found["text/plain"].join("\n").trim() || htmlToText(found["text/html"].join("\n"));
+  var plain = found["text/plain"].join("\n").trim();
+  var html = found["text/html"].join("\n");
+  if (plain) return { type: "text/plain", text: plain, html: html };
+  return { type: html ? "text/html" : "none", text: htmlToText(html), html: html };
+}
+
+function bodyText(payload, decode) {
+  return bodyPart(payload, decode).text;
 }
 
 // What is sent to Talaan, which labels a thread gets, and how far back a run reads.
@@ -871,7 +879,7 @@ function syncMail(deps, dryRun) {
   deps.log("Summary: " + counts + ". " + JSON.stringify(summary));
 }
 
-// Apps Script glue: the services behind runOnce, and the three functions to run in the editor.
+// Apps Script glue: the services behind runOnce, and the functions to run in the editor.
 // Errors are not caught here, so a refused token reaches Apps Script's failure email.
 
 // Throws only when there is no answer at all; an HTTP error is an answer.
@@ -957,6 +965,31 @@ function talaanRun() {
 
 function talaanDryRun() {
   runOnce(readingDeps(), { dryRun: true });
+}
+
+// By hand only, never called by the script: shows what the rules read in one message. What it
+// logs is mail content.
+function talaanShowText() {
+  var deps = readingDeps();
+  var id = (deps.props.get("DEBUG_MESSAGE_ID") || "").trim();
+  if (!id) return deps.log("Add the script property DEBUG_MESSAGE_ID, then run this again.");
+  try {
+    var body = bodyPart(deps.gmail.get(id).payload, deps.decode);
+  } catch (e) {
+    return deps.log("Could not read message " + id + "."); // The error can quote the message.
+  }
+  var lines = body.text
+    .split(/\r?\n/)
+    .filter(function (line) {
+      return line.trim();
+    })
+    .slice(0, 40);
+  deps.log("Message " + id + ", part used: " + body.type);
+  lines.forEach(deps.log);
+  var inText = /\bhttps?:\/\//i.test(lines.join("\n"));
+  var inHrefs = /<a\b[^<>]*?\shref\s*=\s*["']?\s*https?:/i.test(body.html);
+  deps.log("Link in the shown text: " + (inText ? "yes" : "no"));
+  deps.log("Link in the HTML part's hrefs: " + (inHrefs ? "yes" : "no"));
 }
 
 // Run once by hand, and again after changing the token or deleting a label.

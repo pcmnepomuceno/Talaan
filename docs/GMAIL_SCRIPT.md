@@ -15,6 +15,8 @@ It only opens emails that match a search:
 - the subject has one of these words: application, applying, applied, interview, candidacy, exam, assessment; or
 - the sender is any address on `jobstreet.com`, `jobstreet.com.ph` or `kalibrr.com`, or is LinkedIn's `jobs-noreply@linkedin.com` or Indeed's `indeedapply@indeed.com`.
 
+The one exception is `talaanShowText`, which opens the single email you name (see [Look at one email](#look-at-one-email)).
+
 It skips mail you sent, and it never opens attachments. The first time, it looks back 30 days. After that it looks back at least 3 days, further if it has not finished for a while, and never more than 60 days.
 
 ### What it sends to Talaan
@@ -146,6 +148,8 @@ You add one script property yourself:
 
 - `TALAAN_TOKEN`: your token.
 
+To look at one email you also add `DEBUG_MESSAGE_ID`, and delete it afterwards.
+
 The script keeps three more. You do not need to touch them.
 
 - `TALAAN_LAST_COMPLETE`: when the last finished pass over your mail started.
@@ -188,6 +192,19 @@ After a rate limit or a Gmail server error, the script waits 1, 2 and then 4 sec
 **"Authorization is required".** Run `talaanSetup` again and approve the permissions.
 
 **"TALAAN_TOKEN is not set".** Repeat step 3.
+
+## Look at one email
+
+When an email was skipped or read wrongly, `talaanShowText` shows what the script reads in it. It only runs when you start it, and it does not contact Talaan, add labels or save anything. It does not need your token.
+
+1. Take the message ID from a dry run or execution log line: the part after "Skipped" in `Skipped <id>: ...`, or after "Could not read message". The ID in the address bar of Gmail on the web is **not** the same one and does not work.
+2. In **Project Settings**, under **Script Properties**, add `DEBUG_MESSAGE_ID` with that ID as its value, and save.
+3. In the editor, choose **talaanShowText** and select **Run**.
+4. Delete the `DEBUG_MESSAGE_ID` property when you are done.
+
+The log shows which part of the email was used (`text/plain` or `text/html`), its first 40 non-empty lines, whether those lines have a link, and whether the HTML version has a link behind any of its text or buttons.
+
+> **Warning: this output is the content of your email.** It can hold names, addresses, phone numbers and links that sign you in. Replace all of them with made-up ones before you share any of it, in a GitHub issue or anywhere else.
 
 ## Stop using it
 

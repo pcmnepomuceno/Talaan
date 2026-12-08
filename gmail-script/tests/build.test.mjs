@@ -62,3 +62,8 @@ test("the pattern catches every forbidden call", () => {
 test("the built file cannot send or delete mail", () => {
   assert.equal(FORBIDDEN.exec(read("Talaan.gs"))?.[0], undefined, "Talaan.gs");
 });
+
+// It prints mail content, so only the owner may start it, from the editor.
+test("nothing in the built file reaches talaanShowText", () => {
+  assert.deepStrictEqual(read("Talaan.gs").match(/.*talaanShowText.*/g), ["function talaanShowText() {"]);
+});
