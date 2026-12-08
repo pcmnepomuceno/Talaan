@@ -206,12 +206,18 @@ var NOT_EMPLOYERS =
 var MONEY =
   /\b(?:(?:php|p|rs\.?|inr|usd) ?(?:\d{1,3}(?:[,.]\d{3})+|\d{4,})|\d{1,3}(?:[,.]\d{3})+|\d+k\b|\d{5,})/i;
 
+// A title keeps plain numbers ("ISO 27001", "4K", "25k-30k"): it is cut only at a currency code, a
+// comma-grouped number or pay-period wording, with the currency word and number that lead into it.
+// "PHP 8" and "P3" are not money, so those two words need more digits than the rest.
+var TITLE_PAY =
+  /(?:\b(?:php|usd|rs\.?|inr|p) ?)?(?:\d{1,3}(?:,\d{3})+|(?:\d[\d.]*k? ?)?\bper (?:month|year|hour|annum)\b|\d[\d.]*k? ?(?:\/ ?(?:month|year|hour)|monthly|annually|hourly)\b)|\b(?:sgd|eur|inr|rs\.?) ?\d|\b(?:php|usd) ?(?:\d{2}|\d+k\b)|\bp ?(?:\d{4}|\d+k\b)/i;
+
 // A capture often runs on into a sentence, a recruiter or an address. A company is the leading run
 // of name-like words; a title is often sentence case, so it only gets the cuts and the cap.
 // ponytail: an all-lowercase brand is dropped; loosen it when a real email shows the need.
 function cleanName(value, maxWords, capitalised) {
   if (/@|:\/\//.test(value)) return "";
-  var cut = value.split(MONEY)[0].split(/ [-–] |[?;:|\n]| \(|[$₱€£]|\b(?:PHP|USD) ?\d{2}/)[0];
+  var cut = value.split(capitalised ? MONEY : TITLE_PAY)[0].split(/ [-–] |[?;:|\n]| \(|[$₱€£]|\b(?:PHP|USD) ?\d{2}/)[0];
   var words = cut.trim().split(/\s+/);
   var end = 0;
   while (end < words.length && end < maxWords) {

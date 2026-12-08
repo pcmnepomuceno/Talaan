@@ -597,9 +597,22 @@ test("an amount without a currency sign is cut off too", () => {
 });
 
 test("numbers that are part of a title stay", () => {
-  for (const title of ["Software Engineer 2", "L3 Support", "Y2025 Graduate Program"]) {
+  for (const title of [
+    "Software Engineer 2", "L3 Support", "Y2025 Graduate Program", "ISO 27001 Auditor",
+    "4K Video Editor", "401k Specialist", "Senior PHP 8 Developer", "Engineer P3", "Analyst 25k-30k",
+  ]) {
     const item = sent(mail("Update", `Thank you for applying to Samplecorp.\nRole: ${title}`));
     assert.equal(item.job_title, title);
+  }
+});
+
+test("a title is cut at a currency, a grouped number or pay-period wording", () => {
+  for (const pay of [
+    "12,345", "Php 50,000", "$77k", "50000 per month", "per annum", "50000/year", "90k hourly",
+    "INR 50000 annually", "per hour", "P50000", "USD 5k", "SGD 5000", "EUR 4,000", "P 80k", "Rs. 900",
+  ]) {
+    const item = sent(mail("Update", `Thank you for applying to Samplecorp.\nRole: Software Engineer ${pay}`));
+    assert.equal(item.job_title, "Software Engineer", pay);
   }
 });
 
