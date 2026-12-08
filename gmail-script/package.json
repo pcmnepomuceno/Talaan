@@ -2,6 +2,7 @@
   "name": "talaan-gmail-script",
   "private": true,
   "scripts": {
+    "build": "node build.mjs",
     "test": "node --test"
   }
 }

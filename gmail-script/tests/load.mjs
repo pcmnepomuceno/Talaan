@@ -1,15 +1,11 @@
-// The sources are plain scripts (concatenated into one Apps Script file), so run them in a vm
+// The sources are plain scripts (concatenated into one Apps Script file), so run the build in a vm
 // context and hand tests its globals. Only `var` and function declarations become properties.
-import { existsSync, readFileSync } from "node:fs";
 import vm from "node:vm";
+import { build } from "../build.mjs";
 
-const SOURCES = ["config.js", "rules.js", "mime.js", "sync.js"];
-
-export function load() {
-  const context = vm.createContext({});
-  const urls = SOURCES.map((f) => new URL(`../src/${f}`, import.meta.url)).filter((u) => existsSync(u));
-  const code = urls.map((u) => readFileSync(u, "utf8"));
-  vm.runInContext(code.join("\n"), context);
+export function load(globals = {}) {
+  const context = vm.createContext(globals);
+  vm.runInContext(build(), context);
   return context;
 }
 

@@ -2,6 +2,7 @@
 
 var DAY_MS = 86400000;
 var LABELS = { applied: "Talaan/Applied", interviewing: "Talaan/Interview", rejected: "Talaan/Rejected" };
+var LABEL_NAMES = Object.values(LABELS).concat("Talaan/Review");
 
 // The server counts code points and rejects NUL and lone surrogates.
 function clip(text, max) {
@@ -85,6 +86,12 @@ function readResults(body, count) {
   }
 }
 
+function refusedToken(code) {
+  return new Error(
+    "Talaan refused the token (" + code + "). Create a new token and update TALAAN_TOKEN.",
+  );
+}
+
 // POSTs one batch: {results}, or {stop: reason}. A timeout or 5xx is retried once; that is safe
 // because the server dedupes on source_key. A refused token throws, so Apps Script emails the
 // user. Nothing the server or the exception says is logged.
@@ -105,9 +112,7 @@ function postBatch(deps, items, token, deadline) {
     }
     var code = response && response.status;
     if (code === 401 || code === 403) {
-      throw new Error(
-        "Talaan refused the token (" + code + "). Create a new token and update TALAAN_TOKEN.",
-      );
+      throw refusedToken(code);
     }
     if (code === 200) {
       var results = readResults(response.body, items.length);
@@ -138,14 +143,9 @@ function labelIdsByName(deps) {
   deps.gmail.labels().forEach(function (label) {
     ids[label.name] = label.id;
   });
-  Object.keys(LABELS)
-    .map(function (status) {
-      return LABELS[status];
-    })
-    .concat("Talaan/Review")
-    .forEach(function (name) {
-      if (!ids[name]) deps.log("Label " + name + " is missing; run talaanSetup to recreate it.");
-    });
+  LABEL_NAMES.forEach(function (name) {
+    if (!ids[name]) deps.log("Label " + name + " is missing; run talaanSetup to recreate it.");
+  });
   return ids;
 }
 
