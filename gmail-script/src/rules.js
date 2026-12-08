@@ -102,10 +102,11 @@ var RULES = [
     }, "owner-example:linkedin-rejection", LINKEDIN_JOBS),
   rule("indeed-applied", "Indeed application", "indeed", "applied",
     [/^indeed application:/i], [], {
-      company: [/\bwere sent to (.+?)(?=\.\s|\.$|\n|$)/im],
+      // The body is "Application submitted", the title, then "company - location".
+      company: [/^application submitted\s*\n\s*[^\n]+\n\s*([^\r\n]+?) [-–] /im],
       title: [/^indeed application:[ \t]*(.+)$/im],
-      link: INDEED_LINK,
-    }),
+      link: false, // The example has no job link (INDEED_LINK waits for one that does).
+    }, "owner-example:indeed-confirmation", ["indeedapply@indeed.com"]),
   rule("kalibrr-applied", "Kalibrr application", "kalibrr", "applied",
     [/^you applied for /i], [], {
       company: [/^you applied for .+? at (.+)$/im],
@@ -300,7 +301,7 @@ function classify(msg, rules) {
     proposedStatus: r.proposedStatus,
     company: company,
     jobTitle: title || NO_TITLE,
-    jobUrl: jobLink(msg.body, r.extract.link),
+    jobUrl: r.extract.link === false ? undefined : jobLink(msg.body, r.extract.link),
     review: review || !title,
   };
 }

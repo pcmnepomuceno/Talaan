@@ -42,8 +42,14 @@ export const linkedinNamed = msg(
 export const indeed = msg(
   "Indeed Apply <indeedapply@indeed.com>",
   "Indeed Application: QA Engineer",
-  "The following items were sent to Examplia Labs.",
+  "Application submitted",
+  "QA Engineer",
+  "Examplia Labs - Sample City",
+  "https://ph.indeed.com/",
+  "https://ph.indeed.com/cmp/Examplia-Labs",
+  "https://ph.indeed.com/jobs/saved-1",
 );
+export const indeedSpaced = { ...indeed, body: indeed.body.replaceAll("\n", "\r\n\r\n") };
 export const kalibrr = msg(
   "Kalibrr <no-reply@kalibrr.com>",
   "You applied for Product Designer at Examplia Labs",

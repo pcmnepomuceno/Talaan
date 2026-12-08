@@ -4,7 +4,7 @@ import * as f from "./fixtures/messages.mjs";
 import * as p from "./fixtures/payloads.mjs";
 import { load, plain } from "./load.mjs";
 
-const { RULES, classify, buildQuery, htmlToText, toItem, headerValue, bodyText } = load();
+const { RULES, classify, buildQuery, htmlToText, toItem, headerValue, bodyText, INDEED_LINK } = load();
 const all = RULES.map((r) => ({ ...r, enabled: true }));
 
 const check = (msg, expected, rules = all) => {
@@ -245,11 +245,15 @@ test("a job link is sent without credentials, query or fragment", () => {
   assert.equal(link(f.rejection, tracker, RULES), "https://examplia.example/jobs/7");
 });
 
-test("only the matched Indeed rule keeps jk", () => {
+test("only a rule with its own link pattern keeps jk", () => {
+  const keeps = all.map((r) =>
+    r.id === "indeed-applied" ? { ...r, extract: { ...r.extract, link: INDEED_LINK } } : r,
+  );
+  const noLinks = { ...f.indeed, body: f.indeed.body.replace(/\nhttps.*/g, "") };
   const viewjob = "https://ph.indeed.com/viewjob?from=mail&jk=abc123&tk=secret#x";
-  assert.equal(link(f.indeed, viewjob, all), "https://ph.indeed.com/viewjob?jk=abc123");
-  assert.equal(link(f.indeed, "https://ph.indeed.com/viewjob?tk=secret", all), undefined);
-  assert.equal(link(f.indeed, "https://other.example/viewjob?jk=abc123", all), undefined);
+  assert.equal(link(noLinks, viewjob, keeps), "https://ph.indeed.com/viewjob?jk=abc123");
+  assert.equal(link(noLinks, "https://ph.indeed.com/viewjob?tk=secret", keeps), undefined);
+  assert.equal(link(noLinks, "https://other.example/viewjob?jk=abc123", keeps), undefined);
   const generic = { ...f.genericConfirmation, from: f.indeed.from, body:
     "Thank you for applying for the Tester position at Examplia Labs." };
   assert.equal(link(generic, viewjob, RULES), undefined);
@@ -464,8 +468,16 @@ test("JobStreet confirmation as sent", () => {
   assert.equal(basis("jobstreet-applied"), "owner-example:jobstreet-confirmation");
 });
 
+test("Indeed confirmation as sent, without a job link", () => {
+  const applied = { company: "Examplia Labs", job_title: "QA Engineer", proposed_status: "applied" };
+  for (const msg of [f.indeed, f.indeedSpaced, fromPayload(p.indeedHtml)]) {
+    posts(msg, "indeed-applied", applied);
+  }
+  assert.equal(basis("indeed-applied"), "owner-example:indeed-confirmation");
+});
+
 test("the search lists every example shape", () => {
-  for (const msg of [f.linkedin, f.linkedinNamed, f.linkedinRejection, f.jobstreet, f.jobstreetDamaged]) {
+  for (const msg of [f.linkedin, f.linkedinNamed, f.linkedinRejection, f.jobstreet, f.jobstreetDamaged, f.indeed]) {
     assert.ok(selected(msg), msg.subject);
   }
   assert.ok(!selected({ from: "x@examplia.example", subject: "Lunch on Friday" }));

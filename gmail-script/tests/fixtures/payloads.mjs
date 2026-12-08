@@ -64,3 +64,10 @@ export const jobstreetHtml = mail(
   "<div>Hi Sam, your application for <b>Backend Developer</b> was successfully submitted to " +
     '<b>Examplia Labs</b></div><p><a href="https://ph.jobstreet.com/job/1000005/">View job</a></p>',
 );
+export const indeedHtml = mail(
+  "Indeed Apply <indeedapply@indeed.com>",
+  "Indeed Application: QA Engineer",
+  "<h1>Application submitted</h1><table><tr><td><h2>QA Engineer</h2></td></tr>" +
+    "<tr><td>Examplia Labs - Sample City</td></tr></table>" +
+    '<a href="https://ph.indeed.com/cmp/Examplia-Labs">Company page</a>',
+);
