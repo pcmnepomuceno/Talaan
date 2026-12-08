@@ -458,15 +458,20 @@ test("dry run posts nothing, labels nothing and writes nothing", () => {
 
 const broken = (i) => ({ ...applied(i), broken: true });
 const readsOf = (seen, id) => seen.reads.filter((r) => r === id).length;
+const OUTAGE = "too many unreadable messages";
+// Applications m0..m(n-1), with those listed in `bad` unreadable.
+const withBroken = (n, ...bad) => many(n, (i) => (bad.includes(i) ? broken(i) : applied(i)));
+const LATER = { TALAAN_LAST_COMPLETE: String(NOW - 3600000) };
+const CHAIN = { TALAAN_RESUME_BEFORE: "1999999999", TALAAN_CHAIN_STARTED: String(NOW - 5000) };
 
 test("an unreadable message is read twice, then skipped", () => {
   const flaky = run({ messages: [{ ...applied(0), flaky: true }] });
   assert.deepStrictEqual([readsOf(flaky.seen, "m0"), flaky.seen.fetches.length], [2, 1]);
   assert.equal(summary(flaky.seen).skipped.read_error, undefined);
-  const { seen } = run({ messages: [broken(0), applied(1)] });
+  const { seen } = run({ messages: withBroken(4, 0) });
   assert.equal(readsOf(seen, "m0"), 2);
-  assert.equal(items(seen.fetches[0]).length, 1);
-  assert.match(seen.logs.at(-1), /^Summary: read 1, unreadable 1, /);
+  assert.equal(items(seen.fetches[0]).length, 3);
+  assert.match(seen.logs.at(-1), /^Summary: read 3, unreadable 1, /);
   assert.ok(!seen.logs.join("\n").includes(SENTENCE));
 });
 
@@ -481,30 +486,75 @@ test("a message that cannot be decoded is unreadable", () => {
   assert.ok(!f.seen.logs.join("\n").includes(SENTENCE));
 });
 
-test("the first run is not complete while a message is unreadable", () => {
-  const { seen, store } = run({ messages: [applied(0), broken(1)] });
-  assert.equal(seen.labelled.length, 1);
-  assert.deepStrictEqual(kept(store), {});
+test("a first run with a failed read starts the 30 days again", () => {
+  for (const props of [{}, CHAIN]) {
+    const { seen, store } = run({ messages: withBroken(5, 4), props });
+    assert.equal(seen.labelled.length, 4);
+    assert.equal(summary(seen).stopped, null);
+    assert.deepStrictEqual(kept(store), {});
+  }
 });
 
-test("a first run stopped by time does not move the cursor past an unreadable message", () => {
-  const props = { TALAAN_RESUME_BEFORE: "1999999999", TALAAN_CHAIN_STARTED: String(NOW - 5000) };
-  const messages = [broken(0), applied(1), applied(2), applied(3)];
-  const { seen, store } = run({ messages, readMs: 70000, props });
+test("a first run stopped by time moves the cursor past the unreadable message", () => {
+  // 40 s per read, and the unreadable one is read twice: five messages are tried.
+  const { seen, store } = run({ messages: withBroken(8, 1), readMs: 40000 });
   assert.equal(summary(seen).stopped, "time budget");
-  assert.deepStrictEqual([seen.writes, kept(store)], [[], props]);
+  assert.deepStrictEqual(kept(store), {
+    TALAAN_RESUME_BEFORE: cursor(4),
+    TALAAN_CHAIN_STARTED: String(NOW),
+  });
+});
+
+test("the cursor passes a message that was fetched but could not be decoded", () => {
+  const messages = many(8);
+  messages[4].payload.body.data = "undecodable";
+  const f = fakes({ messages, readMs: 40000 });
+  const decode = f.deps.decode;
+  f.deps.decode = (data, charset) => {
+    if (data === "undecodable") throw new Error("bad");
+    return decode(data, charset);
+  };
+  runOnce(f.deps);
+  assert.equal(summary(f.seen).stopped, "time budget");
+  // Strictly before it: the usual extra second would list it again.
+  assert.equal(f.store.TALAAN_RESUME_BEFORE, String(Number(cursor(4)) - 1));
 });
 
 test("a later run skips an unreadable message and completes", () => {
-  const props = { TALAAN_LAST_COMPLETE: String(NOW - 3600000) };
-  const { store } = run({ messages: [applied(0), broken(1)], props });
+  const { store } = run({ messages: withBroken(4, 1), props: LATER });
   assert.deepStrictEqual(kept(store), { TALAAN_LAST_COMPLETE: String(NOW) });
 });
 
 test("a run that could read nothing is never complete", () => {
-  const props = { TALAAN_LAST_COMPLETE: String(NOW - 3600000) };
-  const { seen, store } = run({ messages: [broken(0), broken(1)], props });
-  assert.deepStrictEqual([seen.writes, kept(store)], [[], props]);
+  const { seen, store } = run({ messages: [broken(0), broken(1)], props: LATER });
+  assert.deepStrictEqual([seen.writes, kept(store)], [[], LATER]);
+});
+
+test("more than a quarter unreadable is an outage: reading stops and nothing is written", () => {
+  for (const props of [{}, LATER, { ...LATER, ...CHAIN }]) {
+    const { seen, store } = run({ messages: withBroken(12, 0, 1, 2), props });
+    assert.equal(readsOf(seen, "m8"), 0);
+    assert.equal(summary(seen).stopped, OUTAGE);
+    assert.equal(seen.labelled.length, 5); // What was read is still posted.
+    assert.deepStrictEqual([seen.writes, kept(store)], [[], props]);
+  }
+});
+
+test("a quarter exactly, or a bad start of fewer than eight reads, goes on", () => {
+  for (const bad of [[0, 1], [6, 7]]) {
+    const { seen, store } = run({ messages: withBroken(10, ...bad), props: LATER });
+    assert.equal(readsOf(seen, "m9"), 1, String(bad));
+    assert.deepStrictEqual(kept(store), { TALAAN_LAST_COMPLETE: String(NOW) });
+  }
+});
+
+test("the quarter applies to a short run, at its end or at a time stop", () => {
+  const ended = run({ messages: withBroken(3, 2), props: LATER });
+  assert.equal(summary(ended.seen).stopped, OUTAGE);
+  assert.deepStrictEqual(ended.seen.writes, []);
+  const timed = run({ messages: withBroken(8, 0), readMs: 80000 });
+  assert.equal(summary(timed.seen).stopped, OUTAGE);
+  assert.deepStrictEqual(timed.seen.writes, []);
 });
 
 const summaryLine = (seen) => seen.logs.at(-1);

@@ -559,8 +559,7 @@ function postBatch(deps, items, token, deadline) {
   }
 }
 
-function readMessage(deps, id, decode) {
-  var raw = deps.gmail.get(id);
+function readMessage(raw, decode) {
   return {
     id: raw.id,
     threadId: raw.threadId,
@@ -673,6 +672,7 @@ function syncMail(deps, dryRun) {
   var pending = [];
   var stop = null;
   var late = false; // No more reading, but what was read can still be posted.
+  var failing = false; // The same, because too many reads are failing.
   var oldest = null; // The oldest message read, for the resume cursor.
   var format = "none"; // How body.data arrived: the type only, for the summary.
 
@@ -700,11 +700,23 @@ function syncMail(deps, dryRun) {
     return applyResults(deps, batch, answer.results, labelIds, summary);
   }
 
+  function reached(date) {
+    if (oldest === null || date < oldest) oldest = date;
+  }
+
+  // More than a quarter of the reads failing is an outage, not a few bad messages.
+  function outage() {
+    var failed = summary.skipped.read_error || 0;
+    return failed * 4 > failed + summary.read;
+  }
+
   // Reading, decoding and classifying all count as the read: tried twice, then skipped. The error
   // itself is never logged, since it can quote the message.
   function take(id, retried) {
+    var raw = null;
     try {
-      var msg = readMessage(deps, id, decode);
+      raw = deps.gmail.get(id);
+      var msg = readMessage(raw, decode);
       var match = classify(msg);
       var entry = match && !match.skip && {
         item: toItem(msg, match),
@@ -715,10 +727,12 @@ function syncMail(deps, dryRun) {
     } catch (e) {
       if (!retried) return take(id, true);
       deps.log("Could not read message " + id + ".");
+      // Fetched but not decoded: its date is known, so the cursor goes before it.
+      if (raw && raw.internalDate) reached(Number(raw.internalDate) - 1000);
       return addOne(summary.skipped, "read_error");
     }
     summary.read++;
-    if (oldest === null || msg.date < oldest) oldest = msg.date;
+    reached(msg.date);
     if (!entry) return addOne(summary.skipped, match ? match.skip : "not_job");
     pending.push(entry);
   }
@@ -733,27 +747,30 @@ function syncMail(deps, dryRun) {
       }
       take(page.ids[i]);
       if (pending.length === BATCH) stop = send();
+      if (summary.read + (summary.skipped.read_error || 0) >= 8 && outage()) {
+        failing = true;
+        break;
+      }
     }
     pageToken = page.nextPageToken;
-  } while (pageToken && !stop && !late);
+  } while (pageToken && !stop && !late && !failing);
   if (!stop && pending.length) stop = send();
   if (!stop && late) stop = "time budget";
+  if (outage()) stop = "too many unreadable messages"; // Writes no property.
 
   // Resume from the newest item still unposted, else from the oldest message read (which also
   // moves past mail that matched nothing). The 1 re-reads that second; the server dedupes.
   var from = pending.length
     ? Math.max.apply(null, pending.map(function (p) { return p.date; }))
     : oldest;
-  // Held: neither complete nor moved on, so the unreadable mail is listed again. That is any
-  // unreadable message in the first backfill, or a run that could read nothing at all.
   var unreadable = summary.skipped.read_error || 0;
-  var held = unreadable > 0 && (!stored.lastComplete || !summary.read);
-  var resume = !held && stop === "time budget" && from !== null;
   var next = advanceWindow(stored, {
     startedAt: startedAt,
-    complete: !stop && !held,
-    resumeBefore: resume ? Math.floor(from / 1000) + 1 : "",
+    complete: !stop,
+    resumeBefore: stop === "time budget" && from !== null ? Math.floor(from / 1000) + 1 : "",
   });
+  // The first backfill reached the end but missed a message: start the 30 days again.
+  if (!stop && unreadable && !stored.lastComplete) next = {};
   if (!dryRun && next !== stored) writeWindow(deps.props, next);
 
   if (stop) deps.log("Stopping: " + stop + ".");
