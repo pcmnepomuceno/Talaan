@@ -181,14 +181,24 @@ function firstCapture(patterns, msg, maxWords, capitalised) {
   return "";
 }
 
-// The sender's name, unless it is a job board (the company is not "LinkedIn") or no name at all.
-function displayName(from, domain) {
-  var platform = Object.keys(PLATFORM_DOMAINS).some(function (p) {
-    return inDomains(domain, PLATFORM_DOMAINS[p]);
-  });
-  var found = /^\s*"?([^"<]*?)"?\s*</.exec(from);
-  var name = found ? found[1].trim() : "";
-  return platform || /@|^(?:no.?reply|do.?not.?reply|notifications?)$/i.test(name) ? "" : name;
+// Job boards, applicant tracking systems, mailers and free mail: their domain is not the employer.
+var NOT_EMPLOYER_DOMAINS = (
+  "linkedin jobstreet seek jobsdb indeed indeedemail kalibrr " +
+  "greenhouse greenhouse-mail lever workday myworkday myworkdayjobs smartrecruiters jobvite " +
+  "ashby ashbyhq bamboohr workable workablemail icims taleo successfactors recruitee breezy " +
+  "teamtailor applytojob sendgrid amazonses mailgun mandrillapp mcsv sparkpostmail " +
+  "gmail googlemail yahoo ymail outlook hotmail live icloud me aol proton protonmail gmx zoho"
+).split(" ");
+
+// "careers.examplia.com.ph" is "Examplia": the label before the suffix, where a country code
+// may have a second level ("com.ph", "co.uk"). "" when the domain cannot name an employer.
+function domainCompany(domain) {
+  if (!/^(?:[a-z0-9-]+\.)+[a-z]{2,}$/.test(domain)) return "";
+  var labels = domain.split(".");
+  if (/(?:^|\.)(?:com|co|net|org|edu|gov|ac|or|ne)\.[a-z]{2}$/.test(domain)) labels.pop();
+  var name = labels[labels.length - 2];
+  if (!name || name.startsWith("xn--") || NOT_EMPLOYER_DOMAINS.indexOf(name) >= 0) return "";
+  return name[0].toUpperCase() + name.slice(1);
 }
 
 // Scheme, host and path only: queries, fragments and credentials can carry personal tokens.
@@ -220,7 +230,7 @@ function classify(msg, rules) {
   var company = firstCapture(r.extract.company, msg, 8, true);
   var review = r.review;
   if (!company) {
-    company = displayName(msg.from, domain);
+    company = domainCompany(domain);
     review = true;
   }
   if (!company || NOT_EMPLOYERS.test(company)) return { skip: "no_company" };

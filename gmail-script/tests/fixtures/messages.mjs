@@ -85,8 +85,8 @@ export const untitledConfirmation = msg(
   "Thank you for applying to Examplia Labs",
   "We will be in touch.",
 );
-export const displayNameOnly = msg(
-  '"Examplia Labs" <talent@examplia.example>',
+export const personalSender = msg(
+  '"Maria Santos" <maria@careers.examplia.com.ph>',
   "Your application",
   "Your application was not successful.",
 );

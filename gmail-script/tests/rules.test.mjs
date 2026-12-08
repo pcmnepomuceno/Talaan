@@ -64,15 +64,54 @@ test("untitled rejection and interview", () => {
 test("untitled confirmation is skipped", () =>
   check(f.untitledConfirmation, { skip: "no_title" }, RULES));
 
-test("display name stands in for a missing company, never for a platform", () => {
-  check(f.displayNameOnly, { company: "Examplia Labs", review: true }, RULES);
-  const noFallback = all.map((r) => ({ ...r, review: false }));
-  check(f.displayNameOnly, { company: "Examplia Labs", review: true }, noFallback);
-  check(f.platformNoCompany, { skip: "no_company" }, RULES);
+const from = (address) => ({ ...f.personalSender, from: address });
+
+test("a sender's name is never the company", () => {
+  const expected = { company: "Examplia", review: true };
+  check(f.personalSender, expected, RULES);
+  check(f.personalSender, expected, all.map((r) => ({ ...r, review: false })));
+});
+
+test("with no company in the text, the sender domain names it", () => {
+  for (const [domain, company] of [
+    ["careers.examplia.com.ph", "Examplia"],
+    ["mail.examplia.com", "Examplia"],
+    ["examplia.co.uk", "Examplia"],
+    ["examplia.net.ph", "Examplia"],
+    ["examplia.ph", "Examplia"],
+    ["Examplia-Labs.io", "Examplia-labs"],
+  ]) {
+    check(from(`Maria Santos <hr@${domain}>`), { company, review: true }, RULES);
+  }
+  for (const address of ["Maria Santos <hr@localhost>", "hr@com.ph", "hr@[192.168.0.1]", "Maria Santos"]) {
+    check(from(address), { skip: "no_company" }, RULES);
+  }
+});
+
+test("job board, ATS, mailer and free-mail domains never name the company", () => {
+  const names = (
+    "linkedin jobstreet seek jobsdb indeed indeedemail kalibrr " +
+    "greenhouse greenhouse-mail lever workday myworkday myworkdayjobs smartrecruiters jobvite " +
+    "ashby ashbyhq bamboohr workable workablemail icims taleo successfactors recruitee breezy " +
+    "teamtailor applytojob sendgrid amazonses mailgun mandrillapp mcsv sparkpostmail " +
+    "gmail googlemail yahoo ymail outlook hotmail live icloud me aol proton protonmail gmx zoho"
+  ).split(" ");
+  const real = [
+    "greenhouse.io", "us.greenhouse-mail.io", "hire.lever.co", "examplia.breezy.hr",
+    "yahoo.com.ph", "linkedin.com", "jobstreet.com.ph",
+  ];
+  for (const domain of [...names.map((n) => `mail.${n}.com`), ...real]) {
+    const got = plain(classify(from(`Maria Santos <x@${domain}>`), RULES));
+    assert.deepStrictEqual(got, { skip: "no_company" }, domain);
+  }
   check(f.platformNoCompany, { skip: "no_company" });
-  check(f.noCompany, { skip: "no_company" }, RULES);
-  const address = '"hr@examplia.example" <noreply@examplia.example>';
-  check({ ...f.displayNameOnly, from: address }, { skip: "no_company" }, RULES);
+});
+
+test("a company in the text is used whatever the sender domain", () => {
+  for (const domain of ["gmail.com", "greenhouse.io", "sendgrid.net"]) {
+    const msg = { ...from(`Maria Santos <x@${domain}>`), subject: "Your application to Examplia Labs" };
+    check(msg, { company: "Examplia Labs" }, RULES);
+  }
 });
 
 test("alerts and newsletters are ignored", () => {
@@ -156,7 +195,7 @@ test("names are capped and never hold an address or link", () => {
     RULES,
   );
   for (const bad of ["Maria@examplia.example", "HTTPS://examplia.example"]) {
-    check(mail(`Thank you for applying to ${bad}`, NOT_SENT), { skip: "no_company" }, RULES);
+    check(mail(`Thank you for applying to ${bad}`, NOT_SENT), { company: "Examplia" }, RULES);
   }
 });
 
@@ -172,8 +211,6 @@ test("a job board or tracking system is never the company", () => {
     "JobStreet", "JobStreet by SEEK", "SEEK", "LinkedIn", "Indeed", "Kalibrr", "Workable",
     "Greenhouse", "Lever", "Workday", "SmartRecruiters",
   ]) {
-    const named = { ...mail("Update", NOT_SENT), from: `${name} <x@mailer.example>` };
-    check(named, { skip: "no_company" }, RULES);
     check(mail(`Thank you for applying to ${name}`, NOT_SENT), { skip: "no_company" }, RULES);
   }
 });
@@ -192,8 +229,6 @@ test("titles keep their lowercase words", () => {
 
 test("a leading job board word is not a company", () => {
   for (const name of ["Indeed Apply", "JobStreet Philippines", "MyWorkday", "LinkedIn Jobs"]) {
-    const named = { ...mail("Update", NOT_SENT), from: `${name} <x@mailer.example>` };
-    check(named, { skip: "no_company" }, RULES);
     check(mail(`Thank you for applying to ${name}`, NOT_SENT), { skip: "no_company" }, RULES);
   }
   check(mail("Thank you for applying to Leverage", NOT_SENT), { company: "Leverage" }, RULES);
