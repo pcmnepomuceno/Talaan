@@ -72,6 +72,9 @@ function generic(id, label, status) {
   return rule(id, label, null, status, PHRASES[status], PHRASES[status], GENERIC_EXTRACT);
 }
 
+// Indeed identifies the job in the query, so its own rule may read a viewjob link and keep jk.
+var INDEED_LINK = /\bhttps?:\/\/(?:[\w.-]+(?::[^\s\/@]*)?@)?(?:[\w-]+\.)*indeed\.com\/viewjob\?(?:[^\s<>"')#]*&)?jk=\w+/i;
+
 // The platform shapes are placeholders (synthetic, not yet checked against a real email).
 var RULES = [
   rule("jobstreet-applied", "JobStreet application", "jobstreet", "applied",
@@ -93,6 +96,7 @@ var RULES = [
     [/^indeed application:/i], [], {
       company: [/\bwere sent to (.+?)(?=\.\s|\.$|\n|$)/im],
       title: [/^indeed application:[ \t]*(.+)$/im],
+      link: INDEED_LINK,
     }),
   rule("kalibrr-applied", "Kalibrr application", "kalibrr", "applied",
     [/^you applied for /i], [], {
@@ -182,6 +186,17 @@ function displayName(from, domain) {
   return platform || /@|^(?:no.?reply|do.?not.?reply|notifications?)$/i.test(name) ? "" : name;
 }
 
+// Scheme, host and path only: queries, fragments and credentials can carry personal tokens.
+// The one exception is the jk of a link that the matched rule's own pattern found.
+function jobLink(body, own) {
+  var found = own && own.exec(body);
+  var jk = found ? "?jk=" + /[?&]jk=(\w+)$/i.exec(found[0])[1] : "";
+  found = found || /\bhttps?:\/\/[^\s<>"')?#]*\/(?:jobs?|careers?)\/[^\s<>"')]+/i.exec(body);
+  if (!found) return undefined;
+  var parts = /^(https?:\/\/)(?:[^\/?#]*@)?([^?#]*)/i.exec(found[0]);
+  return parts[1] + parts[2].replace(/[.,;:!?]+$/, "") + jk;
+}
+
 // null: not a job email. {skip}: one we cannot use. Otherwise the match.
 function classify(msg, rules) {
   var domain = senderDomain(msg.from);
@@ -206,7 +221,6 @@ function classify(msg, rules) {
   if (!company || NOT_EMPLOYERS.test(company)) return { skip: "no_company" };
   var title = firstCapture(r.extract.title, msg, 12);
   if (!title && r.proposedStatus === "applied") return { skip: "no_title" };
-  var url = /\bhttps?:\/\/[^\s<>"')]*\/(?:jobs?|careers?)\/[^\s<>"')]+/i.exec(msg.body);
   return {
     ruleId: r.id,
     label: r.label,
@@ -214,7 +228,7 @@ function classify(msg, rules) {
     proposedStatus: r.proposedStatus,
     company: company,
     jobTitle: title || NO_TITLE,
-    jobUrl: url ? url[0].replace(/[.,;:!?]+$/, "") : undefined,
+    jobUrl: jobLink(msg.body, r.extract.link),
     review: review || !title,
   };
 }

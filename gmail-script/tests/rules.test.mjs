@@ -198,3 +198,27 @@ test("a leading job board word is not a company", () => {
   }
   check(mail("Thank you for applying to Leverage", NOT_SENT), { company: "Leverage" }, RULES);
 });
+
+const link = (msg, url, rules) =>
+  classify({ ...msg, body: `${msg.body}\nSee ${url}.` }, rules).jobUrl;
+
+test("a job link is sent without credentials, query or fragment", () => {
+  const url = "https://user:pw@examplia.example:8443/jobs/42?utm=x&token=abc#apply";
+  assert.equal(link(f.rejection, url, RULES), "https://examplia.example:8443/jobs/42");
+  const tracker = "https://click.example/r?to=https://examplia.example/jobs/7";
+  assert.equal(link(f.rejection, tracker, RULES), "https://examplia.example/jobs/7");
+});
+
+test("only the matched Indeed rule keeps jk", () => {
+  const viewjob = "https://ph.indeed.com/viewjob?from=mail&jk=abc123&tk=secret#x";
+  assert.equal(link(f.indeed, viewjob, all), "https://ph.indeed.com/viewjob?jk=abc123");
+  assert.equal(link(f.indeed, "https://ph.indeed.com/viewjob?tk=secret", all), undefined);
+  assert.equal(link(f.indeed, "https://other.example/viewjob?jk=abc123", all), undefined);
+  const generic = { ...f.genericConfirmation, from: f.indeed.from, body:
+    "Thank you for applying for the Tester position at Examplia Labs." };
+  assert.equal(link(generic, viewjob, RULES), undefined);
+  assert.equal(
+    link(generic, "https://ph.indeed.com/jobs/9?jk=abc123", RULES),
+    "https://ph.indeed.com/jobs/9",
+  );
+});
