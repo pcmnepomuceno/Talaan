@@ -56,12 +56,12 @@ var IN_TITLE = "(?:(?!" + STOP + "|\\b(?:you|your|we|our|this|that|will|with|abo
 var GENERIC_EXTRACT = {
   company: [
     new RegExp("\\b(?:position|role|opening) at " + NOT_A_NAME + "(.+?)" + END, "im"),
-    // "with" may lead to a person ("discuss the role with ..."), so only right after applying.
-    new RegExp("\\b(?:(?:applying|applied|application) (?:for|to)|interest(?:ed)? in) (?:(?:the|our|an?) )?" +
-      IN_TITLE + "{2,100}? (?:position|role|opening) with " + NOT_A_NAME + "(.+?)" + END, "im"),
     new RegExp("^company:[ \\t]*\\n?[ \\t]*(.+?)$", "im"),
     new RegExp("\\bapplication (?:for|to) " + NOT_A_NAME + IN_TITLE + "{2,100}? at " + NOT_A_NAME + "(.+?)" + END, "im"),
     new RegExp("\\b(?:applying|application) (?:to|at|with) " + NOT_A_NAME + "(.+?)" + END, "im"),
+    // "with" may lead to a person ("discuss the role with ..."), so only after words about applying, and last.
+    new RegExp("\\b(?:(?:applying|applied|application|considered|candidate) (?:for|to)|interest(?:ed)? in) (?:(?:the|our|an?) )?" +
+      IN_TITLE + "{2,100}? (?:position|role|opening) with " + NOT_A_NAME + "(.+?)" + END, "im"),
   ],
   title: [
     new RegExp("\\b(?:for|to) (?:the|our) ((?:(?! (?:for|to) )" + IN_TITLE + "){2,100}?) (?:position|role|opening)\\b", "i"),

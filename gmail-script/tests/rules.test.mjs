@@ -1057,3 +1057,23 @@ test("a polite condition does not hide an invitation or a thank-you", () => {
     assert.deepStrictEqual(outcome(fromMailer(body)), [status, "Examplia Labs", "Tester"], body);
   }
 });
+
+test("the company is read from 'considered for' and 'candidate for' the position with it", () => {
+  for (const lead of ["Thank you for being considered for", "You were a strong candidate for"]) {
+    const body = `${lead} the Tester position with Examplia Labs. ${NOT_SENT}`;
+    assert.deepStrictEqual(outcome(fromMailer(body)), ["rejected", "Examplia Labs", "Tester"], body);
+  }
+});
+
+test("a person named after 'interview for the position with' is never sent", () => {
+  const body = "We would like to invite you to an interview for the Tester position with Maria Santos.";
+  for (const [sender, expected] of [
+    ["HR <hr@examplia.example>", ["interviewing", "Examplia", "Tester"]],
+    ["HR <no-reply@us.greenhouse-mail.io>", "no_company"],
+    ["HR <hr@gmail.com>", "no_company"],
+  ]) {
+    const msg = { ...mail("Update", body), from: sender };
+    assert.deepStrictEqual(outcome(msg), expected, sender);
+    assert.doesNotMatch(JSON.stringify(sent(msg)), /Maria|Santos/, sender);
+  }
+});
