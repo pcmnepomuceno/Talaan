@@ -246,8 +246,11 @@ The script uses plain rules, not understanding. These are the known limits.
 **Names and titles**
 
 - A person's name written right after a company or job title, with no punctuation between them, is sent along with it. In a JobStreet email this includes a name that starts the next line if no period follows the company, or a word that starts the next sentence on the same line if the company ends in an abbreviation such as "Inc.".
-- Two names joined by "and" are cut at "and" when the sentence goes on after them, so "Johnson and Johnson will call you" arrives as "Johnson".
-- A job title inside a sentence is not sent when it holds a word such as "with", "about" or "you", because it is probably not a title. Nor is any title with a phone number in it. The suggestion then says "Role not stated", or a confirmation is ignored.
+- Two names joined by "and" are cut at "and" when the sentence goes on after them, so "Johnson and Johnson will call you" arrives as "Johnson". Ordinary words such as "has" or "was" count too: "Your application to Johnson and Johnson has been closed" also gives "Johnson".
+- A job title inside a sentence is not sent when it holds a word such as "with", "about" or "you", because it is probably not a title. Nor is any title with a phone number in it, or with another run of seven or more digits, such as "Engineer - JR0012345" or "Tester 25000-30000". An ID in brackets, or pay after a currency code, is cut off and the title is kept. Without a title, the suggestion says "Role not stated", or a confirmation is ignored.
+- A job title is cut or missed at an abbreviation the script does not know, such as "Admin." or "Tech.": "Admin. Assistant" arrives as "Admin". It knows "Sr.", "Jr.", "Asst.", "Assoc.", "Engr.", "Mgr." and "Exec.".
+- The company is not read from "interview for the Tester position with Examplia Labs", because a person's name often stands there. If nothing else in the email names the company, it is guessed from the sender's web domain, and an invitation sent through a hiring system or a free mail address is skipped. After "applying for", "considered for" or "candidate for" the position "with", the name is read as the company, even if it is a person's.
+- In "your application for X at Y", the company is missed when the title holds a word such as "about" or "you". The word "with" does not hide the company.
 - Job titles and company names are cut at " (", `?`, `;` and `:`. Company names are also cut at " - " and `|`. Long names are shortened.
 - A job title keeps " - " and `|`, so "Engineer - Payments" arrives whole. A location, or a person's name, written after one of them is sent with the title.
 - Job titles keep plain numbers such as "4K" or "25k-30k", even when they are pay. Pay is cut from a title only at a currency sign or code, a comma-grouped number, or wording such as "per month". Company names are also cut at large plain numbers.
@@ -262,7 +265,7 @@ The script uses plain rules, not understanding. These are the known limits.
 - Some sentences that start with a condition ("If", "Should", "Unless", "In case", and "When" or "Once" about the future) are ignored on purpose. So is wording that follows "if", "unless" or "in case" later in a sentence, such as "we will let you know if your application was not successful".
 - A condition that comes after the wording is not noticed: "we would like to invite you to an interview if your profile matches" is read as an invitation.
 - Rejection or invitation wording the rules do not know, such as "you have not been shortlisted" or "we would like to schedule an interview", arrives as a confirmation marked "(check)" or not at all.
-- Mail about a credit card, loan, mortgage, visa, scholarship, admission, insurance or passport application is ignored unless it also has a job word such as "position", "role" or "candidate". Other applications that are not for a job, such as a grant, can still arrive marked "(check)".
+- Mail about a credit card, loan, mortgage, visa, scholarship, admission, insurance or passport application is ignored unless it also has a job word such as "position", "role" or "candidate". This includes a job email that only mentions "a visa application" in passing; the plural, as in "we do not sponsor visa applications", is fine. Other applications that are not for a job, such as a grant, can still arrive marked "(check)".
 - In a reply, the quoted earlier email is not read, and a subject that starts with "Re:" does not count as news. A title that is only in the quoted part arrives as "Role not stated".
 - If an email has both a plain and a formatted version, only the plain one decides whether it is job mail. If the plain one is just a placeholder such as "view this in an HTML client", the email is skipped without a message.
 - An application confirmation with no job title is ignored.
@@ -272,7 +275,9 @@ The script uses plain rules, not understanding. These are the known limits.
 
 - Emails that have only a formatted (HTML) version usually give no job link. Indeed and Kalibrr suggestions never have one.
 - A link is sent only when it is a LinkedIn or JobStreet job page whose address is the site, `jobs/view` or `job`, and the job's number. Every other link is left out, including company careers pages, because an address can hold a personal code. Anything after `?` or `#` is removed.
-- No link is sent when an email links to more than one job outside a list such as "similar jobs", because the right one is not certain. If a LinkedIn rejection has no link of its own, and its only "View job" link is a suggested job without such a heading, that wrong link can still be sent.
+- No link is sent when an email links to more than one job outside a list such as "similar jobs", because the right one is not certain. The same happens when it also links to a careers page, or writes one JobStreet job in two forms, such as with and without a `/` at the end.
+- A job link that comes after wording such as "other roles" or "other positions" is not sent, even when that wording is an ordinary sentence and not the start of a list.
+- If a LinkedIn rejection has no link of its own, and its only "View job" link is a suggested job without such a heading, that wrong link can still be sent.
 - LinkedIn links are always sent in the form `https://www.linkedin.com/jobs/view/<number>/`. An application you saved yourself with another form of the link is matched by company and title instead.
 
 **Missed mail**
