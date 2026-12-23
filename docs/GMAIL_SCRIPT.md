@@ -187,7 +187,7 @@ The log of each run is under **Executions** in Apps Script.
 
 When Gmail itself refused to hand over the email, the line also quotes the first 100 characters of Gmail's error.
 
-After a rate limit or a Gmail server error, the script waits 1, 2 and then 4 seconds before trying that email again. After a rate limit it also reads more slowly for the rest of the run. If the run's time ends while it is waiting, it stops with `time budget` and does not count that email as unreadable.
+The script reads at most about 85 emails a minute, to stay within Gmail's limit, so one run reads a few hundred at most. After a rate limit or a Gmail server error, the script waits 1, 2 and then 4 seconds before trying that email again. If the run's time ends while it is waiting, it stops with `time budget` and does not count that email as unreadable.
 
 **"Stopping: Gmail rate limit." or "Stopping: Gmail server error."** Gmail was still refusing after those three waits. The script stops reading and sends what it did read. After a rate limit it saves where it got to, and the next hour carries on from there; a long first read takes several hours this way. After a server error it saves nothing and reads the same mail again next hour.
 

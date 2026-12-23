@@ -171,7 +171,10 @@ test("talaanDryRun writes nothing anywhere", () => {
 test("the dry run can back off too", () => {
   const w = world({ getErrors: ["User-rate limit exceeded"] });
   w.script.talaanDryRun();
-  assert.deepStrictEqual(w.of("sleep"), [[1000]]);
+  // The backoff, then the usual gap before the next read.
+  const [backoff, gap] = w.of("sleep").flat();
+  assert.deepStrictEqual([w.of("sleep").length, backoff], [2, 1000]);
+  assert.ok(gap > 600 && gap <= 700, `gap ${gap}`); // This test runs on the real clock.
   assert.match(w.logs.join("\n"), /Would post /);
 });
 
@@ -303,6 +306,7 @@ test("talaanDryRunOlder writes nothing anywhere", () => {
     const w = world({ props: SPLIT, getErrors });
     w.script.talaanDryRunOlder();
     const kinds = new Set(w.calls.map(([kind]) => kind));
+    kinds.delete("sleep"); // A retried read waits for the gap between reads.
     assert.deepStrictEqual([...kinds].sort(), ["get", "list", "releaseLock", "tryLock"]);
     assert.deepStrictEqual(w.store, SPLIT);
   }

@@ -678,14 +678,15 @@ test("a rate-limit or server error is retried after 1, 2 and 4 seconds", () => {
   }
 });
 
-test("any other error is retried once, at once", () => {
+test("any other error is retried once, without a backoff", () => {
   const { seen } = faulty(2, 0, "Requested entity was not found.");
-  assert.deepStrictEqual([readsOf(seen, "m0"), seen.sleeps], [2, []]);
+  assert.deepStrictEqual([readsOf(seen, "m0"), seen.sleeps], [2, [700, 700]]);
 });
 
-test("after a rate limit every later read waits 250 ms; a server error does not slow the run", () => {
-  assert.deepStrictEqual(faulty(4, 1, RATE, 1).seen.sleeps, [1000, 250, 250]);
-  assert.deepStrictEqual(faulty(4, 1, "Backend Error", 1).seen.sleeps, [1000]);
+test("reads are 700 ms apart, and a backoff already covers that gap", () => {
+  for (const error of [RATE, "Backend Error"]) {
+    assert.deepStrictEqual(faulty(4, 1, error, 1).seen.sleeps, [700, 1000, 700, 700], error);
+  }
 });
 
 test("time running out during a backoff is a time stop, and the cursor stays before the message", () => {
@@ -701,11 +702,18 @@ test("time running out during a backoff is a time stop, and the cursor stays bef
   assert.equal(summary(first.seen).stopped, "time budget");
 });
 
-test("the 250 ms pause never runs past the reading time", () => {
-  const { seen, store } = faulty(2, 0, RATE, 1, { readMs: 119400 });
-  assert.deepStrictEqual([seen.sleeps, readsOf(seen, "m1")], [[1000], 0]);
-  assert.equal(summary(seen).stopped, "time budget");
-  assert.equal(store.TALAAN_RESUME_BEFORE, cursor(0));
+test("the gap between reads never runs past the reading time", () => {
+  const f = fakes({ messages: many(3) });
+  const get = f.deps.gmail.get;
+  f.deps.gmail.get = (id) => {
+    const message = get(id);
+    if (id === "m0") f.clock.t = NOW + 239500; // Reading must end 240 s in.
+    return message;
+  };
+  runOnce(f.deps);
+  assert.deepStrictEqual([f.seen.sleeps, f.seen.reads], [[], ["m0", "m1"]]);
+  assert.equal(summary(f.seen).stopped, "time budget");
+  assert.equal(f.store.TALAAN_RESUME_BEFORE, cursor(1));
 });
 
 test("only the dry run says where a no_company or no_title skip came from", () => {
@@ -802,4 +810,20 @@ test("repeated runs get past a Gmail quota of 100 reads, without skipping mail",
 test("a rate-limit stop whose post failed saves nothing", () => {
   const { seen } = faulty(5, 2, RATE, Infinity, { replies: [answer(["inbox_full", "inbox_full"])] });
   assert.deepStrictEqual([summary(seen).stopped, seen.writes], ["inbox full", []]);
+});
+
+test("full reads stay under 90 a minute, and the waiting counts against the time budget", () => {
+  const f = fakes({ messages: many(500) });
+  const get = f.deps.gmail.get;
+  const at = [];
+  f.deps.gmail.get = (id) => {
+    at.push(f.clock.t);
+    return get(id);
+  };
+  runOnce(f.deps);
+  const busiest = Math.max(...at.map((t) => at.filter((u) => u >= t && u < t + 60000).length));
+  assert.ok(busiest < 90, `${busiest} reads in a minute`);
+  assert.ok(at.at(-1) < NOW + 240000, "no read after the reading time");
+  assert.equal(summary(f.seen).stopped, "time budget");
+  assert.ok(f.store.TALAAN_RESUME_BEFORE);
 });

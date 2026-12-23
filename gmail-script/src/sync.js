@@ -131,7 +131,8 @@ var RATE_LIMIT = /rate.?limit|quota|too many (?:concurrent )?requests|too many t
 // Gmail errors worth waiting for.
 var SERVER_ERROR = /backend error|server error|internal error|service (?:is )?(?:currently )?unavailable|\b5\d\d\b/i;
 var BACKOFF_MS = [1000, 2000, 4000];
-var PACE_MS = 250; // Between reads, once Gmail has rate-limited this run.
+// Between full reads: Gmail allows 6,000 quota units a minute and one costs 60, so stay under 90.
+var READ_GAP_MS = 700;
 
 function errorText(error) {
   return String((error && error.message) || error);
@@ -287,7 +288,7 @@ function syncMail(deps, dryRun, older) {
   var halted = null; // The stop reason when Gmail keeps refusing.
   var oldest = null; // The oldest message read, for the resume cursor.
   var format = "none"; // How body.data arrived: the type only, for the summary.
-  var paced = false;
+  var lastRead = null;
   var otherSenders = {}; // Dry run: not_job mail by sender domain.
 
   // Sleeps only if reading time is left afterwards; otherwise the run is late.
@@ -337,6 +338,9 @@ function syncMail(deps, dryRun, older) {
   // limit or server error from Gmail is instead retried after each backoff; if the time runs out
   // first, the message is left for the next run. If it outlasts them all, the run halts.
   function take(id, waited, retried) {
+    var gap = lastRead === null ? 0 : lastRead + READ_GAP_MS - deps.now();
+    if (gap > 0 && !pause(gap)) return;
+    lastRead = deps.now();
     var raw = null;
     var fetched = false;
     try {
@@ -353,7 +357,6 @@ function syncMail(deps, dryRun, older) {
     } catch (e) {
       var text = fetched ? "" : errorText(e);
       var limited = RATE_LIMIT.test(text);
-      if (limited) paced = true;
       var temporary = limited || SERVER_ERROR.test(text);
       if (temporary && waited < BACKOFF_MS.length) {
         if (pause(BACKOFF_MS[waited])) take(id, waited + 1, retried);
@@ -387,7 +390,6 @@ function syncMail(deps, dryRun, older) {
         late = true;
         break;
       }
-      if (paced && !pause(PACE_MS)) break;
       take(page.ids[i], 0);
       if (pending.length === BATCH) stop = send();
       if (halted || outage()) {
