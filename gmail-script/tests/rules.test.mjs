@@ -946,3 +946,46 @@ test("a title that is only in the quoted mail is not sent, from the HTML either"
   const msg = { ...mail("Re: Your application", `${text}> ${THANKS}`), html: `<p>${NOT_SENT}</p><p>On Monday HR wrote:</p><p>${THANKS}</p>` };
   assert.deepStrictEqual(outcome(msg), ["rejected", "Examplia Labs", "Role not stated"]);
 });
+
+const MOVED_ON = "We have decided to move forward with other candidates.";
+const fromMailer = (body) => ({ ...mail("Update", body), from: "HR <hr@mailer.example>" });
+const APPLIED_TO = "Thank you for applying to Examplia Labs.";
+
+test("no sentence, person or phone number is sent as a title or company", () => {
+  const untitled = ["rejected", "Mailer", "Role not stated"];
+  const tester = ["applied", "Examplia Labs", "Tester"];
+  for (const [body, expected] of [
+    [`Thank you for the time you spent with Maria Santos discussing the Tester role. ${MOVED_ON}`, untitled],
+    ["Thank you for your application to Examplia Labs. Maria Santos will call you at 0917 555 0100.", "no_title"],
+    ["Thank you for applying for the Tester position at Examplia Labs and Maria Santos will call you.", tester],
+    [`${APPLIED_TO}\nPosition: Tester. Maria Santos will call you at 0917 555 0100.`, tester],
+    [`${APPLIED_TO}\nPosition: Tester 0917 555 0100`, "no_title"],
+    [`${APPLIED_TO}\nPosition: Tester 0917.555.0100`, "no_title"],
+    [`Thank you for discussing the Tester role with Maria Santos. ${MOVED_ON}`, untitled],
+    [`Thank you for the chat with Maria Santos about the Tester role. ${MOVED_ON}`, untitled],
+    [`We will not take you to the next stage of the Tester role. ${MOVED_ON}`, untitled],
+    ["Thank you for applying for the Tester position at Examplia Labs 0917-555-0100.", tester],
+  ]) {
+    assert.deepStrictEqual(outcome(fromMailer(body)), expected, body);
+  }
+});
+
+test("real titles and companies survive those limits", () => {
+  const position = (title, tail = "at Examplia Labs") => `Thank you for applying for the ${title} position ${tail}.`;
+  for (const [body, company, title] of [
+    [position("Tester", "with Examplia Labs"), "Examplia Labs", "Tester"],
+    [position("Tester", "at Smith and Co"), "Smith and Co", "Tester"],
+    [position("Tester", "at Johnson and Johnson"), "Johnson and Johnson", "Tester"],
+    [position("Tester", "at Smith and Co in Sample City"), "Smith and Co", "Tester"],
+    [position("Tester", "at Bank of the Philippine Islands"), "Bank of the Philippine Islands", "Tester"],
+    [position("Sr. Engineer"), "Examplia Labs", "Sr. Engineer"],
+    [position("Head of the Tax Team"), "Examplia Labs", "Head of the Tax Team"],
+    [`${APPLIED_TO}\nPosition: Sr. Engineer`, "Examplia Labs", "Sr. Engineer"],
+    [`${APPLIED_TO}\nPosition: 2026-2027 Graduate Program`, "Examplia Labs", "2026-2027 Graduate Program"],
+    [`${APPLIED_TO}\nPosition: Engineer with German`, "Examplia Labs", "Engineer with German"],
+  ]) {
+    assert.deepStrictEqual(outcome(fromMailer(body)), ["applied", company, title], body);
+  }
+  const interest = `Thank you for your interest in the Tester position with Examplia Labs. ${NOT_SENT}`;
+  assert.equal(outcome(fromMailer(interest))[1], "Examplia Labs");
+});

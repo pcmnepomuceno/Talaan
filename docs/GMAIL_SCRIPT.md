@@ -242,6 +242,8 @@ The script uses plain rules, not understanding. These are the known limits.
 **Names and titles**
 
 - A person's name written right after a company or job title, with no punctuation between them, is sent along with it. In a JobStreet email this includes a name that starts the next line if no period follows the company, or a word that starts the next sentence on the same line if the company ends in an abbreviation such as "Inc.".
+- Two names joined by "and" are cut at "and" when the sentence goes on after them, so "Johnson and Johnson will call you" arrives as "Johnson".
+- A job title inside a sentence is not sent when it holds a word such as "with", "about" or "you", because it is probably not a title. Nor is any title with a phone number in it. The suggestion then says "Role not stated", or a confirmation is ignored.
 - Job titles and company names are cut at " (", `?`, `;` and `:`. Company names are also cut at " - " and `|`. Long names are shortened.
 - A job title keeps " - " and `|`, so "Engineer - Payments" arrives whole. A location, or a person's name, written after one of them is sent with the title.
 - Job titles keep plain numbers such as "4K" or "25k-30k", even when they are pay. Pay is cut from a title only at a currency sign or code, a comma-grouped number, or wording such as "per month". Company names are also cut at large plain numbers.

@@ -48,17 +48,25 @@ var PHRASES = {
 var END = "(?=(?<!\\bRs)\\.\\s|\\.$|,(?!\\d{3})|[!|\\n]|$)";
 var NOT_A_NAME = "(?!(?:the|our|this|a|an|your)\\b)";
 
+// A sentence ends at ". ", but not after "Sr." and the like.
+var STOP = "(?<!\\b(?:Sr|Jr|Asst|Assoc|Engr|Mgr|Exec|Rs|Inc|Corp|Co|Ltd))[.!?]\\s";
+// One character of a title inside a sentence: never past its end, nor over a word no title holds.
+var IN_TITLE = "(?:(?!" + STOP + "|\\b(?:you|your|we|our|this|that|will|with|about|(?<!\\bof )the|(?:stage|step|round|phase) of)\\b).)";
+
 var GENERIC_EXTRACT = {
   company: [
-    new RegExp("\\b(?:position|role|opening) (?:at|with) " + NOT_A_NAME + "(.+?)" + END, "im"),
+    new RegExp("\\b(?:position|role|opening) at " + NOT_A_NAME + "(.+?)" + END, "im"),
+    // "with" may lead to a person ("discuss the role with ..."), so only right after applying.
+    new RegExp("\\b(?:(?:applying|applied|application) (?:for|to)|interest(?:ed)? in) (?:(?:the|our|an?) )?" +
+      IN_TITLE + "{2,100}? (?:position|role|opening) with " + NOT_A_NAME + "(.+?)" + END, "im"),
     new RegExp("^company:[ \\t]*\\n?[ \\t]*(.+?)$", "im"),
-    new RegExp("\\bapplication (?:for|to) " + NOT_A_NAME + ".{2,100}? at " + NOT_A_NAME + "(.+?)" + END, "im"),
+    new RegExp("\\bapplication (?:for|to) " + NOT_A_NAME + IN_TITLE + "{2,100}? at " + NOT_A_NAME + "(.+?)" + END, "im"),
     new RegExp("\\b(?:applying|application) (?:to|at|with) " + NOT_A_NAME + "(.+?)" + END, "im"),
   ],
   title: [
-    /\b(?:for|to) (?:the|our) ((?:(?! (?:for|to) ).){2,100}?) (?:position|role|opening)\b/i,
-    /^(?:position|role|job title):[ \t]*\n?[ \t]*(.+)$/im,
-    new RegExp("\\bapplication (?:for|to) " + NOT_A_NAME + "(.{2,100}?) at ", "i"),
+    new RegExp("\\b(?:for|to) (?:the|our) ((?:(?! (?:for|to) )" + IN_TITLE + "){2,100}?) (?:position|role|opening)\\b", "i"),
+    new RegExp("^(?:position|role|job title):[ \\t]*\\n?[ \\t]*((?:(?!" + STOP + ").)+)", "im"),
+    new RegExp("\\bapplication (?:for|to) " + NOT_A_NAME + "(" + IN_TITLE + "{2,100}?) at ", "i"),
   ],
 };
 
@@ -285,11 +293,16 @@ var TITLE_CUT = /[?;:\n]| \(|[$₱€£]|\b(?:PHP|USD) ?\d{2}/;
 // What a cut can leave at the end: "Engineer |", "Engineer -" or the "*" of "*Engineer*".
 var TRAILING = /(?:\s+[-–—\/|]|\s*[*_]|[|.,!])+$/;
 
+// Seven digits or more, spaced or not, but not two years ("2026-2027").
+var PHONE = /\+?(?!\b20\d\d ?[-–] ?20\d\d\b)(?<!\d[ -]?)\d(?:[ ().-]*\d){6,}/;
+
 // A capture often runs on into a sentence, a recruiter or an address. A company is the leading run
 // of name-like words; a title is often sentence case, so it only gets the cuts and the cap.
 // ponytail: an all-lowercase brand is dropped; loosen it when a real email shows the need.
 function cleanName(value, maxWords, capitalised) {
   if (/@|:\/\//.test(value)) return "";
+  if (capitalised) value = value.split(PHONE)[0];
+  else if (PHONE.test(value)) return "";
   var cut = value.split(capitalised ? MONEY : TITLE_PAY)[0].split(capitalised ? COMPANY_CUT : TITLE_CUT)[0];
   var words = cut.trim().replace(/^[*_]+/, "").split(/\s+/);
   var kept = HIDDEN_EMPLOYER.test(words.join(" ")) ? 2 : 0; // Words that need no capital.
@@ -299,6 +312,11 @@ function cleanName(value, maxWords, capitalised) {
     if (capitalised && end >= kept && !/[\p{Lu}\p{N}]/u.test(word) && CONNECTORS.indexOf(word) < 0) break;
     end++;
   }
+  // "Examplia Labs and Maria Santos will call": the name ran on into another sentence. A place or
+  // purpose after it ("Smith and Co in ...") is no such sign.
+  var and = words.indexOf("and");
+  var ranOn = end < words.length && end < maxWords && !/^(?:in|on|as|via|through|based)$/.test(words[end]);
+  if (capitalised && ranOn && and > 0 && and < end) end = and;
   while (end && CONNECTORS.indexOf(words[end - 1]) >= 0) end--;
   var name = words.slice(0, end).join(" ").replace(capitalised ? /[.,!*_]+$/ : TRAILING, "");
   var filler = name.toLowerCase().split(" ").every(function (w) {
