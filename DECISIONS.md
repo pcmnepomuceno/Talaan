@@ -956,3 +956,33 @@
 - **A different job URL is not a signal:** it is not used to rule a near match out, because the same posting has different URLs on different boards.
 - **Frontend:** an accept that created an application reloads the pending list, so the other cards get the flag. Known limit: a card whose decision is in flight can briefly come back and then get a 409, which removes it with a banner, and the reload's `pending_count` can also leave the badge one too high until the next refresh.
 - **`lower()` is not exactly Postgres `lower()`:** they agree for nearly all text, except Greek final sigma and Turkish dotted I (Python lowercases 'ΟΔΟΣ' to 'οδος' and 'İ' to 'i̇'); such a pair is then neither tracked nor flagged exact, which is the same gap as before for those letters.
+
+---
+
+# Decision: The Gmail script's access, memory and handling of unreadable mail
+- **Date:** 2026-12-08
+- **Access:** the script uses the Advanced Gmail service with `gmail.modify`, plus `script.external_request` and `script.scriptapp`. `GmailApp` needs the full `mail.google.com` scope, which also allows permanent deletion. `gmail.modify` can still send mail, so a test fails if the built file contains a call that sends, deletes, forwards or trashes.
+- **Three script properties** besides the token: `TALAAN_LAST_COMPLETE` (when the last finished pass started), `TALAAN_RESUME_BEFORE` (where a split pass continues) and `TALAAN_CHAIN_STARTED` (when that pass began). They are window bookkeeping, not a list of processed mail: the server's `source_key` dedupe handles repeats.
+- **No notes field:** `rule_label` and `from_domain` carry the context, so no migration and no free text that could hold mail content.
+- **Labels are guesses, not the processed marker:** they show what a rule thought and are added after Talaan has the suggestion. The script never searches by label, so a later email in a labelled thread is still read.
+- **Unreadable messages:** a message is read twice, then skipped and counted. A rate limit or server error from Gmail is retried after 1, 2 and 4 seconds instead; if it persists, the run stops, posts what it read and changes no property, so the next run reads that message again. The resume cursor of a split pass goes before a message that was fetched but could not be decoded; a message whose fetch failed has no date, so it is passed once something older is read.
+- **Outage:** once at least 8 reads have been tried, more than a quarter of them failing is an outage: reading stops, no property changes and the run is not marked complete. The same applies, however few reads there were, when none of them succeeded. What was read is still posted.
+- **First backfill:** a run that reaches the end with a failed read (and no outage, with at least one message read) is not marked complete and starts the 30 days again.
+- **"Role not stated":** such a card is sent without `job_url`, so no URL match can attach it and the inbox shows the application picker.
+- **401 or 403:** the run throws instead of logging, so Apps Script sends its failure email and the owner learns that the token needs replacing.
+- **Accepted:** a message that cannot be read can be lost, for example when the cursor of a split pass has moved beyond it and a later part finishes.
+- **Accepted:** a split pass can stall. If none of the messages a run lists can be read (for example the only remaining one), or if at least 8 are tried and more than a quarter keep failing, the run is not complete and the cursor stays, so newer mail waits until those messages are too old to be searched: up to about 60 days, or until they are 30 days old during the first backfill.
+- **Accepted:** a message that meets a rate limit or server error on every run blocks the older mail until it leaves the search window; unread older mail leaves first and is never read.
+- **Rejected:** holding the cursor on every failed read (one bad message stalled the whole backfill), and a fourth property listing failed messages.
+
+---
+
+# Decision: The Gmail script skips one email that keeps meeting a server error
+- **Date:** 2026-12-23
+- **Changes:** the 2026-12-08 decision, where one such email stopped every run and blocked the older mail.
+- **Decision:** after the retries (1, 2 and 4 seconds), the first email in a run that still meets a Gmail server error is skipped and its message ID is logged. A second one in the same run halts it as before: what was read is posted and no property changes.
+- **Why:** one failing email says something about that email, two say something about Gmail. Blocking lost all the unread older mail; skipping risks only the one email.
+- **It does not hold the run back:** the skip is counted as `server_error`, not `read_error`, so it does not count towards an outage, and a run can complete even when it is the first backfill or when that email was the only one. Later runs read it again while it is in their window (at least 3 days). Other unreadable mail still restarts the first backfill.
+- **Rate limits are unchanged:** they apply to the whole account, and the run saves its cursor and resumes, so skipping would only lose a good email.
+- **Accepted:** a skipped email older than the next window is lost. Two emails that both always meet a server error still block the older mail until one leaves the search window.
+- **Rejected:** restarting the 30 days for a skipped email (a permanent failure would keep the first backfill from ever completing until the email was 30 days old).

@@ -107,6 +107,16 @@ async function make(token = SECRET) {
 }
 
 describe("section", () => {
+  it("links to the Gmail script guide, in a new tab, inside the tokens section", async () => {
+    mount();
+    const link = await screen.findByRole("link", { name: /^Set up the Gmail script/ });
+    expect(link.textContent).toBe("Set up the Gmail script (opens in a new tab)");
+    expect(link.getAttribute("href")).toBe("https://github.com/pcmnepomuceno/Talaan/blob/main/docs/GMAIL_SCRIPT.md");
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(sectionHeading().parentElement?.contains(link)).toBe(true);
+  });
+
   it("sits above Export my data with a plain explanation", async () => {
     await open();
     const heading = screen.getByRole("heading", { name: "Access tokens" });

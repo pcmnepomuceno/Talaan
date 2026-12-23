@@ -63,6 +63,7 @@ jobs:
     outputs:
       frontend: ${{ steps.filter.outputs.frontend }}
       extension: ${{ steps.filter_extension.outputs.extension }}
+      gmail-script: ${{ steps.filter_gmail_script.outputs.gmail-script }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -95,6 +96,19 @@ jobs:
             echo "extension=true" >> "$GITHUB_OUTPUT"
           else
             echo "extension=false" >> "$GITHUB_OUTPUT"
+          fi
+      - id: filter_gmail_script
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          # Push to main: always run. Pull request: run only if gmail-script/ or this workflow changed vs the base.
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "gmail-script=true" >> "$GITHUB_OUTPUT"
+          elif git diff --name-only "$BASE_SHA"...HEAD | grep -qE '^(gmail-script/|\.github/workflows/ci\.yml$)'; then
+            echo "gmail-script=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "gmail-script=false" >> "$GITHUB_OUTPUT"
           fi
 
   frontend:
@@ -140,5 +154,22 @@ jobs:
           cache: npm
           cache-dependency-path: extension/package-lock.json
       - run: npm ci
+      - name: Test
+        run: npm test
+
+  gmail-script:
+    needs: changes
+    if: needs.changes.outputs.gmail-script == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: gmail-script
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.21"
+      # No dependencies, so there is nothing to install.
       - name: Test
         run: npm test
