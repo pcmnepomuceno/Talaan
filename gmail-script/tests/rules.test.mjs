@@ -35,7 +35,7 @@ const applied = { type: "new_application", proposedStatus: "applied", ...generic
 test("generic confirmation needs review", () =>
   check(f.genericConfirmation, {
     ...applied,
-    jobUrl: "https://examplia.example/careers/backend-developer",
+    jobUrl: "https://ph.jobstreet.com/job/1000073",
   }, RULES));
 
 test("rejection is not a confirmation", () => {
@@ -245,13 +245,6 @@ test("a leading job board word is not a company", () => {
 const link = (msg, url, rules) =>
   classify({ ...msg, body: `${msg.body}\nSee ${url}.` }, rules).jobUrl;
 
-test("a job link is sent without credentials, query or fragment", () => {
-  const url = "https://user:pw@examplia.example:8443/jobs/42?utm=x&token=abc#apply";
-  assert.equal(link(f.rejection, url, RULES), "https://examplia.example:8443/jobs/42");
-  const tracker = "https://click.example/r?to=https://examplia.example/jobs/7";
-  assert.equal(link(f.rejection, tracker, RULES), "https://examplia.example/jobs/7");
-});
-
 test("only a rule with its own link pattern keeps jk", () => {
   const keeps = all.map((r) =>
     r.id === "indeed-applied" ? { ...r, extract: { ...r.extract, link: INDEED_LINK } } : r,
@@ -264,10 +257,7 @@ test("only a rule with its own link pattern keeps jk", () => {
   const generic = { ...f.genericConfirmation, from: f.indeed.from, body:
     "Thank you for applying for the Tester position at Examplia Labs." };
   assert.equal(link(generic, viewjob, RULES), undefined);
-  assert.equal(
-    link(generic, "https://ph.indeed.com/jobs/9?jk=abc123", RULES),
-    "https://ph.indeed.com/jobs/9",
-  );
+  assert.equal(link(generic, "https://ph.indeed.com/jobs/9?jk=abc123", RULES), undefined);
 });
 
 const said = (body) => mail("Your application to Examplia Labs", body);
@@ -304,36 +294,6 @@ test("two jobs behind one tracker never share a job_url", () => {
   }
 });
 
-test("only a link that names one job is sent", () => {
-  for (const url of [
-    "https://examplia.example/jobs/search?id=1",
-    "https://examplia.example/en/careers/apply",
-    "https://examplia.example/careers/view/",
-    "https://links.examplia.example/jobs/42",
-    "https://email7.examplia.example/jobs/42",
-    "https://trk.examplia.example/jobs/42",
-    "https://u9.ct.sendgrid.net/jobs/42",
-    "https://x.us1.list-manage.com/jobs/42",
-    "https://mandrillapp.com/jobs/42",
-    "https://d1.na1.hubspotlinks.com/jobs/42",
-    "https://abc.r.us-east-1.awstrack.me/jobs/42",
-    "https://mailchi.mp/jobs/42",
-    "https://examplia.example/ls/click/jobs/42",
-    "https://examplia.example/wf/click/jobs/42",
-    "https://examplia.example/jobs/redirect/42",
-    "https://examplia.example/track/jobs/42",
-  ]) {
-    assert.equal(link(f.rejection, url, RULES), undefined, url);
-  }
-  for (const url of [
-    "https://www.linkedin.com/comm/jobs/view/4012345678",
-    "https://examplia.example/jobs/backend-developer",
-    "https://clickworks.example/careers/42",
-  ]) {
-    assert.equal(link(f.rejection, `${url}?tracking=abc`, RULES), url);
-  }
-});
-
 test("when and once are conditions only when they look ahead", () => {
   for (const [body, proposedStatus] of [
     ["When we reviewed your application, we decided to move forward with other candidates.", "rejected"],
@@ -355,7 +315,7 @@ test("when and once are conditions only when they look ahead", () => {
 });
 
 test("a title of filler words is no title", () => {
-  const url = "https://examplia.example/jobs/42";
+  const url = "https://ph.jobstreet.com/job/1000042";
   for (const title of ["open", "a", "this position", "The Open Role", "job opportunity", "vacancy."]) {
     const body = `Position: ${title}\n${url}`;
     const subject = "Thank you for applying to Examplia Labs";
@@ -848,4 +808,31 @@ test("* and _ formatting around a title or company is stripped", () => {
     assert.deepStrictEqual([item?.company, item?.job_title], ["Samplecorp", "Backend Developer"], title);
   }
   assert.equal(read("Samplecorp", "snake_case Engineer").job_title, "snake_case Engineer");
+});
+
+test("only a known clean job page is sent as a link", () => {
+  const linked = (url) =>
+    classify({ ...f.rejection, body: `${f.rejection.body}\nSee ${url}.` }, RULES).jobUrl;
+  const token = "aB3dEf9GhIjK2lMnOpQr";
+  for (const url of [
+    `https://careers.examplia.example/jobs/status/${token}`,
+    `https://examplia.example/careers/unsubscribe/${token}`,
+    `https://examplia.example/jobs/42`,
+    `https://www.linkedin.com/jobs/view/1000001/${token}`,
+    `https://www.linkedin.com/jobs/view/${token}`,
+    `https://linkedin.com.examplia.example/jobs/view/1000001`,
+    `https://user:${token}@www.linkedin.com/jobs/view/1000001`,
+    `https://ph.jobstreet.com/job/1000005/apply/${token}`,
+    `https://${token}.jobstreet.com/job/1000005`,
+  ]) {
+    assert.equal(linked(url), undefined, url);
+  }
+  for (const [url, sentUrl] of [
+    [`https://www.linkedin.com/jobs/view/1000001/?trk=${token}`, "https://www.linkedin.com/jobs/view/1000001/"],
+    ["https://www.linkedin.com/comm/jobs/view/1000001", "https://www.linkedin.com/comm/jobs/view/1000001"],
+    [`https://ph.jobstreet.com/job/1000005#${token}`, "https://ph.jobstreet.com/job/1000005"],
+    ["https://www.jobstreet.com.ph/job/1000005", "https://www.jobstreet.com.ph/job/1000005"],
+  ]) {
+    assert.equal(linked(url), sentUrl, url);
+  }
 });

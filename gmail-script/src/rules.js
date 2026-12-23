@@ -332,34 +332,28 @@ function domainCompany(domain) {
   return name[0].toUpperCase() + name.slice(1);
 }
 
-// A link names one job only if its path does: not a menu or search page, and not a click tracker,
-// whose real target is in the query we drop (every job would share one address).
-var GENERIC_SEGMENT =
-  /^(?:jobs?|careers?|view|viewjob|apply|search|click|openings?|positions?|vacanc(?:y|ies)|comm|[a-z]{2}(?:-[a-z]{2})?)$/i;
-var TRACKER_HOST =
-  /^(?:clicks?|links?|email|track|trk|url)\d*\.|(?:^|\.)(?:sendgrid\.net|list-manage\.com|mandrillapp\.com|awstrack\.me|mailchi\.mp|rsgsv\.net)(?::\d+)?$|hubspotlinks/i;
-var TRACKER_PATH = /\/(?:ls\/click|wf\/click|clicks?|track(?:ing)?|redirect|redir)(?:\/|$)/i;
+// The only links sent: job pages whose whole address is known. A path can hold a personal token,
+// so any other link is left out, and so are queries, fragments and credentials.
+var JOB_PAGES = [
+  /^https?:\/\/(?:www\.|[a-z]{2}\.)?linkedin\.com\/(?:comm\/)?jobs\/view\/\d+\/?(?=[?#]|$)/i,
+  /^https?:\/\/(?:www\.|[a-z]{2}\.)?jobstreet\.com(?:\.[a-z]{2})?\/job\/\d+\/?(?=[?#]|$)/i,
+];
 
-function namesOneJob(host, path) {
-  if (TRACKER_HOST.test(host) || TRACKER_PATH.test(path)) return false;
-  var segments = path.split("/").filter(Boolean);
-  var generic = segments.every(function (s) {
-    return GENERIC_SEGMENT.test(s);
-  });
-  return !generic && (segments.length > 1 || /\d/.test(segments[0]));
-}
-
-// Scheme, host and path only: queries, fragments and credentials can carry personal tokens.
-// The one exception is the jk of a link that the matched rule's own pattern found.
+// The first link to a job or careers page, if it is one of those. The one link that keeps a query is
+// the jk of an Indeed link that the matched rule's own pattern found.
 function jobLink(body, own) {
   var found = own && own.exec(body);
-  var jk = found ? "?jk=" + /[?&]jk=(\w+)$/i.exec(found[0])[1] : "";
-  found = found || /\bhttps?:\/\/[^\s<>"')?#]*\/(?:jobs?|careers?)\/[^\s<>"')]+/i.exec(body);
-  if (!found) return undefined;
-  var parts = /^(https?:\/\/)(?:[^\/?#]*@)?([^\/?#]*)([^?#]*)/i.exec(found[0]);
-  var path = parts[3].replace(/[.,;:!?]+$/, "");
-  if (!jk && !namesOneJob(parts[2], path)) return undefined;
-  return parts[1] + parts[2] + path + jk;
+  if (found) {
+    var parts = /^(https?:\/\/)(?:[^\/?#]*@)?([^\/?#]*)/i.exec(found[0]);
+    return parts[1] + parts[2] + "/viewjob?jk=" + /[?&]jk=(\w+)$/i.exec(found[0])[1];
+  }
+  var link = /\bhttps?:\/\/[^\s<>"')?#]*\/(?:jobs?|careers?)\/[^\s<>"')]+/i.exec(body);
+  if (!link) return undefined;
+  var url = link[0].replace(/[.,;:!?]+$/, "");
+  var page = JOB_PAGES.map(function (pattern) {
+    return pattern.exec(url);
+  }).find(Boolean);
+  return page ? page[0] : undefined;
 }
 
 // A staffing agency's advert: company, role and pay as fields, and a button to apply.

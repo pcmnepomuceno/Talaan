@@ -13,7 +13,7 @@ const WHITELIST = [
 
 test("Role not stated is sent without job_url", () => {
   const match = classify(f.untitledRejection);
-  assert.equal(match.jobUrl, "https://examplia.example/jobs/42");
+  assert.equal(match.jobUrl, "https://ph.jobstreet.com/job/1000042");
   const sent = item(f.untitledRejection, match);
   assert.equal("job_url" in sent, false);
   assert.equal(sent.job_title, "Role not stated");
@@ -26,7 +26,7 @@ test("whitelist: exactly these fields", () => {
     job_title: "Backend Developer",
     proposed_status: "applied",
     event_date: "2026-03-02",
-    job_url: "https://examplia.example/careers/backend-developer",
+    job_url: "https://ph.jobstreet.com/job/1000073",
     source: "gmail_script",
     source_key: `gmail:${f.genericConfirmation.id}:generic-applied`,
     rule_label: "Application confirmation (check)",

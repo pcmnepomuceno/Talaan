@@ -30,7 +30,7 @@ One suggestion per matching email, with only these fields:
 | `job_title` | The job title, or "Role not stated" |
 | `proposed_status` | Applied, screening, interviewing or rejected |
 | `event_date` | The date of the email, in Manila time |
-| `job_url` | A link to the job, when the email has a usable one |
+| `job_url` | A link to the job, only when it is a LinkedIn or JobStreet job page |
 | `source` | Always `gmail_script` |
 | `source_key` | Gmail's ID for the email plus the name of the rule that matched, so the same email is not added twice |
 | `rule_label` | Which kind of email it looked like, with "(check)" when you should look closely |
@@ -260,8 +260,7 @@ The script uses plain rules, not understanding. These are the known limits.
 **Job links**
 
 - Emails that have only a formatted (HTML) version usually give no job link. Indeed and Kalibrr suggestions never have one.
-- Parts of a link after `?` and `#` are removed. A personal code written inside the main part of the link is still sent.
-- Sites that identify the job only after the `?` lose their link, or several jobs end up with the same link.
+- A link is sent only when it is a LinkedIn or JobStreet job page whose address is the site, `jobs/view` or `job`, and the job's number. Every other link is left out, including company careers pages, because an address can hold a personal code. Anything after `?` or `#` is removed.
 
 **Missed mail**
 

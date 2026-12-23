@@ -70,7 +70,7 @@ export const genericConfirmation = msg(
   CAREERS,
   "Thank you for applying",
   "Thank you for applying for the Backend Developer position at Examplia Labs.",
-  "See https://examplia.example/careers/backend-developer.",
+  "See https://ph.jobstreet.com/job/1000073.",
 );
 export const politeConfirmation = msg(
   CAREERS,
@@ -102,7 +102,7 @@ export const untitledRejection = msg(
   CAREERS,
   "Your application to Examplia Labs",
   "Your application was not successful.",
-  "https://examplia.example/jobs/42",
+  "https://ph.jobstreet.com/job/1000042",
 );
 export const untitledInterview = msg(
   CAREERS,
