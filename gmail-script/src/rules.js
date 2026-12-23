@@ -244,7 +244,8 @@ function matches(r, msg, domain) {
       });
     });
   }
-  return hit(r.subject, msg.subject) || hit(r.body, msg.body);
+  // A reply keeps the subject of the mail it answers.
+  return (!REPLY.test(msg.subject) && hit(r.subject, msg.subject)) || hit(r.body, msg.body);
 }
 
 var CONNECTORS = ["and", "of", "the", "&", "de", "ng", "sa", "for", "-"];
@@ -379,6 +380,28 @@ var PITCH = [
   /\bcomplete your application\b/i,
 ];
 
+var REPLY = /^\s*(?:re|aw|sv)\s*:/i;
+var WROTE = /^[ \t]*On\b[^\n]{0,200}(?:\n[^\n]{0,200}){0,2}\bwrote:[ \t]*$/im;
+var ORIGINAL = /^[ \t]*-{2,}[ \t]*Original Message[ \t]*-{2,}/im;
+var HEADERS = /^[ \t]*\*?From:.*\n[ \t]*\*?(?:Sent|Date):/im;
+
+// The body without the mail it answers: that event already has its card. A forwarded mail is kept,
+// because it is the news itself.
+function unquoted(subject, body) {
+  var text = body.replace(/\r\n/g, "\n");
+  var reply = REPLY.test(subject);
+  var wrote = WROTE.exec(text);
+  if (!reply && !wrote && !ORIGINAL.test(text)) return body;
+  // Quoted with ">": only those lines go, so an answer written below them stays.
+  if (wrote && /^\s*>/.test(text.slice(wrote.index + wrote[0].length))) text = text.replace(wrote[0], "");
+  text = text.replace(/^[ \t]*>.*$/gm, "");
+  [WROTE, ORIGINAL].concat(reply ? HEADERS : []).forEach(function (start) {
+    var at = text.search(start);
+    if (at >= 0) text = text.slice(0, at);
+  });
+  return text;
+}
+
 // Banks, embassies and schools take applications too. ponytail: a list, so a kind that is not on it
 // still makes a "(check)" card; add it when a real email shows the need.
 var OTHER_THING = "(?:credit cards?|(?:\\w+ )?loans?|mortgages?|visas?|scholarships?|admissions?|insurance|passports?)";
@@ -399,6 +422,7 @@ function classify(msg, rules) {
     return subject.indexOf(phrase) >= 0;
   });
   if (notice && inDomains(domain, PLATFORM_DOMAINS.jobstreet)) return null;
+  msg = Object.assign({}, msg, { body: unquoted(msg.subject, msg.body) });
   function rank(r) {
     return KINDS.indexOf(r.proposedStatus) * 2 + (r.platform ? 0 : 1);
   }
@@ -428,7 +452,7 @@ function classify(msg, rules) {
   function read(patterns, maxWords, capitalised) {
     var found = firstCapture(patterns, { subject: msg.subject, body: body }, maxWords, capitalised);
     if (found || !msg.html) return found;
-    if (formatted === undefined) formatted = scope(htmlToText(msg.html));
+    if (formatted === undefined) formatted = scope(unquoted(msg.subject, htmlToText(msg.html)));
     return firstCapture(patterns, { subject: msg.subject, body: formatted }, maxWords, capitalised);
   }
   var company = read(r.extract.company, 8, true);

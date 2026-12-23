@@ -256,6 +256,7 @@ The script uses plain rules, not understanding. These are the known limits.
 - A condition that comes after the wording is not noticed: "we would like to invite you to an interview if your profile matches" is read as an invitation.
 - Rejection or invitation wording the rules do not know, such as "you have not been shortlisted" or "we would like to schedule an interview", arrives as a confirmation marked "(check)" or not at all.
 - Mail about a credit card, loan, mortgage, visa, scholarship, admission, insurance or passport application is ignored unless it also has a job word such as "position", "role" or "candidate". Other applications that are not for a job, such as a grant, can still arrive marked "(check)".
+- In a reply, the quoted earlier email is not read, and a subject that starts with "Re:" does not count as news. A title that is only in the quoted part arrives as "Role not stated".
 - An application confirmation with no job title is ignored.
 - The job site rules were each written from one example email. If a site words or lays out its email differently, the email can be missed without any message.
 

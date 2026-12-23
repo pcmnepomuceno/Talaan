@@ -909,3 +909,40 @@ test("a job at a bank or a school is still a job", () => {
     assert.deepStrictEqual(outcome(mail(subject, body)), ["rejected", company, title], subject);
   }
 });
+
+const INVITED = "We would like to invite you to an interview for the Tester position at Examplia Labs.";
+const WROTE_LINE = "On Mon, Mar 2, 2026 at 3:00 PM HR <hr@examplia.example> wrote:";
+
+test("an event that is only quoted in a reply is not sent again", () => {
+  for (const [subject, body] of [
+    ["Re: Your application", `Yes, 3pm works.\n\n${WROTE_LINE}\n> ${INVITED}`],
+    ["Your application", `Yes, 3pm works.\n\n${WROTE_LINE}\n\n${INVITED}`],
+    ["Re: Your application", `Yes, 3pm works.\r\n\r\n${WROTE_LINE.replace("HR ", "HR\r\n")}\r\n\r\n> ${INVITED}`],
+    ["RE: Your application", `Yes, 3pm works.\n\nFrom: HR\nSent: Monday\nTo: Sam\nSubject: x\n\n${INVITED}`],
+    ["Your application", `Yes.\n\n-----Original Message-----\n${INVITED}`],
+    // The subject only repeats the mail it answers.
+    ["Re: Thank you for applying to Examplia Labs", "Yes, 3pm works.\nPosition: Tester"],
+  ]) {
+    assert.equal(outcome(mail(subject, body)), null, body);
+  }
+  const html = `<div>Yes, 3pm works.</div><div>${WROTE_LINE.replace("<", "&lt;").replace(">", "&gt;")}</div><blockquote>${INVITED}</blockquote>`;
+  assert.equal(outcome(mail("Re: Your application", htmlToText(html))), null);
+});
+
+test("news written in a reply or a forwarded mail is read", () => {
+  const subject = "Re: Your application for Tester at Examplia Labs";
+  const rejected = ["rejected", "Examplia Labs", "Tester"];
+  const above = `${NOT_SENT}\n\n${WROTE_LINE}\n> ${INVITED}`;
+  assert.deepStrictEqual(outcome(mail(subject, above)), rejected);
+  const below = `${WROTE_LINE}\n> Any news?\n\n${NOT_SENT}`;
+  assert.deepStrictEqual(outcome(mail(subject, below)), rejected);
+  const forwarded =
+    "---------- Forwarded message ---------\nFrom: HR <hr@examplia.example>\nDate: Mon\nSubject: x\n\n" + THANKS;
+  assert.deepStrictEqual(outcome(mail("Fwd: Your application", forwarded)), ["applied", "Examplia Labs", "Tester"]);
+});
+
+test("a title that is only in the quoted mail is not sent, from the HTML either", () => {
+  const text = `Your application to Examplia Labs was received. ${NOT_SENT}\n\n${WROTE_LINE}\n`;
+  const msg = { ...mail("Re: Your application", `${text}> ${THANKS}`), html: `<p>${NOT_SENT}</p><p>On Monday HR wrote:</p><p>${THANKS}</p>` };
+  assert.deepStrictEqual(outcome(msg), ["rejected", "Examplia Labs", "Role not stated"]);
+});
