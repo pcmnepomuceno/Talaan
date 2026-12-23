@@ -134,12 +134,14 @@ To run it right away instead of waiting, choose **talaanRun** and select **Run**
 
 ## The labels
 
-| Label | Meaning |
-| --- | --- |
-| `Talaan/Applied` | Looks like an application confirmation |
-| `Talaan/Interview` | Looks like an interview invitation |
-| `Talaan/Rejected` | Looks like a rejection |
-| `Talaan/Review` | Added on top when you should check the suggestion |
+| Label | Color | Meaning |
+| --- | --- | --- |
+| `Talaan/Applied` | Blue | Looks like an application confirmation |
+| `Talaan/Interview` | Green | Looks like an interview invitation |
+| `Talaan/Rejected` | Red | Looks like a rejection |
+| `Talaan/Review` | Orange | Added on top when you should check the suggestion |
+
+`talaanSetup` sets the color only when it creates a label. A label you already have keeps its color, and you can change any of them in Gmail.
 
 An exam or assessment invitation has no label of its own, so it gets only `Talaan/Review`.
 

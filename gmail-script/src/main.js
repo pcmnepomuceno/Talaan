@@ -137,8 +137,11 @@ function talaanSetup() {
   var existing = listLabels().map(function (label) {
     return label.name;
   });
+  // Only a label made here gets a color; one that is already there is the user's to style.
   LABEL_NAMES.forEach(function (name) {
-    if (existing.indexOf(name) < 0) Gmail.Users.Labels.create({ name: name }, "me");
+    if (existing.indexOf(name) < 0) {
+      Gmail.Users.Labels.create({ name: name, color: LABEL_COLORS[name] }, "me");
+    }
   });
   var scheduled = ScriptApp.getProjectTriggers().some(function (trigger) {
     return trigger.getHandlerFunction() === "talaanRun";

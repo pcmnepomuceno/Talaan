@@ -623,6 +623,13 @@ function bodyPart(payload, decode) {
 var DAY_MS = 86400000;
 var LABELS = { applied: "Talaan/Applied", interviewing: "Talaan/Interview", rejected: "Talaan/Rejected" };
 var LABEL_NAMES = Object.values(LABELS).concat("Talaan/Review");
+// Gmail rejects a label whose colors are not in its fixed palette (users.labels, LabelColor).
+var LABEL_COLORS = {
+  "Talaan/Applied": { backgroundColor: "#285bac", textColor: "#ffffff" }, // blue
+  "Talaan/Interview": { backgroundColor: "#0b804b", textColor: "#ffffff" }, // green
+  "Talaan/Rejected": { backgroundColor: "#cc3a21", textColor: "#ffffff" }, // red
+  "Talaan/Review": { backgroundColor: "#ffad47", textColor: "#000000" }, // orange
+};
 
 // The server counts code points and rejects NUL and lone surrogates.
 function clip(text, max) {
@@ -1194,8 +1201,11 @@ function talaanSetup() {
   var existing = listLabels().map(function (label) {
     return label.name;
   });
+  // Only a label made here gets a color; one that is already there is the user's to style.
   LABEL_NAMES.forEach(function (name) {
-    if (existing.indexOf(name) < 0) Gmail.Users.Labels.create({ name: name }, "me");
+    if (existing.indexOf(name) < 0) {
+      Gmail.Users.Labels.create({ name: name, color: LABEL_COLORS[name] }, "me");
+    }
   });
   var scheduled = ScriptApp.getProjectTriggers().some(function (trigger) {
     return trigger.getHandlerFunction() === "talaanRun";

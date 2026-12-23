@@ -7,6 +7,13 @@ import { load, plain } from "./load.mjs";
 const TOKEN = "tln_secret_token_value";
 const API = "https://talaan-0rhm.onrender.com/api/v1";
 const NAMES = ["Talaan/Applied", "Talaan/Interview", "Talaan/Rejected", "Talaan/Review"];
+// Every value is in the palette the Gmail API allows (users.labels, LabelColor).
+const COLORS = {
+  "Talaan/Applied": { backgroundColor: "#285bac", textColor: "#ffffff" }, // blue
+  "Talaan/Interview": { backgroundColor: "#0b804b", textColor: "#ffffff" }, // green
+  "Talaan/Rejected": { backgroundColor: "#cc3a21", textColor: "#ffffff" }, // red
+  "Talaan/Review": { backgroundColor: "#ffad47", textColor: "#000000" }, // orange
+};
 const BODY = "Thank you for applying for the Señior Tester position at Examplia Labs.";
 
 const message = (charset = "ISO-8859-1", encoding = "latin1") => ({
@@ -63,6 +70,8 @@ function world({
         Labels: {
           list: () => ({ labels: labels.map((name) => ({ name, id: `L-${name}` })) }),
           create: (resource, user) => call("createLabel", resource, user),
+          update: (...args) => call("changeLabel", ...args),
+          patch: (...args) => call("changeLabel", ...args),
         },
         Threads: { modify: (resource, user, id) => call("modify", resource, user, id) },
       },
@@ -196,18 +205,28 @@ test("talaanSetup checks the token, makes labels and one hourly trigger", () => 
   ]);
   assert.deepStrictEqual(
     w.of("createLabel"),
-    NAMES.slice(1).map((name) => [{ name }, "me"]),
+    NAMES.slice(1).map((name) => [{ name, color: COLORS[name] }, "me"]),
   );
+  assert.deepStrictEqual(w.of("changeLabel"), []); // The label that was there keeps its color.
   assert.deepStrictEqual(w.of("createTrigger"), [["talaanRun", 1]]);
   assert.ok(w.logs.includes("Token: Mail script"));
   assert.match(w.logs.at(-1), /Failure notifications.*Notify me immediately/);
   assert.ok(!w.logs.join("\n").includes(TOKEN));
 });
 
-test("a second talaanSetup creates nothing", () => {
+test("talaanSetup gives all four new labels their color", () => {
+  const w = world({ labels: [] });
+  w.script.talaanSetup();
+  assert.deepStrictEqual(
+    w.of("createLabel"),
+    NAMES.map((name) => [{ name, color: COLORS[name] }, "me"]),
+  );
+});
+
+test("a second talaanSetup creates and recolors nothing", () => {
   const w = world({ triggers: ["talaanRun"] });
   w.script.talaanSetup();
-  assert.deepStrictEqual([w.of("createLabel"), w.of("createTrigger")], [[], []]);
+  assert.deepStrictEqual([w.of("createLabel"), w.of("changeLabel"), w.of("createTrigger")], [[], [], []]);
   assert.ok(w.logs.includes("Token: Mail script"));
 });
 

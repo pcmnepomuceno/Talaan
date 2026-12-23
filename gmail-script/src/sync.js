@@ -3,6 +3,13 @@
 var DAY_MS = 86400000;
 var LABELS = { applied: "Talaan/Applied", interviewing: "Talaan/Interview", rejected: "Talaan/Rejected" };
 var LABEL_NAMES = Object.values(LABELS).concat("Talaan/Review");
+// Gmail rejects a label whose colors are not in its fixed palette (users.labels, LabelColor).
+var LABEL_COLORS = {
+  "Talaan/Applied": { backgroundColor: "#285bac", textColor: "#ffffff" }, // blue
+  "Talaan/Interview": { backgroundColor: "#0b804b", textColor: "#ffffff" }, // green
+  "Talaan/Rejected": { backgroundColor: "#cc3a21", textColor: "#ffffff" }, // red
+  "Talaan/Review": { backgroundColor: "#ffad47", textColor: "#000000" }, // orange
+};
 
 // The server counts code points and rejects NUL and lone surrogates.
 function clip(text, max) {
