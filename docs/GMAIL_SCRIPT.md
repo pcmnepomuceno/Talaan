@@ -250,6 +250,7 @@ The script uses plain rules, not understanding. These are the known limits.
 - A job title keeps " - " and `|`, so "Engineer - Payments" arrives whole. A location, or a person's name, written after one of them is sent with the title.
 - Job titles keep plain numbers such as "4K" or "25k-30k", even when they are pay. Pay is cut from a title only at a currency sign or code, a comma-grouped number, or wording such as "per month". Company names are also cut at large plain numbers.
 - A company whose name starts like a job board or hiring system is skipped, for example "Greenhouse Studio" or "Seek Capital". The words are JobStreet, SEEK, LinkedIn, Indeed, Kalibrr, Workable, Greenhouse, Lever, Workday, MyWorkday and SmartRecruiters.
+- In a plain text email from an employer, a name that wraps onto the next line is cut there: "Examplia" at the end of one line and "Labs Philippines" on the next arrives as "Examplia". A job title that wraps can be missed, so a rejection says "Role not stated" and a confirmation is ignored.
 - A company name written all in lowercase can be missed.
 - When the email does not name the company, it is guessed from the sender's web domain and marked for review. The guess can be wrong, for example a testing service that sends an exam for an employer.
 
@@ -261,6 +262,7 @@ The script uses plain rules, not understanding. These are the known limits.
 - Rejection or invitation wording the rules do not know, such as "you have not been shortlisted" or "we would like to schedule an interview", arrives as a confirmation marked "(check)" or not at all.
 - Mail about a credit card, loan, mortgage, visa, scholarship, admission, insurance or passport application is ignored unless it also has a job word such as "position", "role" or "candidate". Other applications that are not for a job, such as a grant, can still arrive marked "(check)".
 - In a reply, the quoted earlier email is not read, and a subject that starts with "Re:" does not count as news. A title that is only in the quoted part arrives as "Role not stated".
+- If an email has both a plain and a formatted version, only the plain one decides whether it is job mail. If the plain one is just a placeholder such as "view this in an HTML client", the email is skipped without a message.
 - An application confirmation with no job title is ignored.
 - The job site rules were each written from one example email. If a site words or lays out its email differently, the email can be missed without any message.
 
