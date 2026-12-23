@@ -862,3 +862,26 @@ test("a sender with an address still gives its domain", () => {
     assert.deepStrictEqual([item.company, item.from_domain], ["Examplia", domain]);
   }
 });
+
+test("a phrase that a condition leads into, later in the sentence, says nothing yet", () => {
+  for (const line of [
+    "We will let you know if your application was not successful.",
+    "Please note that if you do not hear from us within two weeks, your application has been unsuccessful.",
+    "Please note that should you not hear from us, your application was not successful.",
+    "We will be in touch only if we would like to invite you to an interview.",
+    "We will write in case your application was not successful.",
+  ]) {
+    assert.deepStrictEqual(outcome(said(`${THANKS} ${line}`)), ["applied", "Examplia Labs", "Tester"], line);
+  }
+});
+
+test("a decision that only sits near an 'if' still counts", () => {
+  for (const [line, status] of [
+    ["Even if this is not the news you hoped for, we will not be moving forward with your application.", "rejected"],
+    ["You asked if there was news, and we have decided to move forward with other candidates.", "rejected"],
+    ["We wanted to ask if Tuesday works, as we would like to invite you to an interview.", "interviewing"],
+    ["We would like to invite you to an interview, and if you have questions, write to us.", "interviewing"],
+  ]) {
+    assert.deepStrictEqual(outcome(said(`${THANKS} ${line}`)), [status, "Examplia Labs", "Tester"], line);
+  }
+});
