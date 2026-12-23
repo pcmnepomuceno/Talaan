@@ -266,8 +266,8 @@ var HIDDEN_EMPLOYER = /^private advertiser\b/i;
 // Where a capture is cut. Only a company is cut at " - " and "|": titles use both.
 var COMPANY_CUT = / [-–] |[?;:|\n]| \(|[$₱€£]|\b(?:PHP|USD) ?\d{2}/;
 var TITLE_CUT = /[?;:\n]| \(|[$₱€£]|\b(?:PHP|USD) ?\d{2}/;
-// What a cut can leave at the end: "Engineer |" or "Engineer -".
-var TRAILING = /(?:\s+[-–—\/|]|[|.,!])+$/;
+// What a cut can leave at the end: "Engineer |", "Engineer -" or the "*" of "*Engineer*".
+var TRAILING = /(?:\s+[-–—\/|]|\s*[*_]|[|.,!])+$/;
 
 // A capture often runs on into a sentence, a recruiter or an address. A company is the leading run
 // of name-like words; a title is often sentence case, so it only gets the cuts and the cap.
@@ -275,7 +275,7 @@ var TRAILING = /(?:\s+[-–—\/|]|[|.,!])+$/;
 function cleanName(value, maxWords, capitalised) {
   if (/@|:\/\//.test(value)) return "";
   var cut = value.split(capitalised ? MONEY : TITLE_PAY)[0].split(capitalised ? COMPANY_CUT : TITLE_CUT)[0];
-  var words = cut.trim().split(/\s+/);
+  var words = cut.trim().replace(/^[*_]+/, "").split(/\s+/);
   var kept = HIDDEN_EMPLOYER.test(words.join(" ")) ? 2 : 0; // Words that need no capital.
   var end = 0;
   while (end < words.length && end < maxWords) {
@@ -284,7 +284,7 @@ function cleanName(value, maxWords, capitalised) {
     end++;
   }
   while (end && CONNECTORS.indexOf(words[end - 1]) >= 0) end--;
-  var name = words.slice(0, end).join(" ").replace(capitalised ? /[.,!]+$/ : TRAILING, "");
+  var name = words.slice(0, end).join(" ").replace(capitalised ? /[.,!*_]+$/ : TRAILING, "");
   var filler = name.toLowerCase().split(" ").every(function (w) {
     return FILLER.indexOf(w) >= 0;
   });

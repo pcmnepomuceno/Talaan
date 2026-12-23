@@ -832,3 +832,20 @@ test("a JobStreet confirmation and an 'Application update' still match", () => {
   };
   check(update, { proposedStatus: "rejected", company: "Examplia Labs" }, RULES);
 });
+
+test("* and _ formatting around a title or company is stripped", () => {
+  const read = (company, title) =>
+    sent(mail("Update", `Thank you for applying.\nCompany: ${company}\nRole: ${title}`));
+  for (const [company, title] of [
+    ["*Samplecorp*", "*Backend Developer*"],
+    ["_Samplecorp_", "_Backend Developer_"],
+    ["**Samplecorp**.", "**Backend Developer**."],
+    ["*Samplecorp.*", "_*Backend Developer*_"],
+    ["*Samplecorp* (Sample City)", "*Backend Developer* (Remote)"],
+    ["*Samplecorp* | Careers", "*Backend Developer* | $50"],
+  ]) {
+    const item = read(company, title);
+    assert.deepStrictEqual([item?.company, item?.job_title], ["Samplecorp", "Backend Developer"], title);
+  }
+  assert.equal(read("Samplecorp", "snake_case Engineer").job_title, "snake_case Engineer");
+});
