@@ -293,11 +293,11 @@ test("talaanDryRunOlder searches 30 to 60 days back, whatever the window propert
     const w = world({ props });
     w.script.talaanDryRunOlder({ triggerUid: "1" });
     const [[, args]] = w.of("list");
-    assert.match(args.q, /\} newer_than:60d older_than:30d -from:me$/);
+    assert.match(args.q, /\} newer_than:60d older_than:30d -\(.*\) -from:me$/);
   }
   const usual = world({ props: SPLIT });
   usual.script.talaanDryRun();
-  assert.match(usual.of("list")[0][1].q, /\} newer_than:\d+d before:1999999999 -from:me$/);
+  assert.match(usual.of("list")[0][1].q, /\} newer_than:\d+d before:1999999999 -\(.*\) -from:me$/);
 });
 
 test("talaanDryRunOlder writes nothing anywhere", () => {

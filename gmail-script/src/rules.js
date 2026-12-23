@@ -250,6 +250,16 @@ var MONEY =
 var TITLE_PAY =
   /(?:\b(?:php|usd|rs\.?|inr|p) ?)?(?:\d{1,3}(?:,\d{3})+|(?:\d[\d.]*k? ?)?\bper (?:month|year|hour|annum)\b|\d[\d.]*k? ?(?:\/ ?(?:month|year|hour)|monthly|annually|hourly)\b)|\b(?:sgd|eur|inr|rs\.?) ?\d|\b(?:php|usd) ?(?:\d{2}|\d+k\b)|\bp ?(?:\d{4}|\d+k\b)/i;
 
+// Subjects of JobStreet mail that is never about the user's application. buildQuery leaves them out
+// of the search; classify ignores any that arrive anyway.
+var JOBSTREET_NOTICES = [
+  "has viewed your application",
+  "job has closed",
+  "new activity in jobs you applied for",
+  "job alert",
+  "save your searches",
+];
+
 // JobStreet's stand-in for an employer who hides the name.
 var HIDDEN_EMPLOYER = /^private advertiser\b/i;
 
@@ -363,6 +373,11 @@ var PITCH = [
 // null: not a job email. {skip, ruleId}: one we cannot use. Otherwise the match.
 function classify(msg, rules) {
   var domain = senderDomain(msg.from);
+  var subject = msg.subject.toLowerCase().replace(/\s+/g, " ");
+  var notice = JOBSTREET_NOTICES.some(function (phrase) {
+    return subject.indexOf(phrase) >= 0;
+  });
+  if (notice && inDomains(domain, PLATFORM_DOMAINS.jobstreet)) return null;
   function rank(r) {
     return KINDS.indexOf(r.proposedStatus) * 2 + (r.platform ? 0 : 1);
   }
@@ -428,5 +443,10 @@ function buildQuery(days, before, olderThan) {
   });
   var older = olderThan ? " older_than:" + olderThan + "d" : "";
   var range = "} newer_than:" + days + "d" + older + (before ? " before:" + before : "");
-  return "{" + terms.join(" ") + range + " -from:me";
+  var notices = JOBSTREET_NOTICES.map(function (phrase) {
+    return 'subject:"' + phrase + '"';
+  });
+  var from = "from:{" + PLATFORM_DOMAINS.jobstreet.join(" ") + "}";
+  var excluded = " -(" + from + " {" + notices.join(" ") + "})";
+  return "{" + terms.join(" ") + range + excluded + " -from:me";
 }

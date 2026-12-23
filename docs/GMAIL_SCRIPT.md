@@ -17,7 +17,7 @@ It only opens emails that match a search:
 
 The one exception is `talaanShowText`, which opens the single email you name (see [Look at one email](#look-at-one-email)).
 
-It skips mail you sent, and it never opens attachments. The first time, it looks back 30 days. After that it looks back at least 3 days, further if it has not finished for a while, and never more than 60 days.
+It skips mail you sent and JobStreet's notices (someone viewed your application, a job closed, new activity, job alerts, saved searches), and it never opens attachments. The first time, it looks back 30 days. After that it looks back at least 3 days, further if it has not finished for a while, and never more than 60 days.
 
 ### What it sends to Talaan
 

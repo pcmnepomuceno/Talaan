@@ -23,7 +23,7 @@ test("caps at 60", () => assert.equal(days(90), 60));
 test("a cursor adds before:", () => {
   const w = planWindow({ resumeBefore: "1700000000" }, NOW);
   assert.equal(w.before, "1700000000");
-  assert.match(buildQuery(w.days, w.before), /newer_than:30d before:1700000000 -from:me$/);
+  assert.match(buildQuery(w.days, w.before), /newer_than:30d before:1700000000 -\(.*\) -from:me$/);
 });
 
 test("a cursor that is not all digits is ignored", () => {

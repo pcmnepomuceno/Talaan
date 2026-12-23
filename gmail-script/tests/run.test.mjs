@@ -243,7 +243,7 @@ test("45 matches over several pages make 3 POSTs", () => {
   const { seen } = run({ messages: many(45), pageSize: 10 });
   assert.deepStrictEqual(seen.fetches.map((x) => items(x).length), [20, 20, 5]);
   assert.equal(seen.labelled.length, 45);
-  assert.match(seen.queries[0], /newer_than:30d -from:me$/);
+  assert.match(seen.queries[0], /newer_than:30d -\(.*\) -from:me$/);
 });
 
 test("inbox_full stops the run after its batch", () => {
@@ -355,7 +355,7 @@ test("a finished run records when it started and clears the cursor", () => {
 
 test("a later run reads from the last complete run", () => {
   const { seen } = run({ props: { TALAAN_LAST_COMPLETE: String(NOW - 3600000) } });
-  assert.match(seen.queries[0], /newer_than:3d -from:me$/);
+  assert.match(seen.queries[0], /newer_than:3d -\(.*\) -from:me$/);
 });
 
 test("the time guard posts what it read and sets the cursor", () => {

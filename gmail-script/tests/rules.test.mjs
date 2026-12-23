@@ -133,7 +133,7 @@ test("unproven platform rules ship disabled", () => {
 test("query limits reading to candidates", () => {
   const q = buildQuery(3);
   assert.match(q, /\bnewer_than:3d\b/);
-  assert.deepStrictEqual(q.match(/from:[^ }]+/g), [
+  assert.deepStrictEqual(q.match(/from:[^ {}]+/g), [
     "from:jobstreet.com",
     "from:jobstreet.com.ph",
     "from:jobs-noreply@linkedin.com",
@@ -431,7 +431,7 @@ const basis = (id) => RULES.find((r) => r.id === id).basis;
 const selected = (msg) => {
   const address = msg.from.replace(/>$/, "").split("<").pop();
   const domain = address.split("@").pop();
-  const terms = /\{(.*)\}/.exec(buildQuery(3))[1].split(" ");
+  const terms = /^\{([^}]*)\}/.exec(buildQuery(3))[1].split(" ");
   return terms.some((term) => {
     const [key, value] = term.split(":");
     if (key === "from") return [address, domain].includes(value) || domain.endsWith(`.${value}`);
@@ -786,4 +786,49 @@ test("a greeting is never a LinkedIn title: the company line must follow the tit
       greeting,
     );
   }
+});
+
+const NOISE = [
+  "Examplia Labs has viewed your application",
+  "The Tester job has closed",
+  "There is new activity in jobs you applied for",
+  "Job Alert: Tester roles for you",
+  "Save your searches",
+];
+const fromJobstreet = (subject) => ({
+  ...f.jobstreetWrapped,
+  from: "JobStreet <noreply@e.jobstreet.com>",
+  subject,
+});
+
+test("JobStreet notices are not job mail, even with application wording inside", () => {
+  for (const subject of NOISE) {
+    assert.equal(classify(fromJobstreet(subject), RULES), null, subject);
+  }
+  // The same words from anyone else are read as usual.
+  const body = "Company: Examplia Labs\nYour application was not successful.";
+  const other = { ...fromJobstreet(NOISE[1]), from: "careers@examplia.example", body };
+  assert.notEqual(classify(other, RULES), null);
+});
+
+test("the Gmail search leaves out only JobStreet's notices", () => {
+  const q = buildQuery(3);
+  const excluded = /-\(from:\{jobstreet\.com jobstreet\.com\.ph\} \{([^}]*)\}\)/.exec(q)?.[1] ?? "";
+  const phrases = [...excluded.matchAll(/subject:"([^"]+)"/g)].map((m) => m[1]);
+  for (const subject of NOISE) {
+    assert.ok(phrases.some((p) => subject.toLowerCase().includes(p)), subject);
+  }
+  for (const subject of ["Your application was successfully submitted", "Application update"]) {
+    assert.ok(!phrases.some((p) => subject.toLowerCase().includes(p)), subject);
+    assert.ok(selected(fromJobstreet(subject)), subject);
+  }
+});
+
+test("a JobStreet confirmation and an 'Application update' still match", () => {
+  check(fromJobstreet("Your application was successfully submitted"), { proposedStatus: "applied" }, RULES);
+  const update = {
+    ...fromJobstreet("Application update"),
+    body: "Company: Examplia Labs\nYour application was not successful.",
+  };
+  check(update, { proposedStatus: "rejected", company: "Examplia Labs" }, RULES);
 });
