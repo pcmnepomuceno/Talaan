@@ -57,7 +57,7 @@ var GENERIC_EXTRACT = {
   company: [
     new RegExp("\\b(?:position|role|opening) at " + NOT_A_NAME + "(.+?)" + END, "im"),
     new RegExp("^company:[ \\t]*\\n?[ \\t]*(.+?)$", "im"),
-    new RegExp("\\bapplication (?:for|to) " + NOT_A_NAME + IN_TITLE + "{2,100}? at " + NOT_A_NAME + "(.+?)" + END, "im"),
+    new RegExp("\\bapplication (?:for|to) " + NOT_A_NAME + "(?:" + IN_TITLE + "|\\bwith\\b){2,100}? at " + NOT_A_NAME + "(.+?)" + END, "im"),
     new RegExp("\\b(?:applying|application) (?:to|at|with) " + NOT_A_NAME + "(.+?)" + END, "im"),
     // "with" may lead to a person ("discuss the role with ..."), so only after words about applying, and last.
     new RegExp("\\b(?:(?:applying|applied|application|considered|candidate) (?:for|to)|interest(?:ed)? in) (?:(?:the|our|an?) )?" +

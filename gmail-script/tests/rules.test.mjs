@@ -1094,3 +1094,10 @@ test("a general mention of visa or insurance applications does not hide a job ma
     assert.deepStrictEqual(outcome(fromMailer(body)), expected, body);
   }
 });
+
+test("a title with 'with' in it does not lose the company", () => {
+  const msg = mail("Your application for Support Agent with Mandarin at Examplia Labs", NOT_SENT);
+  for (const sender of ["HR <no-reply@us.greenhouse-mail.io>", "HR <hr@mailer.example>"]) {
+    assert.deepStrictEqual(outcome({ ...msg, from: sender }), ["rejected", "Examplia Labs", "Role not stated"], sender);
+  }
+});
