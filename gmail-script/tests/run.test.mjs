@@ -734,7 +734,7 @@ test("only the dry run says where a no_company or no_title skip came from", () =
   assert.deepStrictEqual(skips(run({ messages }).seen), []);
 });
 
-test("a rate limit or server error that outlasts the retries stops the run and writes nothing", () => {
+test("a rate limit or server error that outlasts the retries stops the run; only a rate limit saves the cursor", () => {
   for (const [error, stop] of [
     [RATE, "Gmail rate limit"],
     ["Backend Error", "Gmail server error"],
@@ -745,7 +745,8 @@ test("a rate limit or server error that outlasts the retries stops the run and w
       assert.deepStrictEqual([readsOf(seen, "m2"), readsOf(seen, "m3")], [4, 0]);
       assert.equal(seen.labelled.length, 2); // What was read is still posted.
       assert.equal(summary(seen).skipped.read_error, undefined);
-      assert.deepStrictEqual([seen.writes, kept(store)], [[], props]);
+      if (error === RATE) assert.equal(store.TALAAN_RESUME_BEFORE, cursor(1));
+      else assert.deepStrictEqual([seen.writes, kept(store)], [[], props]);
       assert.ok(seen.logs.includes(`Stopping: ${stop}.`));
     }
     // With nothing read at all, the reason is still Gmail's.
@@ -777,4 +778,28 @@ test("only the dry run counts not_job mail by sender domain, the top ten", () =>
     assert.ok(!logs.includes(secret), secret);
   }
   assert.deepStrictEqual(counted(run({ messages }).seen), []);
+});
+
+test("repeated runs get past a Gmail quota of 100 reads, without skipping mail", () => {
+  const f = fakes({ messages: many(250) });
+  const get = f.deps.gmail.get;
+  let used = 0;
+  f.deps.gmail.get = (id) => {
+    if (used >= 100) throw new Error(RATE);
+    used++;
+    return get(id);
+  };
+  for (let i = 0; i < 3; i++) {
+    used = 0; // A new hour.
+    runOnce(f.deps);
+  }
+  const posted = new Set(f.seen.fetches.flatMap((fetch) => items(fetch).map((item) => item.source_key)));
+  assert.equal(posted.size, 250);
+  assert.equal(summary(f.seen).stopped, null);
+  assert.deepStrictEqual(Object.keys(f.store).sort(), ["TALAAN_LAST_COMPLETE", "TALAAN_TOKEN"]);
+});
+
+test("a rate-limit stop whose post failed saves nothing", () => {
+  const { seen } = faulty(5, 2, RATE, Infinity, { replies: [answer(["inbox_full", "inbox_full"])] });
+  assert.deepStrictEqual([summary(seen).stopped, seen.writes], ["inbox full", []]);
 });

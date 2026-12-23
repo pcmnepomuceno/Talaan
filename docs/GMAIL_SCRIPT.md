@@ -189,7 +189,7 @@ When Gmail itself refused to hand over the email, the line also quotes the first
 
 After a rate limit or a Gmail server error, the script waits 1, 2 and then 4 seconds before trying that email again. After a rate limit it also reads more slowly for the rest of the run. If the run's time ends while it is waiting, it stops with `time budget` and does not count that email as unreadable.
 
-**"Stopping: Gmail rate limit." or "Stopping: Gmail server error."** Gmail was still refusing after those three waits. The script stops reading, sends what it did read, saves nothing about its position, and reads that email again next hour.
+**"Stopping: Gmail rate limit." or "Stopping: Gmail server error."** Gmail was still refusing after those three waits. The script stops reading and sends what it did read. After a rate limit it saves where it got to, and the next hour carries on from there; a long first read takes several hours this way. After a server error it saves nothing and reads the same mail again next hour.
 
 **"Rejected items: ..."** Talaan refused some suggestions and the log names the fields. Those emails are not labelled.
 
@@ -269,7 +269,7 @@ The script uses plain rules, not understanding. These are the known limits.
 - A full Talaan inbox pauses a long first read, so newer mail waits until you clear the inbox.
 - During the first read, if the run that reaches the end could not read an email (and did not stop for too many unreadable messages), the script starts the 30 days again next hour, until it can read the email or the email is older than 30 days.
 - Partway through a long read, the script stays at that point if none of the emails left to a run can be read (for example, the only one remaining), or if it tries at least 8 and more than a quarter keep failing. Newer mail then waits until those emails are too old to be searched: up to about 60 days, or until they are 30 days old during the first read.
-- If one email meets a rate limit or server error on every run, the script cannot read past it until that email is too old to be searched: 30 days old during the first read, otherwise up to about 60. Older mail it had not read yet drops out of the search first, so it is never read. Partway through a long read, newer mail waits too. Google does not send a failure email for this.
+- If one email meets a server error on every run, the script cannot read past it until that email is too old to be searched: 30 days old during the first read, otherwise up to about 60. Older mail it had not read yet drops out of the search first, so it is never read. Partway through a long read, newer mail waits too. Google does not send a failure email for this. The same applies to an email that alone is refused for rate limiting on every run.
 - If the script is off for more than 60 days, older mail is not read.
 
 **Failure emails**

@@ -60,7 +60,7 @@ function planWindow(props, now) {
 }
 
 // The props after a run; a missing key means delete that property. run: startedAt (epoch ms),
-// complete, and resumeBefore when the time budget stopped it. lastComplete is when the chain of
+// complete, and resumeBefore when the time budget or Gmail's rate limit stopped it. lastComplete is when the chain of
 // runs STARTED: mail that arrived while it was resuming is newer than anything it listed.
 function advanceWindow(props, run) {
   var started = props.chainStarted || String(run.startedAt);
@@ -402,7 +402,7 @@ function syncMail(deps, dryRun, older) {
   // A run that could read none of what it tried is never complete, however few there were.
   var blind = !summary.read && summary.skipped.read_error;
   if (outage() || blind) stop = "too many unreadable messages"; // Writes no property.
-  if (halted) stop = halted; // The same: the next run reads that message again.
+  if (halted && !stop) stop = halted; // A failed POST or an outage keeps its own reason.
 
   // Resume from the newest item still unposted, else from the oldest message read (which also
   // moves past mail that matched nothing). The 1 re-reads that second; the server dedupes.
@@ -410,10 +410,12 @@ function syncMail(deps, dryRun, older) {
     ? Math.max.apply(null, pending.map(function (p) { return p.date; }))
     : oldest;
   var unreadable = summary.skipped.read_error || 0;
+  // A quota refills, so a run it stopped is resumed. A server error writes nothing.
+  var resumable = stop === "time budget" || stop === "Gmail rate limit";
   var next = advanceWindow(stored, {
     startedAt: startedAt,
     complete: !stop,
-    resumeBefore: stop === "time budget" && from !== null ? Math.floor(from / 1000) + 1 : "",
+    resumeBefore: resumable && from !== null ? Math.floor(from / 1000) + 1 : "",
   });
   // The first backfill reached the end but missed a message: start the 30 days again.
   if (!stop && unreadable && !stored.lastComplete) next = {};
