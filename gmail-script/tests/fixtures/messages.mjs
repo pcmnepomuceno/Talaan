@@ -195,3 +195,66 @@ export const pitchWithInvite = {
   subject: "Interview invitation: Software Engineer",
   body: `${pitch.body}\n\nWe would like to invite you to an interview.`,
 };
+// A LinkedIn confirmation with the job on three lines, then other jobs LinkedIn suggests.
+export const linkedinLines = msg(
+  LINKEDIN,
+  "Sam, your application was sent to Examplia Labs",
+  "Your application was sent to Examplia Labs",
+  "",
+  "Kite Tester, Trainee - Paper",
+  "Examplia Labs",
+  "Sample City",
+  "",
+  "View job: https://www.linkedin.com/comm/jobs/view/1000007/?trackingId=abc&refId=def",
+  "",
+  "---------",
+  "Applied on March 1---------",
+  "",
+  "Now, take these next steps for more success",
+  "",
+  "View similar jobs you may be interested in",
+  "",
+  "Data Wrangler",
+  "Samplewick",
+  "Other City",
+  "View job: https://www.linkedin.com/comm/jobs/view/2000008/?trackingId=ghi",
+  "Samplewick Analyst · Samplewick · Other City",
+);
+// A recruiter's rejection sent as a LinkedIn InMail, not from the jobs address.
+export const inMailRejection = msg(
+  "Maria Santos <inmail-hit-reply@linkedin.com>",
+  "Message replied: Your Application (Kite Analyst - Moon Shift) | Examplia Labs",
+  "InMail: You have a new message",
+  "Maria Santos",
+  "Reply",
+  "https://www.linkedin.com/messaging/thread/2-abc123/?trackingId=xyz",
+  "",
+  "Hi Sam,",
+  "",
+  "Your interest in working with Examplia Labs and in our paper kites was noted!",
+  "",
+  "The kite panel met, and your application was not successful.",
+  "",
+  "Maria Santos",
+);
+// JobStreet plain text wraps near 80 columns, inside the title or the company.
+export const jobstreetWrapped = msg(
+  "JobStreet <noreply@e.jobstreet.com>",
+  "Your application was successfully submitted",
+  "Hi Sam, your application for Senior Balloon Inspector - Rubber | Sample",
+  "Parade Team was successfully submitted to Examplia Holdings Inc.",
+  "",
+  "Track it and discover more below.",
+);
+// The sentence cannot be read, but the job is listed under it.
+export const jobstreetListed = msg(
+  "JobStreet <noreply@e.jobstreet.com>",
+  "Your application was successfully submitted",
+  "Hi Sam, good news. Keep an eye on your inbox and discover more",
+  "below.",
+  "",
+  "Backend Developer - Payments",
+  "",
+  "Examplia Labs",
+  "Sample City",
+);

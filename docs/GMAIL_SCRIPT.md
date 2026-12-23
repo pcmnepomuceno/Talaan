@@ -199,7 +199,7 @@ After a rate limit or a Gmail server error, the script waits 1, 2 and then 4 sec
 
 ## Look at one email
 
-When an email was skipped or read wrongly, `talaanShowText` shows what the script reads in it. It only runs when you start it, and it does not contact Talaan, add labels or save anything. It does not need your token.
+When an email was skipped or read wrongly, `talaanShowText` shows what the script reads in it. The script reads the plain text version of an email; when that names no company or job title, it also looks in the formatted (HTML) version, which this does not show. It only runs when you start it, and it does not contact Talaan, add labels or save anything. It does not need your token.
 
 1. Take the message ID from a dry run or execution log line: the part after "Skipped" in `Skipped <id>: ...`, or after "Could not read message". The ID in the address bar of Gmail on the web is **not** the same one and does not work.
 2. In **Project Settings**, under **Script Properties**, add `DEBUG_MESSAGE_ID` with that ID as its value, and save.
@@ -241,8 +241,9 @@ The script uses plain rules, not understanding. These are the known limits.
 
 **Names and titles**
 
-- A person's name written right after a company or job title, with no punctuation between them, is sent along with it.
-- A job title is cut at " - " and " (", so "Engineer - Payments" arrives as "Engineer". Company names are cut the same way, and both are also cut at `?`, `;`, `:` and `|`. Long names are shortened.
+- A person's name written right after a company or job title, with no punctuation between them, is sent along with it. In a JobStreet email this includes a name that starts the next line if no period follows the company, or a word that starts the next sentence on the same line if the company ends in an abbreviation such as "Inc.".
+- Job titles and company names are cut at " (", `?`, `;` and `:`. Company names are also cut at " - " and `|`. Long names are shortened.
+- A job title keeps " - " and `|`, so "Engineer - Payments" arrives whole. A location, or a person's name, written after one of them is sent with the title.
 - Job titles keep plain numbers such as "4K" or "25k-30k", even when they are pay. Pay is cut from a title only at a currency sign or code, a comma-grouped number, or wording such as "per month". Company names are also cut at large plain numbers.
 - A company whose name starts like a job board or hiring system is skipped, for example "Greenhouse Studio" or "Seek Capital". The words are JobStreet, SEEK, LinkedIn, Indeed, Kalibrr, Workable, Greenhouse, Lever, Workday, MyWorkday and SmartRecruiters.
 - A company name written all in lowercase can be missed.

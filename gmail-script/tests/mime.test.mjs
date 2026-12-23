@@ -3,9 +3,9 @@ import test from "node:test";
 import * as f from "./fixtures/payloads.mjs";
 import { load } from "./load.mjs";
 
-const { headerValue, charsetOf, htmlToText, bodyText } = load();
+const { headerValue, charsetOf, htmlToText, bodyPart } = load();
 const decode = (data, charset) => new TextDecoder(charset).decode(Buffer.from(data, "base64url"));
-const text = (payload) => bodyText(payload, decode);
+const text = (payload) => bodyPart(payload, decode).text;
 
 test("headers are found in any case", () => {
   const payload = { headers: [{ name: "Subject", value: "Hello" }] };

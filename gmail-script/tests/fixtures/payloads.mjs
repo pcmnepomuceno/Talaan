@@ -76,3 +76,20 @@ export const kalibrrHtml = mail(
   "Application sent to Product Designer at Examplia Labs!",
   "<h1>Application sent!</h1><p>Your application has been successfully submitted.</p>",
 );
+
+// Both versions, where only the HTML names the job.
+export const both = (from, subject, text, html) => ({
+  mimeType: "multipart/alternative",
+  headers: [
+    { name: "From", value: from },
+    { name: "Subject", value: subject },
+  ],
+  parts: [part("text/plain", text), part("text/html", `<html><body>${html}</body></html>`)],
+});
+export const indeedStub = both(
+  "Indeed Apply <indeedapply@indeed.com>",
+  "Indeed Application: QA Engineer - Remote",
+  "Your application has been submitted. Good luck!\n\nContact us: https://support.indeed.com/hc\n\nIndeed, Sample Street",
+  "<h1>Application submitted</h1><table><tr><td><h2>QA Engineer - Remote</h2></td></tr>" +
+    "<tr><td>Examplia Labs - Sample City</td></tr></table>",
+);

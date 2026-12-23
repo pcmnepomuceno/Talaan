@@ -65,7 +65,3 @@ function bodyPart(payload, decode) {
   if (plain) return { type: "text/plain", text: plain, html: html };
   return { type: html ? "text/html" : "none", text: htmlToText(html), html: html };
 }
-
-function bodyText(payload, decode) {
-  return bodyPart(payload, decode).text;
-}

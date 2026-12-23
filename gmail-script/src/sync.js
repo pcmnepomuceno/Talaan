@@ -166,12 +166,14 @@ function topCounts(counts, most) {
 }
 
 function readMessage(raw, decode) {
+  var part = bodyPart(raw.payload, decode);
   return {
     id: raw.id,
     threadId: raw.threadId,
     from: headerValue(raw.payload, "From"),
     subject: headerValue(raw.payload, "Subject"),
-    body: bodyText(raw.payload, decode),
+    body: part.text,
+    html: part.type === "text/plain" ? part.html : "", // Else the body already is the HTML's text.
     date: Number(raw.internalDate),
   };
 }

@@ -4,7 +4,7 @@ import * as f from "./fixtures/messages.mjs";
 import * as p from "./fixtures/payloads.mjs";
 import { load, plain } from "./load.mjs";
 
-const { RULES, classify, buildQuery, htmlToText, toItem, headerValue, bodyText, INDEED_LINK } = load();
+const { RULES, classify, buildQuery, htmlToText, toItem, readMessage, INDEED_LINK } = load();
 const all = RULES.map((r) => ({ ...r, enabled: true }));
 
 const check = (msg, expected, rules = all) => {
@@ -408,12 +408,10 @@ test("May the month is not a possibility word", () => {
 
 // The shapes written from the owner's examples, checked with the rules as shipped.
 const decode = (data, charset) => new TextDecoder(charset).decode(Buffer.from(data, "base64url"));
-const fromPayload = (payload) => ({
-  ...f.rejection,
-  from: headerValue(payload, "From"),
-  subject: headerValue(payload, "Subject"),
-  body: bodyText(payload, decode),
-});
+const fromPayload = (payload) => {
+  const read = plain(readMessage({ payload }, decode));
+  return { ...f.rejection, from: read.from, subject: read.subject, body: read.body, html: read.html };
+};
 const sent = (msg) => {
   const match = classify(msg);
   return match && !match.skip ? plain(toItem(msg, match)) : plain(match);
@@ -446,7 +444,7 @@ test("LinkedIn confirmation as sent, with or without the name in the subject", (
   const applied = { ...analyst, proposed_status: "applied" };
   const view = "https://www.linkedin.com/jobs/view/1000001/";
   posts(f.linkedin, "linkedin-applied", { ...applied, job_url: view });
-  const comm = "https://www.linkedin.com/comm/jobs/view/1000002";
+  const comm = "https://www.linkedin.com/jobs/view/1000002/";
   posts(f.linkedinNamed, "linkedin-applied", { ...applied, job_url: comm });
   posts(fromPayload(p.linkedinHtml), "linkedin-applied", applied);
   assert.equal(basis("linkedin-applied"), "owner-example:linkedin-confirmation");
@@ -600,8 +598,6 @@ test("an amount without a currency sign is cut off too", () => {
       assert.deepStrictEqual([item.company, item.job_title], ["Samplecorp", "Software Engineer"], body);
     }
   }
-  const piped = sent(mail("Update", "Thank you for applying to Samplecorp.\nRole: Tester | Remote"));
-  assert.equal(piped.job_title, "Tester");
 });
 
 test("numbers that are part of a title stay", () => {
@@ -652,4 +648,142 @@ test("Private Advertiser is matched as a whole-word prefix", () => {
   check(named(hidden), { company: hidden, review: true }, RULES);
   const other = "Private Advertisers Group";
   check(named(other), { company: other, review: false }, RULES);
+});
+
+test("a title keeps what follows ' - ' and '|'; a company is still cut there", () => {
+  const titled = (title) => sent(mail("Update", `Thank you for applying to Samplecorp.\nRole: ${title}`));
+  for (const title of [
+    "Kite Tester, Trainee - Paper",
+    "Developer - Remote",
+    "Tester | Remote",
+    "QA Analyst – Moon Shift",
+    "Engineer - Payments | Hybrid",
+    "C++ Developer",
+  ]) {
+    assert.equal(titled(title).job_title, title);
+  }
+  for (const company of ["Samplecorp - Sample City", "Samplecorp | Careers"]) {
+    const item = sent(mail("Update", `Thank you for applying.\nCompany: ${company}\nRole: Tester`));
+    assert.equal(item.company, "Samplecorp", company);
+  }
+});
+
+test("cutting pay from a title leaves no separator behind", () => {
+  for (const tail of ["| $77k", "- PHP 50,000", "|₱50,000", "– 50,000 per month", "/ $20", "- | $5", ", $9"]) {
+    const item = sent(mail("Update", `Thank you for applying to Samplecorp.\nRole: Software Engineer ${tail}`));
+    assert.equal(item.job_title, "Software Engineer", tail);
+  }
+});
+
+test("LinkedIn confirmation on separate lines reads only its own block", () => {
+  const applied = {
+    company: "Examplia Labs",
+    job_title: "Kite Tester, Trainee - Paper",
+    proposed_status: "applied",
+  };
+  const view = "https://www.linkedin.com/jobs/view/1000007/";
+  posts(f.linkedinLines, "linkedin-applied", { ...applied, job_url: view });
+  const spaced = { ...f.linkedinLines, body: f.linkedinLines.body.replaceAll("\n", "\r\n\r\n") };
+  posts(spaced, "linkedin-applied", { ...applied, job_url: view });
+  // With no link of its own, a suggested job's link is not borrowed.
+  const bare = { ...f.linkedinLines, body: f.linkedinLines.body.replace(/View job: \S+/, "") };
+  posts(bare, "linkedin-applied", applied);
+  assert.ok(selected(f.linkedinLines));
+});
+
+test("a LinkedIn InMail rejection names the job and company, never a person", () => {
+  const line = f.inMailRejection.subject;
+  const inBody = {
+    ...f.inMailRejection,
+    subject: "You have a new message",
+    body: `${line}\n${f.inMailRejection.body}`,
+  };
+  // The company then comes from "interest in working with".
+  const unlabelled = { ...f.inMailRejection, subject: "You have a new message" };
+  for (const [msg, job_title] of [
+    [f.inMailRejection, "Kite Analyst - Moon Shift"],
+    [inBody, "Kite Analyst - Moon Shift"],
+    [unlabelled, "Role not stated"],
+  ]) {
+    const item = sent(msg);
+    assert.deepStrictEqual(
+      [item?.company, item?.job_title, item?.proposed_status, item?.job_url, item?.rule_label],
+      ["Examplia Labs", job_title, "rejected", undefined, "Rejection wording (check)"],
+      msg.subject,
+    );
+    assert.doesNotMatch(JSON.stringify(item), /Maria|Santos|Sam\b|messaging/);
+  }
+  assert.ok(selected(f.inMailRejection));
+});
+
+test("a wrapped JobStreet sentence is read as one line", () => {
+  const applied = {
+    company: "Examplia Holdings Inc",
+    job_title: "Senior Balloon Inspector - Rubber | Sample Parade Team",
+    proposed_status: "applied",
+  };
+  posts(f.jobstreetWrapped, "jobstreet-applied", applied);
+  const crlf = { ...f.jobstreetWrapped, body: f.jobstreetWrapped.body.replaceAll("\n", "\r\n") };
+  posts(crlf, "jobstreet-applied", applied);
+  const at = (company) => ({
+    ...f.jobstreetWrapped,
+    body: f.jobstreetWrapped.body.replace("Examplia Holdings Inc.", company),
+  });
+  for (const [written, company] of [
+    ["Examplia Holdings\nInc. Philippines.", "Examplia Holdings Inc. Philippines"],
+    ["Examplia Technologies, Inc.", "Examplia Technologies, Inc"],
+    ["Examplia Labs. We wish you well.", "Examplia Labs"],
+    ["Examplia Inc.\nSam, we wish you well.", "Examplia Inc"],
+  ]) {
+    posts(at(written), "jobstreet-applied", { ...applied, company });
+  }
+});
+
+test("the listed job is the fallback when the JobStreet sentence gives nothing", () => {
+  const listed = {
+    company: "Examplia Labs",
+    job_title: "Backend Developer - Payments",
+    proposed_status: "applied",
+  };
+  posts(f.jobstreetListed, "jobstreet-applied", listed);
+});
+
+test("what the plain text does not name is read from the HTML", () => {
+  posts(fromPayload(p.indeedStub), "indeed-applied", {
+    company: "Examplia Labs",
+    job_title: "QA Engineer - Remote",
+    proposed_status: "applied",
+  });
+  // A generic rule too.
+  const generic = fromPayload(
+    p.both("careers@mailer.example", "Update", "Your application was not successful.",
+      "<p>Position: Tester</p><p>Company: Examplia Labs</p>"),
+  );
+  check(generic, { company: "Examplia Labs", jobTitle: "Tester", proposedStatus: "rejected" }, RULES);
+});
+
+test("the HTML only supplies what is missing and never changes the kind", () => {
+  const from = "careers@examplia.example";
+  const named = "<p>Position: Tester</p><p>Company: Samplewick</p>";
+  for (const [text, html, proposedStatus] of [
+    ["Your application was not successful.", `<p>Thank you for applying.</p>${named}`, "rejected"],
+    ["Thank you for applying.", `<p>Your application was not successful.</p>${named}`, "applied"],
+  ]) {
+    const msg = fromPayload(p.both(from, "Update", `${text}\nCompany: Examplia Labs`, html));
+    check(msg, { proposedStatus, company: "Examplia Labs", jobTitle: "Tester" }, RULES);
+  }
+  const quiet = fromPayload(p.both(from, "Hello", "See you at lunch.", `<p>Thank you for applying.</p>${named}`));
+  assert.equal(classify(quiet, RULES), null);
+});
+
+test("a greeting is never a LinkedIn title: the company line must follow the title", () => {
+  const sent = f.linkedinLines.body.split("\n")[0];
+  for (const greeting of ["Hi Sam,", "Hello Sam,", "Dear Sam,", "Hi Sam Lee"]) {
+    const body = [sent, "", greeting, "", "We received it."].join("\n");
+    assert.deepStrictEqual(
+      plain(classify({ ...f.linkedinLines, body }, RULES)),
+      { skip: "no_title", ruleId: "linkedin-applied" },
+      greeting,
+    );
+  }
 });

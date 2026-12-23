@@ -82,12 +82,18 @@ function rule(id, label, platform, status, subject, body, extract, basis, from) 
   };
 }
 
-// Rejections often name the employer only as "joining X". Elsewhere that is "before joining Zoom".
+// A LinkedIn InMail reply: "Your Application (title) | company".
+var INMAIL = "\\byour application \\(";
+
+// Rejections often name the employer only as "joining X" or "interest in working with X".
+// Elsewhere that is "before joining Zoom".
 var REJECTION_EXTRACT = {
-  company: GENERIC_EXTRACT.company.concat(
+  company: [new RegExp(INMAIL + ".{2,100}\\)[ \\t]*\\|[ \\t]*(.+?)" + END, "im")].concat(
+    GENERIC_EXTRACT.company,
     new RegExp("\\bjoining " + NOT_A_NAME + "(.+?)" + END, "im"),
+    new RegExp("\\binterest in working with " + NOT_A_NAME + "(.+?)(?:(?=[ \\t]+and\\b)|" + END + ")", "im"),
   ),
-  title: GENERIC_EXTRACT.title,
+  title: [new RegExp(INMAIL + "(.{2,100})\\)[ \\t]*\\|", "im")].concat(GENERIC_EXTRACT.title),
 };
 
 function generic(id, label, status) {
@@ -98,22 +104,54 @@ function generic(id, label, status) {
 // Indeed identifies the job in the query, so its own rule may read a viewjob link and keep jk.
 var INDEED_LINK = /\bhttps?:\/\/(?:[\w.-]+(?::[^\s\/@]*)?@)?(?:[\w-]+\.)*indeed\.com\/viewjob\?(?:[^\s<>"')#]*&)?jk=\w+/i;
 
-// LinkedIn names the job on one line: "title · company · location".
+// A LinkedIn confirmation lists suggested jobs after its own, which ends at its "View job" link.
+function linkedinOwnJob(body) {
+  return body.split(/\bview similar jobs\b/i)[0].replace(/(\bview job:[ \t]*\S*)[\s\S]*$/i, "$1");
+}
+
+// The plain address of the job, without "comm/" or the tracking query.
+function linkedinLink(body) {
+  var found = /\bhttps?:\/\/(?:[\w-]+\.)?linkedin\.com\/(?:comm\/)?jobs\/view\/(\d+)/i.exec(body);
+  return found ? "https://www.linkedin.com/jobs/view/" + found[1] + "/" : undefined;
+}
+
+// The title on its own line, between the line that names the company and the company's own line, so
+// a greeting under that first line is never a title.
+var LINE_AFTER_SENT =
+  /^[^\n]*\byour application was sent to ([^\n]+?)\.?[ \t\r]*(?:\n[ \t\r]*)+(?<name>[^\n]+)(?:\n[ \t\r]*)+\1\.?[ \t\r]*$/im;
+// LinkedIn also names the job on one line: "title · company · location".
 var DOT_TITLE = /^[^\S\n]*([^·\r\n]+?)[^\S\n]*·[^·\r\n]+·/m;
 var DOT_COMPANY = /^[^·\r\n]+·[^\S\n]*([^·\r\n]+?)[^\S\n]*·/m;
+
+// JobStreet plain text wraps near 80 columns, so its sentence may cross lines, but never a blank
+// one. firstCapture joins the lines again.
+var WRAPPED = "(?:[^\\n]|\\n(?![ \\t\\r]*\\n))";
+// The company ends at a period that closes a line, or one that does not follow an abbreviation.
+var SENTENCE_END = "(?=\\.[ \\t\\r]*(?:\\n|$)|(?<!\\b(?:Inc|Corp|Co|Ltd|St|Sta|Phils|Intl|Mfg))\\.\\s)";
+// Below "... and discover more below." the job is listed again: title, then company.
+var LISTED = "discover\\s+more\\s+below\\.[ \\t\\r]*(?:\\n[ \\t\\r]*)+";
 
 // A platform rule without a basis is a placeholder shape, not checked against a real email.
 var RULES = [
   rule("jobstreet-applied", "JobStreet application", "jobstreet", "applied",
     [/\bapplication (?:for .{2,100}? )?was successfully submitted\b/i],
     [/\bapplication (?:for .{2,100}? )?was successfully submitted\b/i], {
-      company: [new RegExp("\\bwas\\s+successfully\\s+submitted\\s+to\\s+(.+?)" + END, "im")],
-      title: [/\bapplication for (.{2,100}?) was\s+successfully\b/i],
+      company: [
+        new RegExp("\\bwas\\s+successfully\\s+submitted\\s+to\\s+(" + WRAPPED + "+?)" + SENTENCE_END, "i"),
+        new RegExp("\\bwas\\s+successfully\\s+submitted\\s+to\\s+(.+?)" + END, "im"), // No period.
+        new RegExp(LISTED + "[^\\n]+(?:\\n[ \\t\\r]*)+([^\\n]+)", "i"),
+      ],
+      title: [
+        new RegExp("\\bapplication\\s+for\\s+(" + WRAPPED + "{2,200}?)\\s+was\\s+successfully\\b", "i"),
+        new RegExp(LISTED + "([^\\n]+)", "i"),
+      ],
     }, "owner-example:jobstreet-confirmation", ["e.jobstreet.com"]),
   rule("linkedin-applied", "LinkedIn application", "linkedin", "applied",
     [/^(?:[^,]{1,60}, )?your application was sent to /i], [], {
       company: [DOT_COMPANY, /\bapplication was sent to (.+)$/im],
-      title: [DOT_TITLE],
+      title: [DOT_TITLE, LINE_AFTER_SENT],
+      scope: linkedinOwnJob,
+      link: linkedinLink,
     }, "owner-example:linkedin-confirmation"),
   rule("linkedin-rejected", "LinkedIn rejection", "linkedin", "rejected",
     [], [/\bwill not be moving forward\b/i], {
@@ -215,12 +253,18 @@ var TITLE_PAY =
 // JobStreet's stand-in for an employer who hides the name.
 var HIDDEN_EMPLOYER = /^private advertiser\b/i;
 
+// Where a capture is cut. Only a company is cut at " - " and "|": titles use both.
+var COMPANY_CUT = / [-–] |[?;:|\n]| \(|[$₱€£]|\b(?:PHP|USD) ?\d{2}/;
+var TITLE_CUT = /[?;:\n]| \(|[$₱€£]|\b(?:PHP|USD) ?\d{2}/;
+// What a cut can leave at the end: "Engineer |" or "Engineer -".
+var TRAILING = /(?:\s+[-–—\/|]|[|.,!])+$/;
+
 // A capture often runs on into a sentence, a recruiter or an address. A company is the leading run
 // of name-like words; a title is often sentence case, so it only gets the cuts and the cap.
 // ponytail: an all-lowercase brand is dropped; loosen it when a real email shows the need.
 function cleanName(value, maxWords, capitalised) {
   if (/@|:\/\//.test(value)) return "";
-  var cut = value.split(capitalised ? MONEY : TITLE_PAY)[0].split(/ [-–] |[?;:|\n]| \(|[$₱€£]|\b(?:PHP|USD) ?\d{2}/)[0];
+  var cut = value.split(capitalised ? MONEY : TITLE_PAY)[0].split(capitalised ? COMPANY_CUT : TITLE_CUT)[0];
   var words = cut.trim().split(/\s+/);
   var kept = HIDDEN_EMPLOYER.test(words.join(" ")) ? 2 : 0; // Words that need no capital.
   var end = 0;
@@ -230,7 +274,7 @@ function cleanName(value, maxWords, capitalised) {
     end++;
   }
   while (end && CONNECTORS.indexOf(words[end - 1]) >= 0) end--;
-  var name = words.slice(0, end).join(" ").replace(/[.,!]+$/, "");
+  var name = words.slice(0, end).join(" ").replace(capitalised ? /[.,!]+$/ : TRAILING, "");
   var filler = name.toLowerCase().split(" ").every(function (w) {
     return FILLER.indexOf(w) >= 0;
   });
@@ -242,7 +286,7 @@ function firstCapture(patterns, msg, maxWords, capitalised) {
     var texts = [msg.subject, msg.body];
     for (var j = 0; j < texts.length; j++) {
       var found = patterns[i].exec(texts[j]);
-      var name = found ? cleanName(found[1], maxWords, capitalised) : "";
+      var name = found ? cleanName((found.groups ? found.groups.name : found[1]).replace(/\s+/g, " "), maxWords, capitalised) : "";
       if (name) return name;
     }
   }
@@ -337,14 +381,26 @@ function classify(msg, rules) {
   });
   if (invitation && advert) return null;
 
-  var company = firstCapture(r.extract.company, msg, 8, true);
+  // Some rules read only part of the body.
+  var scope = r.extract.scope || String;
+  var body = scope(msg.body);
+  var link = r.extract.link;
+  // What the plain text does not name is looked for in the HTML. The kind is already decided.
+  var formatted;
+  function read(patterns, maxWords, capitalised) {
+    var found = firstCapture(patterns, { subject: msg.subject, body: body }, maxWords, capitalised);
+    if (found || !msg.html) return found;
+    if (formatted === undefined) formatted = scope(htmlToText(msg.html));
+    return firstCapture(patterns, { subject: msg.subject, body: formatted }, maxWords, capitalised);
+  }
+  var company = read(r.extract.company, 8, true);
   var review = r.review;
   if (!company) {
     company = domainCompany(domain);
     review = true;
   }
   if (!company || NOT_EMPLOYERS.test(company)) return { skip: "no_company", ruleId: r.id };
-  var title = firstCapture(r.extract.title, msg, 12);
+  var title = read(r.extract.title, 12);
   if (!title && r.proposedStatus === "applied") return { skip: "no_title", ruleId: r.id };
   return {
     ruleId: r.id,
@@ -353,7 +409,7 @@ function classify(msg, rules) {
     proposedStatus: r.proposedStatus,
     company: company,
     jobTitle: title || NO_TITLE,
-    jobUrl: r.extract.link === false ? undefined : jobLink(msg.body, r.extract.link),
+    jobUrl: link === false ? undefined : typeof link === "function" ? link(body) : jobLink(body, link),
     review: review || !title || HIDDEN_EMPLOYER.test(company),
   };
 }
