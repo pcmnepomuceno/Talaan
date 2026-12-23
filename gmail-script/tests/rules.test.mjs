@@ -1077,3 +1077,11 @@ test("a person named after 'interview for the position with' is never sent", () 
     assert.doesNotMatch(JSON.stringify(sent(msg)), /Maria|Santos/, sender);
   }
 });
+
+test("news forwarded from Outlook is read, but not a reply quoted in a forward", () => {
+  const original = `-----Original Message-----\nFrom: HR\nSent: Monday\nTo: Sam\nSubject: x\n\n${APPLIED_TO}\n${MOVED_ON}`;
+  for (const subject of ["FW: Your application", "Fwd: Your application"]) {
+    assert.deepStrictEqual(outcome(mail(subject, original)), ["rejected", "Examplia Labs", "Role not stated"], subject);
+    assert.equal(outcome(mail(subject, `Yes, 3pm works.\n\n${WROTE_LINE}\n> ${INVITED}`)), null, subject);
+  }
+});

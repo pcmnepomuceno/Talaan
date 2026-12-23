@@ -434,6 +434,7 @@ var PITCH = [
 ];
 
 var REPLY = /^\s*(?:re|aw|sv)\s*:/i;
+var FORWARD = /^\s*fwd?\s*:/i;
 var WROTE = /^[ \t]*On\b[^\n]{0,200}(?:\n[^\n]{0,200}){0,2}\bwrote:[ \t]*$/im;
 var ORIGINAL = /^[ \t]*-{2,}[ \t]*Original Message[ \t]*-{2,}/im;
 var HEADERS = /^[ \t]*\*?From:.*\n[ \t]*\*?(?:Sent|Date):/im;
@@ -443,12 +444,13 @@ var HEADERS = /^[ \t]*\*?From:.*\n[ \t]*\*?(?:Sent|Date):/im;
 function unquoted(subject, body) {
   var text = body.replace(/\r\n/g, "\n");
   var reply = REPLY.test(subject);
+  var forward = FORWARD.test(subject);
   var wrote = WROTE.exec(text);
-  if (!reply && !wrote && !ORIGINAL.test(text)) return body;
+  if (!reply && !wrote && (forward || !ORIGINAL.test(text))) return body;
   // Quoted with ">": only those lines go, so an answer written below them stays.
   if (wrote && /^\s*>/.test(text.slice(wrote.index + wrote[0].length))) text = text.replace(wrote[0], "");
   text = text.replace(/^[ \t]*>.*$/gm, "");
-  [WROTE, ORIGINAL].concat(reply ? HEADERS : []).forEach(function (start) {
+  [WROTE].concat(forward ? [] : ORIGINAL, reply ? HEADERS : []).forEach(function (start) {
     var at = text.search(start);
     if (at >= 0) text = text.slice(0, at);
   });
