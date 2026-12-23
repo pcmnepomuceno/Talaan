@@ -836,3 +836,29 @@ test("only a known clean job page is sent as a link", () => {
     assert.equal(linked(url), sentUrl, url);
   }
 });
+
+// [status, company, title] of the card a mail makes, else the skip reason or null.
+const outcome = (msg) => {
+  const item = sent(msg);
+  return item && (item.skip || [item.proposed_status, item.company, item.job_title]);
+};
+const THANKS = "Thank you for applying for the Tester position at Examplia Labs.";
+
+test("a sender without an address is neither a domain nor a company", () => {
+  const named = { ...from("juan.delacruz"), body: THANKS };
+  for (const sender of ["juan.delacruz", "Maria @ juan.delacruz"]) {
+    assert.equal(outcome(from(sender)), "no_company", sender);
+    assert.equal("from_domain" in sent({ ...named, from: sender }), false, sender);
+  }
+  assert.deepStrictEqual(outcome(named), ["applied", "Examplia Labs", "Tester"]);
+});
+
+test("a sender with an address still gives its domain", () => {
+  for (const [sender, domain] of [
+    ["Maria Santos <hr@careers.examplia.com.ph>", "careers.examplia.com.ph"],
+    ["hr@examplia.ph", "examplia.ph"],
+  ]) {
+    const item = sent(from(sender));
+    assert.deepStrictEqual([item.company, item.from_domain], ["Examplia", domain]);
+  }
+});

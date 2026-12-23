@@ -191,8 +191,9 @@ function senderAddress(from) {
 }
 
 function senderDomain(from) {
-  var address = senderAddress(from);
-  return address.slice(address.lastIndexOf("@") + 1).trim();
+  // Without an address the header may be only a person's name.
+  var found = /^[^\s@]+@([^\s@]+)$/.exec(senderAddress(from));
+  return found ? found[1] : "";
 }
 
 function inDomains(domain, domains) {
@@ -672,9 +673,9 @@ function failureReason(error, fetched, token) {
   return kind + " (" + text.split(token).join("[token]").replace(/\s+/g, " ").slice(0, 100) + ")";
 }
 
-// A sender for the dry run log. Without an "@" the header may be only a name.
+// A sender for the dry run log.
 function logDomain(from) {
-  return (senderAddress(from).indexOf("@") >= 0 && usableDomain(senderDomain(from))) || "unknown";
+  return usableDomain(senderDomain(from)) || "unknown";
 }
 
 function topCounts(counts, most) {

@@ -149,9 +149,9 @@ function failureReason(error, fetched, token) {
   return kind + " (" + text.split(token).join("[token]").replace(/\s+/g, " ").slice(0, 100) + ")";
 }
 
-// A sender for the dry run log. Without an "@" the header may be only a name.
+// A sender for the dry run log.
 function logDomain(from) {
-  return (senderAddress(from).indexOf("@") >= 0 && usableDomain(senderDomain(from))) || "unknown";
+  return usableDomain(senderDomain(from)) || "unknown";
 }
 
 function topCounts(counts, most) {

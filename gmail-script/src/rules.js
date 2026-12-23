@@ -183,8 +183,9 @@ function senderAddress(from) {
 }
 
 function senderDomain(from) {
-  var address = senderAddress(from);
-  return address.slice(address.lastIndexOf("@") + 1).trim();
+  // Without an address the header may be only a person's name.
+  var found = /^[^\s@]+@([^\s@]+)$/.exec(senderAddress(from));
+  return found ? found[1] : "";
 }
 
 function inDomains(domain, domains) {
