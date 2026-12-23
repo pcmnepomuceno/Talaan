@@ -986,3 +986,15 @@
 - **Rate limits are unchanged:** they apply to the whole account, and the run saves its cursor and resumes, so skipping would only lose a good email.
 - **Accepted:** a skipped email older than the next window is lost. Two emails that both always meet a server error still block the older mail until one leaves the search window.
 - **Rejected:** restarting the 30 days for a skipped email (a permanent failure would keep the first backfill from ever completing until the email was 30 days old).
+
+---
+
+# Decision: One rule for "the same company and job title"
+- **Date:** 2026-12-23
+- **Changes:** the exact match on company and job title, which ignored only letter case. "Webcast Technologies, Inc" and "Webcast Technologies, Inc." counted as different companies, so accept created a second card and a status email did not attach.
+- **Decision:** the exact match also ignores commas (read as a space), a period at the end of a word ("Inc." is "Inc") and extra, leading or trailing spaces. Nothing else changes: "C++", "C#" and "C", ".NET" and "NET", "Corp" and "Corporation", "10,000 Co" and "10000 Co", and "J.P. Morgan" and "JP Morgan" stay different. Every place that decides sameness (accept, POST /suggestions, the inbox flag, import preview and commit) uses one Python function, `name_key` in `app/suggestions/matching.py`. The SQL `lower()` comparison is gone, so no second copy can drift.
+- **Why:** Python and Postgres already disagree on some lowercase letters, and a SQL version needs regexes that are slower and cannot be shared with the near check. The word split of the near flag drops `+` and `#`, so it could not be reused.
+- **Locking:** unchanged. Accept reads the application names after the user-row lock it already takes, then locks the matched ids FOR KEY SHARE, oldest first, and links the first that still exists. If the only twin was deleted in between, accept creates a new card; if the oldest of several was, it links the next. POST /suggestions reads the names once, after its user-row lock, and counts the rows that still exist for a status change.
+- **Cost:** at 2,000 applications on the test database (median of 9), a single accept goes from about 24 ms to about 48 ms, a one-item POST /suggestions from about 29-36 ms to about 53 ms (it now reads every application once), and a 200-row import preview from about 480 ms to about 47 ms (one read instead of one query per row).
+- **Accepted:** if both "X, Inc" and "X, Inc." already exist with the same title, a status email attaches to neither and the user picks; a new job links to the older one. Inbox status cards created before this change are not re-matched. Existing cards are not merged or edited. A name changed by someone else between the read and the lock gives the same result as the change a moment after the accept.
+- **Rejected:** `regexp_replace` in SQL with a Python twin and a parity test (slower and able to drift), and a new TypeScript rule (the frontend decides nothing).

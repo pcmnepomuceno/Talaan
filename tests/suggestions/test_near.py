@@ -2,7 +2,7 @@
 
 import pytest
 
-from app.suggestions.matching import index_rows, near_match
+from app.suggestions.matching import exact_match, index_rows, near_match
 
 
 def near(existing, company, title="Backend Engineer"):
@@ -82,7 +82,81 @@ def test_oldest_wins():
 
 
 def test_exactness_is_lower_like_the_sql_check():
-    # Postgres lower('Straße') is 'straße', not 'strasse', so is_tracked says "not tracked" here;
+    # lower('Straße') is 'straße', not 'strasse', so the exact match says "not tracked" here;
     # the casefolded words are equal, so this must be flagged as near.
     got = near([("Straße GmbH", "Backend Engineer")], "STRASSE GmbH")
     assert got == found(1, "Straße GmbH")
+
+
+# --- exact_match: case, commas, word-ending periods and extra spaces do not tell jobs apart ------
+
+
+def exact(existing, company, title="Backend Engineer"):
+    rows = [(i, c, j) for i, (c, j) in enumerate(existing, 1)]
+    return exact_match(index_rows(rows), None, company, title)
+
+
+@pytest.mark.parametrize(
+    "stored,new",
+    [
+        ("Webcast Technologies, Inc", "Webcast Technologies, Inc."),
+        ("Webcast Technologies, Inc.", "Webcast Technologies, Inc"),
+        ("Acme Corp.", "ACME corp"),
+        ("Acme,Inc", "Acme, Inc."),
+        ("  Acme   Inc ", "Acme Inc"),
+        ("Acme\tInc", "Acme Inc"),
+        ("Acme Inc..", "Acme Inc"),
+    ],
+)
+def test_company_punctuation_and_spaces_are_exact(stored, new):
+    assert exact([(stored, "Backend Engineer")], new) == found(1, stored)
+
+
+@pytest.mark.parametrize(
+    "stored,new",
+    [
+        ("Backend Engineer, Senior", "backend engineer senior."),
+        ("Backend  Engineer", " Backend Engineer "),
+        ("Sr. Engineer", "Sr Engineer"),
+    ],
+)
+def test_title_punctuation_and_spaces_are_exact(stored, new):
+    assert exact([("Acme", stored)], "Acme", new) == found(1, "Acme", stored)
+
+
+@pytest.mark.parametrize(
+    "stored,new",
+    [
+        ("C++", "C#"),
+        ("C++", "C"),
+        ("C#", "C"),
+        (".NET", "NET"),
+        ("Corp", "Corporation"),
+        ("Acme Inc", "Acme Corp"),
+        ("10,000 Co", "10000 Co"),
+        ("J.P. Morgan", "JP Morgan"),
+    ],
+)
+def test_different_companies_are_not_exact(stored, new):
+    assert exact([(stored, "Backend Engineer")], new) is None
+
+
+@pytest.mark.parametrize(
+    "stored,new",
+    [
+        ("C++ Developer", "C# Developer"),
+        ("Backend Engineer", "Frontend Engineer"),
+        (".NET Developer", "NET Developer"),
+    ],
+)
+def test_different_titles_are_not_exact(stored, new):
+    assert exact([("Acme", stored)], "Acme", new) is None
+
+
+def test_the_oldest_twin_is_the_exact_match():
+    twins = [("X, Inc", "Dev"), ("X, Inc.", "Dev")]
+    assert exact(twins, "X Inc", "Dev") == found(1, "X, Inc", "Dev")
+
+
+def test_an_exact_pair_is_not_near():
+    assert near([("Acme, Inc", "Backend Engineer")], "Acme, Inc.") is None

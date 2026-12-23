@@ -15,6 +15,7 @@ from app.applications.models import ApplicationStatus, JobApplication, ModeOfWor
 from app.auth import api_tokens
 from app.database import get_db
 from app.main import app
+from app.suggestions import router as suggestions_router
 from app.suggestions import schemas
 from app.suggestions.models import Suggestion, SuggestionStatus, SuggestionType
 from app.users.models import User
@@ -557,6 +558,30 @@ def test_company_and_title_in_another_case_is_already_tracked(
     assert rows(db, user.id) == []
 
 
+@pytest.mark.parametrize("kind", ["new_application", "discovered_job"])
+def test_punctuation_and_spaces_do_not_hide_a_tracked_job(
+    client, db, user, token, kind
+):
+    add_app(db, user.id, company="Webcast Technologies, Inc", job_name="Developer 0")
+    posted = item(
+        type=kind, company=" Webcast  Technologies, Inc. ", job_title="Developer, 0."
+    )
+    assert statuses(post(client, token, [posted])) == ["already_tracked"]
+    assert rows(db, user.id) == []
+
+
+@pytest.mark.parametrize(
+    "company,title",
+    [("C#", "Developer 0"), ("C", "Developer 0"), ("Acme", "Developer 1")],
+)
+def test_a_different_company_or_title_is_not_already_tracked(
+    client, db, user, token, company, title
+):
+    add_app(db, user.id, company="C++", job_name="Developer 0")
+    posted = item(company=company, job_title=title)
+    assert statuses(post(client, token, [posted])) == ["created"]
+
+
 def test_status_change_is_never_already_tracked(client, db, user, token):
     add_app(db, user.id)
     assert statuses(
@@ -677,6 +702,33 @@ def test_two_company_and_title_matches_attach_none(client, db, user, token):
     add_app(db, user.id)
     add_app(db, user.id, company="acme")
     assert matched(db, post(client, token, [change()])) is None
+
+
+def test_a_punctuation_variant_attaches_the_status_change(client, db, user, token):
+    app_id = add_app(db, user.id, company="Acme, Inc", job_name="Developer 0")
+    assert matched(db, post(client, token, [change(company="Acme, Inc.")])) == app_id
+
+
+def test_two_punctuation_variants_attach_none(client, db, user, token):
+    add_app(db, user.id, company="Acme, Inc", job_name="Developer 0")
+    add_app(db, user.id, company="Acme, Inc.", job_name="Developer 0")
+    assert matched(db, post(client, token, [change(company="Acme, Inc")])) is None
+
+
+def test_a_twin_deleted_after_the_names_were_read_is_the_one_match(
+    client, db, user, token, monkeypatch
+):
+    older = add_app(db, user.id, company="Acme, Inc", job_name="Developer 0")
+    newer = add_app(db, user.id, company="Acme, Inc.", job_name="Developer 0")
+    real = suggestions_router.near_index
+
+    def read_then_delete_the_older(*args):
+        index = real(*args)
+        db.execute(text("DELETE FROM job_applications WHERE id = :id"), {"id": older})
+        return index
+
+    monkeypatch.setattr(suggestions_router, "near_index", read_then_delete_the_older)
+    assert matched(db, post(client, token, [change(company="Acme Inc")])) == newer
 
 
 def test_one_company_and_title_match_attaches_it(client, db, user, token):
