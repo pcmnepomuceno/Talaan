@@ -742,24 +742,68 @@ test("only the dry run says where a no_company or no_title skip came from", () =
   assert.deepStrictEqual(skips(run({ messages }).seen), []);
 });
 
-test("a rate limit or server error that outlasts the retries stops the run; only a rate limit saves the cursor", () => {
-  for (const [error, stop] of [
-    [RATE, "Gmail rate limit"],
-    ["Backend Error", "Gmail server error"],
-  ]) {
-    for (const props of [{}, LATER, { ...LATER, ...CHAIN }]) {
-      const { seen, store } = faulty(5, 2, error, Infinity, { props });
-      assert.equal(summary(seen).stopped, stop);
-      assert.deepStrictEqual([readsOf(seen, "m2"), readsOf(seen, "m3")], [4, 0]);
-      assert.equal(seen.labelled.length, 2); // What was read is still posted.
-      assert.equal(summary(seen).skipped.read_error, undefined);
-      if (error === RATE) assert.equal(store.TALAAN_RESUME_BEFORE, cursor(1));
-      else assert.deepStrictEqual([seen.writes, kept(store)], [[], props]);
-      assert.ok(seen.logs.includes(`Stopping: ${stop}.`));
-    }
-    // With nothing read at all, the reason is still Gmail's.
-    assert.equal(summary(faulty(1, 0, error).seen).stopped, stop);
+test("a rate limit that outlasts the retries stops the run and saves the cursor", () => {
+  for (const props of [{}, LATER, { ...LATER, ...CHAIN }]) {
+    const { seen, store } = faulty(5, 2, RATE, Infinity, { props });
+    assert.equal(summary(seen).stopped, "Gmail rate limit");
+    assert.deepStrictEqual([readsOf(seen, "m2"), readsOf(seen, "m3")], [4, 0]);
+    assert.equal(seen.labelled.length, 2); // What was read is still posted.
+    assert.equal(summary(seen).skipped.read_error, undefined);
+    assert.equal(store.TALAAN_RESUME_BEFORE, cursor(1));
+    assert.ok(seen.logs.includes("Stopping: Gmail rate limit."));
   }
+  // With nothing read at all, the reason is still Gmail's.
+  assert.equal(summary(faulty(1, 0, RATE).seen).stopped, "Gmail rate limit");
+});
+
+const BACKEND = "Backend Error";
+// Each message in `errors` ({m1: text}) always throws its error.
+const failingMail = (n, errors, props = {}) => {
+  const f = fakes({ messages: many(n), props });
+  const get = f.deps.gmail.get;
+  f.deps.gmail.get = (id) => {
+    const message = get(id);
+    if (errors[id]) throw new Error(errors[id]);
+    return message;
+  };
+  runOnce(f.deps);
+  return f;
+};
+
+test("one email that always meets a server error is skipped, and the run completes", () => {
+  // A first run, a later one, the end of a split first run, and the only email there is.
+  for (const [n, props] of [[5, {}], [5, LATER], [5, CHAIN], [1, {}], [1, { ...LATER, ...CHAIN }]]) {
+    const bad = n === 1 ? "m0" : "m2";
+    const { seen, store } = failingMail(n, { [bad]: BACKEND }, props);
+    assert.deepStrictEqual([readsOf(seen, bad), seen.labelled.length], [4, n - 1]);
+    assert.deepStrictEqual([summary(seen).stopped, summary(seen).skipped], [null, { server_error: 1 }]);
+    assert.deepStrictEqual(kept(store), {
+      TALAAN_LAST_COMPLETE: props.TALAAN_CHAIN_STARTED || String(NOW),
+    });
+    assert.ok(seen.logs.includes(`Could not read message ${bad}: server_error (${BACKEND})`));
+  }
+});
+
+test("a second email that meets a server error stops the run, and nothing is written", () => {
+  for (const props of [{}, LATER, { ...LATER, ...CHAIN }]) {
+    for (const errors of [
+      { m1: BACKEND, m3: BACKEND },
+      { m0: BACKEND, m1: BACKEND },
+      { m1: BACKEND, m2: "Requested entity was not found.", m3: BACKEND },
+    ]) {
+      const { seen, store } = failingMail(5, errors, props);
+      assert.equal(summary(seen).stopped, "Gmail server error");
+      assert.equal(readsOf(seen, "m4"), 0);
+      assert.deepStrictEqual([seen.writes, kept(store)], [[], props]);
+      assert.equal(seen.labelled.length, errors.m0 ? 0 : errors.m2 ? 1 : 2);
+    }
+  }
+});
+
+test("a skipped server error does not hide other unreadable mail", () => {
+  // The first run still starts again for the message that failed in another way.
+  const { store } = failingMail(5, { m1: BACKEND, m3: "Invalid argument" });
+  assert.deepStrictEqual(kept(store), {});
 });
 
 test("only the dry run counts not_job mail by sender domain, the top ten", () => {

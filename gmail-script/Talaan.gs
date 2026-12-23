@@ -765,7 +765,8 @@ function failureReason(error, fetched, token) {
     return error && error.mimeType ? "decode_error (" + error.mimeType + ")" : "other";
   }
   var text = errorText(error);
-  var kind = RATE_LIMIT.test(text) ? "rate_limit" : /not.?found|\b404\b/i.test(text) ? "not_found" : "other";
+  var kind = RATE_LIMIT.test(text) ? "rate_limit" : SERVER_ERROR.test(text) ? "server_error"
+    : /not.?found|\b404\b/i.test(text) ? "not_found" : "other";
   return kind + " (" + text.split(token).join("[token]").replace(/\s+/g, " ").slice(0, 100) + ")";
 }
 
@@ -956,7 +957,9 @@ function syncMail(deps, dryRun, older) {
 
   // Reading, decoding and classifying all count as the read: tried twice, then skipped. A rate
   // limit or server error from Gmail is instead retried after each backoff; if the time runs out
-  // first, the message is left for the next run. If it outlasts them all, the run halts.
+  // first, the message is left for the next run. If a rate limit outlasts them all, the run halts.
+  // A server error is skipped once, since it can belong to that one message; a second one halts. The
+  // skip has its own count, so the run can still complete: it is not a sign of an outage.
   function take(id, waited, retried) {
     var gap = lastRead === null ? 0 : lastRead + READ_GAP_MS - deps.now();
     if (gap > 0 && !pause(gap)) return;
@@ -984,6 +987,7 @@ function syncMail(deps, dryRun, older) {
       }
       if (!temporary && !retried) return take(id, waited, true);
       deps.log("Could not read message " + id + ": " + failureReason(e, fetched, token));
+      if (temporary && !limited && !summary.skipped.server_error) return addOne(summary.skipped, "server_error");
       if (temporary) {
         halted = limited ? "Gmail rate limit" : "Gmail server error";
         return;

@@ -974,3 +974,15 @@
 - **Accepted:** a split pass can stall. If none of the messages a run lists can be read (for example the only remaining one), or if at least 8 are tried and more than a quarter keep failing, the run is not complete and the cursor stays, so newer mail waits until those messages are too old to be searched: up to about 60 days, or until they are 30 days old during the first backfill.
 - **Accepted:** a message that meets a rate limit or server error on every run blocks the older mail until it leaves the search window; unread older mail leaves first and is never read.
 - **Rejected:** holding the cursor on every failed read (one bad message stalled the whole backfill), and a fourth property listing failed messages.
+
+---
+
+# Decision: The Gmail script skips one email that keeps meeting a server error
+- **Date:** 2026-12-23
+- **Changes:** the 2026-12-08 decision, where one such email stopped every run and blocked the older mail.
+- **Decision:** after the retries (1, 2 and 4 seconds), the first email in a run that still meets a Gmail server error is skipped and its message ID is logged. A second one in the same run halts it as before: what was read is posted and no property changes.
+- **Why:** one failing email says something about that email, two say something about Gmail. Blocking lost all the unread older mail; skipping risks only the one email.
+- **It does not hold the run back:** the skip is counted as `server_error`, not `read_error`, so it does not count towards an outage, and a run can complete even when it is the first backfill or when that email was the only one. Later runs read it again while it is in their window (at least 3 days). Other unreadable mail still restarts the first backfill.
+- **Rate limits are unchanged:** they apply to the whole account, and the run saves its cursor and resumes, so skipping would only lose a good email.
+- **Accepted:** a skipped email older than the next window is lost. Two emails that both always meet a server error still block the older mail until one leaves the search window.
+- **Rejected:** restarting the 30 days for a skipped email (a permanent failure would keep the first backfill from ever completing until the email was 30 days old).
