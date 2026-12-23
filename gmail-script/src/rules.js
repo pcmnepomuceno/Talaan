@@ -379,6 +379,18 @@ var PITCH = [
   /\bcomplete your application\b/i,
 ];
 
+// Banks, embassies and schools take applications too. ponytail: a list, so a kind that is not on it
+// still makes a "(check)" card; add it when a real email shows the need.
+var OTHER_THING = "(?:credit cards?|(?:\\w+ )?loans?|mortgages?|visas?|scholarships?|admissions?|insurance|passports?)";
+var OTHER_APPLICATION = new RegExp(
+  "\\b(?:" + OTHER_THING + " applications?|(?:application|applying) for (?:an? |the |your |our )?(?:\\w+ )?" +
+    // "Loan Officer" and "Insurance Application Developer" are jobs.
+    OTHER_THING + ")\\b(?! (?!(?:at|with|to|for|and|has|was|is|could|cannot|status|update)\\b)\\w)",
+  "i",
+);
+var JOB_WORD =
+  /(?<!\bin a )\bposition\b|\b(?:role|candidates?|candidacy|recruit\w*|hiring|vacanc(?:y|ies)|job|employment)\b/i;
+
 // null: not a job email. {skip, ruleId}: one we cannot use. Otherwise the match.
 function classify(msg, rules) {
   var domain = senderDomain(msg.from);
@@ -398,6 +410,8 @@ function classify(msg, rules) {
       return rank(a) - rank(b);
     })[0];
   if (!r) return null;
+  var words = msg.subject + "\n" + msg.body;
+  if (!r.platform && OTHER_APPLICATION.test(words) && !JOB_WORD.test(words)) return null;
   // Only an invitation can come from an advert: a confirmation or rejection is never hidden.
   var invitation = r.proposedStatus === "interviewing" || r.proposedStatus === "screening";
   var advert = PITCH.every(function (p) {

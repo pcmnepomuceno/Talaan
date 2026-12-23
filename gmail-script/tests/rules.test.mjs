@@ -885,3 +885,27 @@ test("a decision that only sits near an 'if' still counts", () => {
     assert.deepStrictEqual(outcome(said(`${THANKS} ${line}`)), [status, "Examplia Labs", "Tester"], line);
   }
 });
+
+test("an application that is not for a job is ignored", () => {
+  for (const [subject, body] of [
+    ["Your credit card application", "We regret that your application was not successful."],
+    ["Your application for Loan at Samplebank", NOT_SENT],
+    ["Your application", "Thank you for your application for a housing loan. We are not in a position to approve it. " + NOT_SENT],
+    ["Visa application", NOT_SENT],
+    ["Application for admission", NOT_SENT],
+  ]) {
+    assert.equal(outcome({ ...mail(subject, body), from: "x@samplebank.example" }), null, subject);
+  }
+});
+
+test("a job at a bank or a school is still a job", () => {
+  for (const [subject, body, company, title] of [
+    ["Your application for Loan Officer at Samplebank", NOT_SENT, "Samplebank", "Loan Officer"],
+    ["Your application for Insurance Application Developer at Examplia Labs", NOT_SENT, "Examplia Labs", "Insurance Application Developer"],
+    ["Your application to Visa", NOT_SENT, "Visa", "Role not stated"],
+    ["Your credit card application", `${NOT_SENT} The role is filled.`, "Examplia", "Role not stated"],
+    ["Your application to Examplia Labs", NOT_SENT, "Examplia Labs", "Role not stated"],
+  ]) {
+    assert.deepStrictEqual(outcome(mail(subject, body)), ["rejected", company, title], subject);
+  }
+});
