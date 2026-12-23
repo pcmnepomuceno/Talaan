@@ -453,7 +453,7 @@ function unquoted(subject, body) {
 // still makes a "(check)" card; add it when a real email shows the need.
 var OTHER_THING = "(?:credit cards?|(?:\\w+ )?loans?|mortgages?|visas?|scholarships?|admissions?|insurance|passports?)";
 var OTHER_APPLICATION = new RegExp(
-  "\\b(?:" + OTHER_THING + " applications?|(?:application|applying) for (?:an? |the |your |our )?(?:\\w+ )?" +
+  "\\b(?:" + OTHER_THING + " application|(?:application|applying) for (?:an? |the |your |our )?(?:\\w+ )?" +
     // "Loan Officer" and "Insurance Application Developer" are jobs.
     OTHER_THING + ")\\b(?! (?!(?:at|with|to|for|and|has|was|is|could|cannot|status|update)\\b)\\w)",
   "i",

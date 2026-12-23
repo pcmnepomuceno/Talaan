@@ -1085,3 +1085,12 @@ test("news forwarded from Outlook is read, but not a reply quoted in a forward",
     assert.equal(outcome(mail(subject, `Yes, 3pm works.\n\n${WROTE_LINE}\n> ${INVITED}`)), null, subject);
   }
 });
+
+test("a general mention of visa or insurance applications does not hide a job mail", () => {
+  for (const [body, expected] of [
+    ["Thank you for your application for Software Engineer at Examplia Labs. Please note that we do not sponsor visa applications.", ["applied", "Examplia Labs", "Software Engineer"]],
+    [`${APPLIED_TO} ${NOT_SENT} We also accept insurance applications at our branches.`, ["rejected", "Examplia Labs", "Role not stated"]],
+  ]) {
+    assert.deepStrictEqual(outcome(fromMailer(body)), expected, body);
+  }
+});
