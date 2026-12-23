@@ -231,12 +231,12 @@ function statements(text) {
 // phrase is not seen, because a real invitation can end in "if" too.
 var IF_BEFORE = /(?<!\beven )\b(?:if|unless|in case)\b(?:,[^,]*,)?[^,;:–—]*$/i;
 var IF_LEADS =
-  /(?:,|\b(?:that|and|but)) (?:if|unless|in case|should (?:you|we|your))\b[^;:–—]*,(?! (?:and|but|so|as)\b)[^,;:–—]*$/i;
+  /(?:,|\b(?:that|and|but)) (?!(?:if|should) you\b[^,]*\b(?:interested|available)\b)(?:if|unless|in case|should (?:you|we|your))\b[^;:–—]*,(?! (?:and|but|so|as)\b)[^,;:–—]*$/i;
 
 function says(pattern, statement) {
   return Array.from(statement.matchAll(new RegExp(pattern.source, pattern.flags + "g"))).some(function (found) {
     var before = statement.slice(0, found.index);
-    return !IF_BEFORE.test(before) && !IF_LEADS.test(before);
+    return /^thank/i.test(found[0]) || (!IF_BEFORE.test(before) && !IF_LEADS.test(before));
   });
 }
 

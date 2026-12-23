@@ -1043,3 +1043,17 @@ test("a job ID or pay that is cut from a title is not taken for a phone number",
     assert.deepStrictEqual(outcome(fromMailer(body)), expected, body);
   }
 });
+
+test("a polite condition does not hide an invitation or a thank-you", () => {
+  const invite = "we would like to invite you to an interview.";
+  for (const [body, status] of [
+    [`${THANKS} We were impressed by your profile and, if you are still interested, ${invite}`, "interviewing"],
+    [`${THANKS} We liked your profile and, should you still be interested, ${invite}`, "interviewing"],
+    ["Position: Tester\nCompany: Examplia Labs\n\nFeel free to ask if you have questions and thank you for applying.", "applied"],
+    // A condition about the decision still says nothing yet.
+    [`${THANKS} Please note that if shortlisted, ${invite}`, "applied"],
+    [`${THANKS} Note that if we have a role available, ${invite}`, "applied"],
+  ]) {
+    assert.deepStrictEqual(outcome(fromMailer(body)), [status, "Examplia Labs", "Tester"], body);
+  }
+});
