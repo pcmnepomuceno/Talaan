@@ -128,7 +128,7 @@ def test_near_uses_one_query(client, db, me):
     fetches = []
 
     def record(conn, cursor, statement, parameters, context, executemany):
-        if "job_applications.company" in statement and "EXISTS" not in statement:
+        if "FROM job_applications" in statement:  # the one fetch, and no per-row check
             fetches.append(statement)
 
     event.listen(Engine, "before_cursor_execute", record)
@@ -137,6 +137,39 @@ def test_near_uses_one_query(client, db, me):
     finally:
         event.remove(Engine, "before_cursor_execute", record)
     assert len(fetches) == 1
+
+
+def test_tracked_ignoring_commas_word_end_periods_and_spaces(client, db, me):
+    add_app(db, me, company="Webcast Technologies, Inc", job_name="Engineer 1")
+    r = results(
+        post(
+            client,
+            [
+                pre(1, company=" Webcast  Technologies, Inc. ", job_url=...),
+                pre(1, company="Webcast Technologies Corp", job_url=...),
+            ],
+        )
+    )
+    assert [x["tracked"] for x in r] == [True, False]
+    assert r[0]["near"] is None
+
+
+def test_repeat_in_the_paste_ignores_commas_word_end_periods_and_spaces(client, me):
+    r = results(
+        post(
+            client,
+            [
+                pre(1, company="Acme, Inc", job_url=...),
+                pre(1, company="Acme  Inc.", job_url=...),
+                pre(1, company="C++", job_url=...),
+                pre(1, company="C#", job_url=...),
+                pre(1, company="C", job_url=...),
+                pre(1, company=".NET", job_url=...),
+                pre(1, company="NET", job_url=...),
+            ],
+        )
+    )
+    assert [x["repeat_of"] for x in r] == [None, 0, None, None, None, None, None]
 
 
 def test_repeat_of_inside_the_paste(client, me):

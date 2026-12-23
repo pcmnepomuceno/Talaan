@@ -232,6 +232,75 @@ def test_parallel_accepts_of_the_same_job_create_one_application(account, monkey
     assert sorted(body["already_tracked"] for _, body in out.values()) == [False, True]
 
 
+def test_parallel_accepts_of_punctuation_variants_create_one_application(
+    account, monkeypatch
+):
+    """Accepts of "X, Inc" and "X, Inc." (no URL): one job. Names are read after the user-row
+    lock, so the second accept sees the first's card; read before the lock, both would create
+    one."""
+    user_id, cookie, _, _ = account
+    setup = SessionLocal()
+    try:
+        rows = [
+            Suggestion(
+                user_id=user_id,
+                type=SuggestionType.NEW_APPLICATION,
+                company=company,
+                job_title="Job",
+                source="api",
+                source_key=f"variant-{n}",
+            )
+            for n, company in enumerate(("X, Inc", "X, Inc."))
+        ]
+        setup.add_all(rows)
+        setup.commit()
+        sids = [r.id for r in rows]
+    finally:
+        setup.close()
+    start, looked = threading.Barrier(2), threading.Barrier(2)
+    real_lock = suggestions_router._lock_user
+    real_tracked = suggestions_router.tracked_application
+
+    def lock_after_both_read(db, uid, *rest):
+        start.wait(timeout=10)
+        return real_lock(db, uid, *rest)
+
+    def look_then_wait(*args):
+        found = real_tracked(*args)
+        try:
+            looked.wait(timeout=1)
+        except threading.BrokenBarrierError:
+            pass
+        return found
+
+    monkeypatch.setattr(suggestions_router, "_lock_user", lock_after_both_read)
+    monkeypatch.setattr(suggestions_router, "tracked_application", look_then_wait)
+    out, errors = {}, []
+    join_all(
+        [
+            spawn(request, out, errors, str(i), cookie, accept_path(sid))
+            for i, sid in enumerate(sids)
+        ],
+        timeout=60,
+    )
+    assert not errors, errors
+    assert [code for code, _ in out.values()] == [200, 200], out
+    db = SessionLocal()
+    try:
+        made = (
+            db.query(JobApplication)
+            .filter(
+                JobApplication.created_by == user_id,
+                JobApplication.company.in_(["X, Inc", "X, Inc."]),
+            )
+            .count()
+        )
+    finally:
+        db.close()
+    assert made == 1
+    assert sorted(body["already_tracked"] for _, body in out.values()) == [False, True]
+
+
 def test_account_delete_waits_for_an_accept_holding_the_user_row(account, monkeypatch):
     user_id, cookie, _, ids = account
     holding, release = hold_after(monkeypatch, "_lock_user")

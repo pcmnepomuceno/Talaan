@@ -22,7 +22,13 @@ from app.auth import rate_limit
 from app.auth.dependencies import get_current_user
 from app.database import get_db
 from app.imports.schemas import ImportRow, PreviewRow
-from app.suggestions.matching import is_tracked, near_index, near_match
+from app.suggestions.matching import (
+    Index,
+    exact_match,
+    name_key,
+    near_index,
+    near_match,
+)
 from app.suggestions.router import read_items, rejected_fields
 from app.users.models import User
 
@@ -50,13 +56,12 @@ async def import_items(request: Request) -> list:
 
 
 def _classify(
-    db: Session, user_id: int, rows: list[PreviewRow | None]
+    index: Index, rows: list[PreviewRow | None]
 ) -> list[tuple[bool, int | None]]:
     """(tracked, repeat_of) per row; None (an invalid row) answers (False, None). Tracked is
-    is_tracked against the database; repeat_of is the index of the first earlier valid row with the
-    same URL key, else the same company and job name (any case).
-    ponytail: one is_tracked query per row (max 200, indexed on URL key; company/job scan <= 2000
-    rows); one bulk fetch if it shows up in timings."""
+    exact_match against the caller's applications (`index`, read once); repeat_of is the index of
+    the first earlier valid row with the same URL key, else the same company and job name (see
+    name_key)."""
     by_key: dict[str, int] = {}
     by_name: dict[tuple[str, str], int] = {}
     out = []
@@ -65,14 +70,14 @@ def _classify(
             out.append((False, None))
             continue
         key = job_url.key(r.job_url) if r.job_url else None
-        name = (r.company.lower(), r.job_name.lower())
+        name = name_key(r.company, r.job_name)
         first = by_key.get(key) if key else None
         if first is None:
             first = by_name.get(name)
         if key:
             by_key.setdefault(key, i)
         by_name.setdefault(name, i)
-        out.append((is_tracked(db, user_id, key, r.company, r.job_name), first))
+        out.append((exact_match(index, key, r.company, r.job_name) is not None, first))
     return out
 
 
@@ -121,8 +126,8 @@ def preview(
     db: Session = Depends(get_db),
 ) -> dict:
     rows, errors = _validate(PreviewRow, items)
-    flags = _classify(db, user_id, rows)
     index = near_index(db, user_id)  # once per request, not per row
+    flags = _classify(index, rows)
     return {
         "results": [
             {
@@ -174,7 +179,7 @@ def commit(
         )
 
     # Classified against the state taken under the lock, before any insert.
-    flags = _classify(db, user_id, rows)
+    flags = _classify(near_index(db, user_id), rows)
     results: list[dict] = []
     todo: list[tuple[int, ImportRow]] = []
     for i, (r, (tracked, repeat_of)) in enumerate(zip(rows, flags, strict=True)):

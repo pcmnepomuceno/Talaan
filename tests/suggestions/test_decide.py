@@ -16,6 +16,7 @@ from app.auth.dependencies import get_current_user
 from app.config import MANILA
 from app.database import get_db
 from app.main import app
+from app.suggestions import matching
 from app.suggestions import router as suggestions_router
 from app.suggestions.models import Suggestion, SuggestionStatus, SuggestionType
 from app.users.models import User
@@ -817,6 +818,80 @@ def test_accepted_discovered_job_links_to_a_tracked_application(authed, db, user
     assert body["already_tracked"] is True
     assert body["accepted_application_id"] == app_id
     assert len(apps(db, user.id)) == 1
+
+
+def test_accept_links_a_punctuation_variant_instead_of_creating(authed, db, user):
+    app_id = add_app(db, user.id, company="Webcast Technologies, Inc")
+    sid = add_sug(db, user.id, company=" Webcast  Technologies, Inc. ")
+    body = ok(accept(authed, sid))
+    assert body["already_tracked"] is True
+    assert body["accepted_application_id"] == app_id
+    assert len(apps(db, user.id)) == 1
+
+
+def test_accept_does_not_link_a_different_company_or_title(authed, db, user):
+    add_app(db, user.id, company="C++")
+    add_app(db, user.id, company="Corp")
+    for company, title in [
+        ("C#", "Developer"),
+        ("Corporation", "Developer"),
+        ("C++", "Tester"),
+    ]:
+        body = ok(
+            accept(authed, add_sug(db, user.id, company=company, job_title=title))
+        )
+        assert body["already_tracked"] is False
+    assert len(apps(db, user.id)) == 5
+
+
+def test_inbox_card_for_a_punctuation_variant_is_exact(authed, db, user):
+    app_id = add_app(db, user.id, company="Acme, Inc")
+    add_sug(db, user.id, company="Acme, Inc.")
+    (item,) = ok(authed.get(URL))["items"]
+    assert item["near"] == {
+        "id": app_id,
+        "company": "Acme, Inc",
+        "job_name": "Developer",
+        "kind": "exact",
+    }
+
+
+def delete_after_reading_names(monkeypatch, db, *ids):
+    """The application ids vanish after tracked_application read the names and before it locks."""
+    real = matching.near_index
+
+    def read_then_delete(*args):
+        index = real(*args)
+        for app_id in ids:
+            db.execute(
+                text("DELETE FROM job_applications WHERE id = :id"), {"id": app_id}
+            )
+        return index
+
+    monkeypatch.setattr(matching, "near_index", read_then_delete)
+
+
+def test_application_deleted_after_the_names_were_read_is_created_anew(
+    authed, db, user, monkeypatch
+):
+    gone = add_app(db, user.id, company="Acme, Inc")
+    delete_after_reading_names(monkeypatch, db, gone)
+    body = ok(accept(authed, add_sug(db, user.id, company="Acme, Inc.")))
+    assert body["already_tracked"] is False
+    (created,) = apps(db, user.id)
+    assert body["accepted_application_id"] == created.id != gone
+
+
+def test_oldest_twin_deleted_after_the_names_were_read_links_the_next(
+    authed, db, user, monkeypatch
+):
+    oldest = add_app(db, user.id, company="Acme, Inc")
+    next_one = add_app(db, user.id, company="Acme, Inc.")
+    delete_after_reading_names(monkeypatch, db, oldest)
+    body = ok(accept(authed, add_sug(db, user.id, company="Acme Inc")))
+    assert body["already_tracked"] is True
+    assert body["accepted_application_id"] == next_one
+    assert [a.id for a in apps(db, user.id)] == [next_one]
 
 
 def test_url_match_beats_company_and_title(authed, db, user):

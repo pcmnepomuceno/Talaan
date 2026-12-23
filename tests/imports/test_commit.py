@@ -215,6 +215,34 @@ def test_tracked_and_repeated_rows_are_skipped(client, db, me, users):
     assert count(db, me) == 3
 
 
+def test_punctuation_variants_are_skipped_as_tracked_and_repeat(client, db, me):
+    add_app(db, me, company="Webcast Technologies, Inc", job_name="Tracked One")
+    r = post(
+        client,
+        [
+            row(
+                0,
+                company="Webcast Technologies, Inc.",
+                job_name="tracked one.",
+                job_url=...,
+            ),
+            row(1, company="Acme, Inc", job_url=...),
+            row(1, company="Acme Inc.", job_url=...),
+            row(2, company="C++", job_url=...),
+            row(2, company="C#", job_url=...),
+        ],
+    )
+    assert r.status_code == 200, r.text
+    assert [(x["status"], x.get("reason")) for x in r.json()["results"]] == [
+        ("skipped", "tracked"),
+        ("created", None),
+        ("skipped", "repeat"),
+        ("created", None),
+        ("created", None),
+    ]
+    assert count(db, me) == 4
+
+
 def test_allow_duplicate_creates_tracked_and_repeated_rows(client, db, me):
     add_app(db, me, company="Acme Test Co", job_name="Engineer 0")
     r = post(

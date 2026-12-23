@@ -33,7 +33,6 @@ from app.auth.dependencies import get_current_user
 from app.database import get_db
 from app.suggestions.matching import (
     exact_match,
-    is_tracked,
     match_application,
     near_index,
     near_match,
@@ -164,6 +163,7 @@ def create_suggestions(
         db.rollback()
         raise unauthorized()
     pending = _pending_count(db, user_id)
+    index = near_index(db, user_id)  # once per request, after the user lock
 
     seen: set[str] = set()
     for i, s in valid:
@@ -175,9 +175,9 @@ def create_suggestions(
         application_id = None
         if s.type is SuggestionType.STATUS_CHANGE:
             application_id = match_application(
-                db, user_id, url_key, s.company, s.job_title
+                db, user_id, index, url_key, s.company, s.job_title
             )
-        elif is_tracked(db, user_id, url_key, s.company, s.job_title):
+        elif exact_match(index, url_key, s.company, s.job_title):
             results[i] = {"status": "already_tracked"}
             continue
         if pending >= MAX_PENDING:
