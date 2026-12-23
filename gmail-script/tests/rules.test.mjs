@@ -829,7 +829,7 @@ test("only a known clean job page is sent as a link", () => {
   }
   for (const [url, sentUrl] of [
     [`https://www.linkedin.com/jobs/view/1000001/?trk=${token}`, "https://www.linkedin.com/jobs/view/1000001/"],
-    ["https://www.linkedin.com/comm/jobs/view/1000001", "https://www.linkedin.com/comm/jobs/view/1000001"],
+    ["https://www.linkedin.com/comm/jobs/view/1000001", "https://www.linkedin.com/jobs/view/1000001/"],
     [`https://ph.jobstreet.com/job/1000005#${token}`, "https://ph.jobstreet.com/job/1000005"],
     ["https://www.jobstreet.com.ph/job/1000005", "https://www.jobstreet.com.ph/job/1000005"],
   ]) {
@@ -988,4 +988,44 @@ test("real titles and companies survive those limits", () => {
   }
   const interest = `Thank you for your interest in the Tester position with Examplia Labs. ${NOT_SENT}`;
   assert.equal(outcome(fromMailer(interest))[1], "Examplia Labs");
+});
+
+const viewJob = (id, path = "comm/jobs/view") => `View job: https://www.linkedin.com/${path}/${id}/?trackingId=abc`;
+const SUGGESTED = [
+  "View similar jobs you may be interested in",
+  ...[2000011, 2000012, 2000013].map((id) => `Data Wrangler\nSamplewick\nOther City\n${viewJob(id)}`),
+].join("\n\n");
+const plainView = (id) => `https://www.linkedin.com/jobs/view/${id}/`;
+
+test("a LinkedIn confirmation sends its own link, not one of three suggested jobs", () => {
+  const body = [
+    "Your application was sent to Examplia Labs", "", "Data Analyst", "Examplia Labs", "Sample City", "",
+    viewJob(1000010), "", "---------", "Applied on March 1---------", "", SUGGESTED,
+  ].join("\n");
+  const applied = { ...analyst, proposed_status: "applied", job_url: plainView(1000010) };
+  posts({ ...f.linkedin, body }, "linkedin-applied", applied);
+});
+
+test("a LinkedIn rejection sends its own link in the confirmation's form, or none", () => {
+  const start = f.linkedinRejection.body.replace(/\nView job: .*/, "");
+  const other = viewJob(2000009);
+  for (const [tail, id] of [
+    [viewJob(1000003), 1000003],
+    [`${viewJob(1000003)}\n${SUGGESTED}`, 1000003],
+    [`https://www.linkedin.com/comm/jobs/search/?x=1\n${viewJob(1000003)}`, 1000003],
+    [`Similar jobs\n${other}`],
+    [SUGGESTED],
+    [`${viewJob(1000003)}\nData Wrangler\n${other}`],
+    [`Data Wrangler\n${other.replace("View job: ", "")}`],
+  ]) {
+    const job_url = id && plainView(id);
+    const msg = { ...f.linkedinRejection, body: `${start}\n${tail}` };
+    posts(msg, "linkedin-rejected", { ...analyst, proposed_status: "rejected", job_url });
+  }
+});
+
+test("a general mail with links to two jobs sends neither", () => {
+  const one = "https://ph.jobstreet.com/job/1000021";
+  assert.equal(link(f.rejection, `${one} https://ph.jobstreet.com/job/1000022`, RULES), undefined);
+  assert.equal(link(f.rejection, `${one} ${one}#a`, RULES), one);
 });

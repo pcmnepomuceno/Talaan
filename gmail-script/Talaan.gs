@@ -173,6 +173,7 @@ var RULES = [
     [], [/\bwill not be moving forward\b/i], {
       company: [/^your update from (.+)$/im, /^your application to .+ at (.+)$/im],
       title: [/^your application to (.+) at /im],
+      link: linkedinOwnLink,
     }, "owner-example:linkedin-rejection"),
   rule("indeed-applied", "Indeed application", "indeed", "applied",
     [/^indeed application:/i], [], {
@@ -381,21 +382,46 @@ var JOB_PAGES = [
   /^https?:\/\/(?:www\.|[a-z]{2}\.)?jobstreet\.com(?:\.[a-z]{2})?\/job\/\d+\/?(?=[?#]|$)/i,
 ];
 
-// The first link to a job or careers page, if it is one of those. The one link that keeps a query is
-// the jk of an Indeed link that the matched rule's own pattern found.
+// What comes before a list of other jobs.
+function ownPart(body) {
+  return body.split(
+    /\b(?:similar|recommended|suggested|other|more|related) (?:jobs|roles|openings|positions|opportunities)\b|\bjobs (?:you may|you might|for you|based on|like)\b/i,
+  )[0];
+}
+
+// The page that all these links lead to. Undefined when they name more than one job, or when one is
+// not a known page: the mail's own job is then not certain, and Talaan matches on the link first.
+function onlyLink(links) {
+  var pages = (links || []).map(function (link) {
+    var url = link.replace(/[.,;:!?]+$/, "");
+    var page = JOB_PAGES.map(function (pattern) {
+      return pattern.exec(url);
+    }).find(Boolean);
+    return page ? linkedinLink(page[0]) || page[0] : "";
+  });
+  var same = pages.every(function (page) {
+    return page === pages[0];
+  });
+  return (same && pages[0]) || undefined;
+}
+
+// The one link that keeps a query is the jk of an Indeed link that the matched rule's own pattern
+// found. Otherwise the job the mail's jobs and careers links agree on.
 function jobLink(body, own) {
   var found = own && own.exec(body);
   if (found) {
     var parts = /^(https?:\/\/)(?:[^\/?#]*@)?([^\/?#]*)/i.exec(found[0]);
     return parts[1] + parts[2] + "/viewjob?jk=" + /[?&]jk=(\w+)$/i.exec(found[0])[1];
   }
-  var link = /\bhttps?:\/\/[^\s<>"')?#]*\/(?:jobs?|careers?)\/[^\s<>"')]+/i.exec(body);
-  if (!link) return undefined;
-  var url = link[0].replace(/[.,;:!?]+$/, "");
-  var page = JOB_PAGES.map(function (pattern) {
-    return pattern.exec(url);
-  }).find(Boolean);
-  return page ? page[0] : undefined;
+  return onlyLink(ownPart(body).match(/\bhttps?:\/\/[^\s<>"')?#]*\/(?:jobs?|careers?)\/[^\s<>"')]+/gi));
+}
+
+// A LinkedIn rejection also links to searches and settings, so only job pages are compared, and one
+// must carry the "View job:" label.
+function linkedinOwnLink(body) {
+  var own = ownPart(body);
+  if (!/\bview job:\s*https?:/i.test(own)) return undefined;
+  return onlyLink(own.match(/\bhttps?:\/\/(?:[\w-]+\.)?linkedin\.com\/(?:comm\/)?jobs\/view\/\d+(?=[\/?#\s]|$)/gi));
 }
 
 // A staffing agency's advert: company, role and pay as fields, and a button to apply.

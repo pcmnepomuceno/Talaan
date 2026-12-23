@@ -266,6 +266,8 @@ The script uses plain rules, not understanding. These are the known limits.
 
 - Emails that have only a formatted (HTML) version usually give no job link. Indeed and Kalibrr suggestions never have one.
 - A link is sent only when it is a LinkedIn or JobStreet job page whose address is the site, `jobs/view` or `job`, and the job's number. Every other link is left out, including company careers pages, because an address can hold a personal code. Anything after `?` or `#` is removed.
+- No link is sent when an email links to more than one job outside a list such as "similar jobs", because the right one is not certain. If a LinkedIn rejection has no link of its own, and its only "View job" link is a suggested job without such a heading, that wrong link can still be sent.
+- LinkedIn links are always sent in the form `https://www.linkedin.com/jobs/view/<number>/`. An application you saved yourself with another form of the link is matched by company and title instead.
 
 **Missed mail**
 
