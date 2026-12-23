@@ -311,8 +311,9 @@ var PHONE = /\+?(?!\b20\d\d ?[-–] ?20\d\d\b)(?<!\d[ -]?)\d(?:[ ().-]*\d){6,}/;
 function cleanName(value, maxWords, capitalised) {
   if (/@|:\/\//.test(value)) return "";
   if (capitalised) value = value.split(PHONE)[0];
-  else if (PHONE.test(value)) return "";
   var cut = value.split(capitalised ? MONEY : TITLE_PAY)[0].split(capitalised ? COMPANY_CUT : TITLE_CUT)[0];
+  // A number that starts after the cut is a job ID or pay, and is gone already.
+  if (!capitalised && value.search(PHONE) >= 0 && value.search(PHONE) < cut.length) return "";
   var words = cut.trim().replace(/^[*_]+/, "").split(/\s+/);
   var kept = HIDDEN_EMPLOYER.test(words.join(" ")) ? 2 : 0; // Words that need no capital.
   var end = 0;

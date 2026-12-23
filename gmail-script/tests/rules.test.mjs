@@ -1029,3 +1029,17 @@ test("a general mail with links to two jobs sends neither", () => {
   assert.equal(link(f.rejection, `${one} https://ph.jobstreet.com/job/1000022`, RULES), undefined);
   assert.equal(link(f.rejection, `${one} ${one}#a`, RULES), one);
 });
+
+test("a job ID or pay that is cut from a title is not taken for a phone number", () => {
+  for (const [body, expected] of [
+    ["Thank you for applying for the Software Engineer (JR0012345) position at Examplia Labs.", ["applied", "Examplia Labs", "Software Engineer"]],
+    [`${APPLIED_TO}\nPosition: Tester PHP 25000-30000`, ["applied", "Examplia Labs", "Tester"]],
+    [`${APPLIED_TO}\nPosition: Software Engineer (JR0012345)\n${NOT_SENT}`, ["rejected", "Examplia Labs", "Software Engineer"]],
+    // A phone number that starts before the cut leaves no part of itself behind.
+    [`${APPLIED_TO}\nPosition: Tester 0917 (555) 0100`, "no_title"],
+    [`${APPLIED_TO}\nPosition: Tester +63 (917) 555 0100`, "no_title"],
+    [`${APPLIED_TO}\nPosition: Tester 0917 555 0100 PHP 25000`, "no_title"],
+  ]) {
+    assert.deepStrictEqual(outcome(fromMailer(body)), expected, body);
+  }
+});
