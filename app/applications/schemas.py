@@ -42,7 +42,7 @@ class ApplicationCreate(BaseModel):
     contact_email: EmailStr | None = None
     status: ApplicationStatus
     salary: Salary | None = None
-    mode_of_work: ModeOfWork
+    mode_of_work: ModeOfWork | None = None
     remarks: Remarks | None = None
     date_applied: date | None = None
 
@@ -65,7 +65,7 @@ class ApplicationUpdate(BaseModel):
 
     @model_validator(mode="after")
     def _required_not_null(self):
-        for f in ("company", "job_name", "status", "mode_of_work"):
+        for f in ("company", "job_name", "status"):
             if f in self.model_fields_set and getattr(self, f) is None:
                 raise ValueError(f"{f} cannot be null")
         return self
@@ -82,7 +82,7 @@ class ApplicationRead(BaseModel):
     contact_email: str | None
     status: ApplicationStatus
     salary: int | None
-    mode_of_work: ModeOfWork
+    mode_of_work: ModeOfWork | None
     remarks: str | None
     date_applied: date | None
     created_at: datetime

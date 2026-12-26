@@ -106,6 +106,12 @@ def test_creates_the_rows_with_the_given_fields(client, db, me):
     assert b.status is ApplicationStatus.SAVED and b.date_applied is None
 
 
+def test_a_null_mode_saves_not_set(client, db, me):
+    r = post(client, [row(0, mode_of_work=None)])
+    assert r.status_code == 200, r.text
+    assert db.get(JobApplication, r.json()["results"][0]["id"]).mode_of_work is None
+
+
 @pytest.mark.parametrize(
     "bad, field",
     [
@@ -115,6 +121,7 @@ def test_creates_the_rows_with_the_given_fields(client, db, me):
         ({"status": "under review"}, "status"),
         ({"mode_of_work": ...}, "mode_of_work"),
         ({"mode_of_work": "onsite"}, "mode_of_work"),
+        ({"mode_of_work": ""}, "mode_of_work"),
         ({"company": ""}, "company"),
         ({"job_url": "javascript:alert(1)"}, "job_url"),
         ({"remarks": "x" * 5001}, "remarks"),

@@ -353,7 +353,7 @@ def test_accept_new_application(authed, db, user, clock):
         ApplicationStatus.INTERVIEWING,
     )
     assert row.date_applied == date(2026, 6, 1)
-    assert row.mode_of_work == ModeOfWork.ON_SITE
+    assert row.mode_of_work is None
     assert row.job_url == url and row.job_url_key == job_url.key(url)
     assert body["status"] == "accepted"
     assert body["accepted_application_id"] == row.id

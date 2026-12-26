@@ -24,7 +24,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.applications import job_url
-from app.applications.models import ApplicationStatus, JobApplication, ModeOfWork
+from app.applications.models import ApplicationStatus, JobApplication
 from app.applications.router import apply_update, create_row
 from app.applications.schemas import INT4_MAX, ApplicationCreate, ApplicationUpdate
 from app.auth import rate_limit
@@ -457,7 +457,6 @@ def accept_suggestion(
                     date_applied=None
                     if status is ApplicationStatus.SAVED
                     else s.event_date,
-                    mode_of_work=ModeOfWork.ON_SITE,
                 ),
             )
     except ValidationError:

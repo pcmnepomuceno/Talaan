@@ -224,3 +224,42 @@ def test_suggestions_migration_round_trip():
         run_alembic(command.upgrade, "head")
         with engine.begin() as conn:
             conn.execute(text("DELETE FROM users WHERE email = :e"), {"e": email})
+
+
+def test_nullable_mode_of_work_migration_round_trip():
+    print("migration test database:", engine.url.render_as_string(hide_password=True))
+    before, rev = "d5f2b8c41a96", "f3a9c6d2b714"
+    email = "mig-mode@example.com"
+
+    def insert(conn, uid, mode):
+        return conn.execute(
+            text(
+                "INSERT INTO job_applications (company, job_name, status, mode_of_work, created_by)"
+                " VALUES ('Acme', 'Dev', 'applied', :m, :u) RETURNING id"
+            ),
+            {"m": mode, "u": uid},
+        ).scalar()
+
+    try:
+        run_alembic(command.downgrade, before)
+        with engine.begin() as conn:
+            uid = conn.execute(
+                text("INSERT INTO users (email, password_hash, account_name) VALUES (:e, 'x', 'mig') RETURNING id"),
+                {"e": email},
+            ).scalar()
+            kept = insert(conn, uid, "hybrid")
+        run_alembic(command.upgrade, rev)
+        with engine.begin() as conn:
+            assert conn.execute(text("SELECT mode_of_work FROM job_applications WHERE id = :i"), {"i": kept}).scalar() == "hybrid"
+            nulled = insert(conn, uid, None)
+        with pytest.raises(RuntimeError, match=r"1 job_applications row"):
+            run_alembic(command.downgrade, before)
+        with engine.begin() as conn:
+            conn.execute(text("DELETE FROM job_applications WHERE id = :i"), {"i": nulled})
+        run_alembic(command.downgrade, before)
+        with engine.begin() as conn, pytest.raises(IntegrityError):
+            insert(conn, uid, None)
+    finally:
+        run_alembic(command.upgrade, "head")
+        with engine.begin() as conn:
+            conn.execute(text("DELETE FROM users WHERE email = :e"), {"e": email})

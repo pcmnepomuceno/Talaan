@@ -29,7 +29,7 @@ class PreviewRow(BaseModel):
 class ImportRow(PreviewRow):
     # Field order matters: _dated reads `status` from info.data.
     status: ApplicationStatus
-    mode_of_work: ModeOfWork  # no default: the browser shows the chip and sends it
+    mode_of_work: ModeOfWork | None  # no default: the browser sends it; null is Not set
     date_applied: date | None = Field(None, validate_default=True)
     remarks: Remarks | None = None
     allow_duplicate: StrictBool = False

@@ -101,6 +101,8 @@ CASES = [
     ("bad date text", fields(date_applied="16/06/2026"), False),
     ("bad status", fields(status="under review"), False),
     ("bad mode", fields(mode_of_work="onsite"), False),
+    ("empty mode", fields(mode_of_work=""), False),
+    ("mode null", fields(mode_of_work=None), True),
     ("missing mode", {k: v for k, v in fields().items() if k != "mode_of_work"}, False),
     *[
         (f"status {s.value}", fields(status=s.value, date_applied="2026-06-10"), True)
