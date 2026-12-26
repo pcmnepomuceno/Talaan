@@ -15,10 +15,43 @@ function check(name, ok, extra = "") {
   console.log(`${ok ? "PASS" : "FAIL"}  ${name}${extra ? "  " + extra : ""}`);
   ok ? passed++ : failed++;
 }
+const SHOTS = require("node:path").join(__dirname, "..", ".screenshots");
 const pathOf = (u) => {
   const x = new URL(u);
   return x.pathname + x.search;
 };
+
+// Work mode labels must show in full at every width. scrollWidth/clientWidth are rounded, so the
+// fractional text width (a Range reports the unclipped width) is compared with the span too.
+const WORK_MODE_LABELS = ["Not set", "On-site", "Hybrid", "Remote"];
+async function checkWorkModeFits(page, where, shotPrefix) {
+  for (const width of [320, 360, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForFunction(() => document.querySelectorAll("fieldset input[type=radio]").length >= 4);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    const rows = await page.evaluate(() => {
+      const fs = [...document.querySelectorAll("fieldset")].find((f) => f.querySelector("legend")?.textContent?.includes("Work mode"));
+      return [...fs.querySelectorAll("label")].map((label) => {
+        const span = label.querySelector("span > span");
+        const range = document.createRange();
+        range.selectNodeContents(span);
+        const lb = label.getBoundingClientRect();
+        return { text: span.textContent, sw: span.scrollWidth, cw: span.clientWidth, textW: range.getBoundingClientRect().width, spanW: span.getBoundingClientRect().width, h: lb.height, w: lb.width };
+      });
+    });
+    for (const name of WORK_MODE_LABELS) {
+      const r = rows.find((x) => x.text === name);
+      const f = (n) => Math.round(n * 100) / 100;
+      const nums = r ? `text ${f(r.textW)}px, span ${f(r.spanW)}px, scrollWidth ${r.sw}, clientWidth ${r.cw}, hit ${f(r.w)}x${f(r.h)}` : "label missing";
+      check(`${where} ${width}px: "${name}" scrollWidth <= clientWidth`, !!r && r.sw <= r.cw, nums);
+      check(`${where} ${width}px: "${name}" fractional text width fits its span`, !!r && r.textW <= r.spanW + 0.01, nums);
+      check(`${where} ${width}px: "${name}" hit area at least 44x44`, !!r && r.h >= 44 - 0.01 && r.w >= 44 - 0.01, nums);
+    }
+    if (width === 320 && shotPrefix) await page.screenshot({ path: `${shotPrefix}.png`, fullPage: true });
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+}
 
 withEnv(async ({ base, createInvite }) => {
   const stamp = Date.now();
@@ -61,6 +94,14 @@ withEnv(async ({ base, createInvite }) => {
   await urlIs(/\/applications\/new$/);
   check("work mode offers Not set, On-site, Hybrid, Remote, with Not set selected", (await page.getByRole("radio").count()) === 4 && (await page.getByRole("radio", { name: "Not set" }).isChecked()));
   check("status defaults to Saved", (await page.getByLabel("Status", { exact: true }).inputValue()) === "saved");
+  // 3a. work mode labels in full on the Add form (clean: nothing typed). Remote is selected for a
+  // screenshot and Not set restored; step 4 fills the form anyway.
+  await checkWorkModeFits(page, "Add form", `${SHOTS}/work-mode-add-not-set-320`);
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.getByRole("radio", { name: "Remote" }).check({ force: true });
+  await page.screenshot({ path: `${SHOTS}/work-mode-add-remote-320.png`, fullPage: true, animations: "disabled" });
+  await page.getByRole("radio", { name: "Not set" }).check({ force: true });
+  await page.setViewportSize({ width: 1280, height: 900 });
   await page.getByRole("button", { name: "Save application" }).click();
   check("empty submit: Job title error", await page.getByText("Enter a job title.").isVisible());
   check("empty submit: Company error", await page.getByText("Enter a company name.").isVisible());
@@ -184,6 +225,7 @@ withEnv(async ({ base, createInvite }) => {
   await page.getByLabel("Company", { exact: true }).waitFor();
   await page.waitForFunction(() => document.querySelector("input")?.value !== "");
   check("reload on /edit works and pre-fills again", (await page.getByLabel("Company", { exact: true }).inputValue()) === "Pinagsama Tech");
+  await checkWorkModeFits(page, "Edit form", `${SHOTS}/work-mode-edit-320`);
   await page.getByLabel("Status", { exact: true }).selectOption("offered");
   await page.getByRole("button", { name: "Save application" }).click();
   await urlIs(new RegExp(`/applications/${id}\\?status=applied$`));
