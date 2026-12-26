@@ -178,6 +178,7 @@ Talaan must be usable on desktop and mobile. The later Vercel frontend is respon
 - `eslint-config-next` (2026-11-18): still 16.4.3 while `next` is 16.4.6; align the two (separate change, dev-only).
 - `docs/FRONTEND.md` (2026-11-18): line 20 says chromium build 1243 wants Playwright 1.63.0, but the F9 entry in DECISIONS.md records 1.64.1 working with 1243 (confirmed again for the next 16.4.6 bump); fix the line. Also document the values used for the local e2e scripts: `NODE_PATH=~/.npm/_npx/e41f203b7505f1fb/node_modules`, `PW_CHROMIUM=~/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome`.
 - PR #53 review, finding 6 (2026-12-05): accept checks the suggestion's type and application (422) before the locked status check, so a suggestion already decided can answer 422 instead of 409 (for example a stale tab on an accepted status_change whose application was deleted). Move the status check ahead of the application 422s.
+- Bottom navigation (2026-12-26): at 320px the "Applications" label fills its tab and touches the left screen edge.
 
 ## Maintenance
 
