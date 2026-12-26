@@ -140,7 +140,7 @@ document.addEventListener("click",e=>{
  const s=e.target.closest("[data-sheet]"); if(s) return document.getElementById(s.dataset.sheet).showModal();
  if(e.target.closest("[data-search]")){searching=!searching;if(!searching)q="";render();document.querySelector(".row1 .find")?.focus();return}
  const o=e.target.closest("[data-open]"); if(!o) return; sel=+o.dataset.open; const side=innerWidth>=1024&&view!=="register";
- if(innerWidth>=1024&&view==="register"){const first=panel===null; panel=sel; render(); if(P==="dock") (first?document.querySelector(".dock h1"):document.querySelector(`[data-open="${sel}"]`)).focus(); return}
+ if(innerWidth>=1024&&view==="register"){const first=panel===null; if(draft&&draft.i!==sel) draft=null; panel=sel; render(); if(P==="dock") (first?document.querySelector(".dock h1"):document.querySelector(`[data-open="${sel}"]`)).focus(); return}
  render(); if(side) document.querySelector(`[data-open="${sel}"]`).focus(); else document.querySelector("#app").showModal();
 });
 // filter changes redraw the page, keeping the open sheet or dropdown and the focus

@@ -68,6 +68,11 @@ Session summary and the stage 4 plan: `docs/design/handoff-2026-12-26.md`.
 - A "Filters" heading was added above the filter buttons.
 - **Approved.** User's words: "Round 12 is approved."
 
+## Approval: Register detail panel (round 13, 2026-12-26)
+- Mockup: `mockups/round13/f.html?view=register` (docked panel; `&p=over` is the rejected overlay). Desktop only (1024 and up); phones keep the bottom sheet.
+- User's words: "Docked panel. Closing it or clicking another row drops an unsaved status change. Clicking outside doesn't close it."
+- After approval the mockup was fixed to match: clicking another row kept the unsaved change, and now drops it.
+
 ## Not done yet
 - Follow-up view: it hides the filter controls and chips (checked at 1440, 1024 and 390), but shows no note, and the other status counts stay filtered with nothing to say why (for example "All 3" of 10). Decide before building: add a short note such as "Filters don't apply to Follow-up" while filters are set, or show unfiltered counts there.
 - Stage 4: update `docs/DESIGN.md` (list filtering, search, surfaces and radius, progress line, inline status change, symbol Edit and Delete, phone top and thumb bars), then a component preview page for the user to check.
