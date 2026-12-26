@@ -2,7 +2,7 @@
 //   company, job_name: trimmed, 1-200 characters      salary: whole number 0 to 2147483647 (or empty)
 //   contact_website: http(s) URL, at most 2000        remarks: at most 5000
 //   job_url: like contact_website, plus no userinfo, control characters or spaces (app/applications/job_url.py)
-//   status, mode_of_work: required enums (the work mode starts with nothing chosen)
+//   status: required enum; mode_of_work: optional ("" is Not set)
 // Pydantic counts code points, JS .length counts UTF-16 units, so lengths use [...s].length;
 // the inputs' own maxLength is 2x the limit, only a typing cap (see capFor).
 import { type FormValues } from "./mappers";
@@ -72,8 +72,6 @@ export function validate(v: FormValues, { dateBad = false }: { dateBad?: boolean
 
   if (dateBad) e.date_applied = "Enter a complete date.";
   else if (v.date_applied !== "" && !/^\d{4}-\d{2}-\d{2}$/.test(v.date_applied)) e.date_applied = "Enter a valid date.";
-
-  if (v.mode_of_work === "") e.mode_of_work = "Choose a work mode.";
 
   const salary = cleanSalaryInput(v.salary);
   if (salary !== "") {

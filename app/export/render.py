@@ -108,8 +108,9 @@ def _application(a, interviews, opts) -> list[str]:
         f"- Company: {_q(a.company)}",
         f"- Job title: {_q(a.job_name)}",
         f"- Status: {_value(a.status)}",
-        f"- Work mode: {_value(a.mode_of_work)}",
     ]
+    if a.mode_of_work is not None:
+        lines.append(f"- Work mode: {_value(a.mode_of_work)}")
     if a.date_applied:
         lines.append(f"- Date applied: {a.date_applied.isoformat()}")
     if opts["include_salary"] and a.salary is not None:

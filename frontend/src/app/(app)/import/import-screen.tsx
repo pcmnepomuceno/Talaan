@@ -67,7 +67,7 @@ export function ImportScreen() {
   const [head, setHead] = useState<string[]>([]);
   const [body, setBody] = useState<string[][]>([]);
   const [mapping, setMapping] = useState<Target[]>([]);
-  const [mode, setMode] = useState<Mode>("on_site");
+  const [mode, setMode] = useState<Mode | "">("");
   const [pick, setPick] = useState<Pick | null>(null);
   const [order, setOrder] = useState<DateOrder | undefined>(undefined); // the date order the columns step settled
   const [words, setWords] = useState<Word[]>([]);
@@ -108,7 +108,7 @@ export function ImportScreen() {
     setHead(read.head);
     setBody(read.body);
     setMapping(guessColumns(read.head));
-    setMode("on_site");
+    setMode("");
     setPick(null);
     setChoices({});
     setDate("");
@@ -133,7 +133,7 @@ export function ImportScreen() {
     );
     setStatusMapped(hasStatus);
     setWords(found);
-    setMode(defaults.mode ?? "on_site");
+    setMode(defaults.mode ?? "");
     setOrder(defaults.dateOrder);
     setBanner(null);
     setStage("statuses");

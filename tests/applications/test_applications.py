@@ -98,9 +98,24 @@ def test_patch_empty_body_no_change(a):
     }
 
 
-@pytest.mark.parametrize("field", ["company", "job_name", "status", "mode_of_work"])
+@pytest.mark.parametrize("field", ["company", "job_name", "status"])
 def test_patch_null_on_required_422(a, field):
     assert a.patch(f"{URL}/{create(a)['id']}", json={field: None}).status_code == 422
+
+
+def test_create_without_mode_saves_not_set(a):
+    body = {k: v for k, v in BODY.items() if k != "mode_of_work"}
+    r = a.post(URL, json=body)
+    assert r.status_code == 201, r.text
+    assert r.json()["mode_of_work"] is None
+    assert create(a, mode_of_work=None)["mode_of_work"] is None
+
+
+def test_patch_null_clears_mode(a):
+    row = create(a)
+    assert row["mode_of_work"] == "remote"
+    assert a.patch(f"{URL}/{row['id']}", json={"mode_of_work": None}).json()["mode_of_work"] is None
+    assert a.get(f"{URL}/{row['id']}").json()["mode_of_work"] is None
 
 
 def test_patch_null_clears_salary(a):

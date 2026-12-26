@@ -74,7 +74,7 @@ class JobApplication(Base):
     salary = Column(Integer, nullable=True)
     mode_of_work = Column(
         Enum(ModeOfWork, name="mode_of_work", values_callable=_values),
-        nullable=False,
+        nullable=True,
     )
     remarks = Column(Text, nullable=True)
     date_applied = Column(Date, nullable=True)

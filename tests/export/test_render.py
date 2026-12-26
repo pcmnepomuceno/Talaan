@@ -94,6 +94,14 @@ def test_absent_values_are_omitted_and_no_interviews_says_none():
     )
 
 
+def test_unset_work_mode_is_omitted_from_markdown_and_null_in_json():
+    app = application(mode_of_work=None)
+    assert "- Work mode:" not in markdown([app])
+    assert "- Work mode: remote" in markdown([application()])
+    data = render.to_json([app], {}, exported_at=NOW, opts=OPTS)
+    assert data["applications"][0]["mode_of_work"] is None
+
+
 def test_empty():
     out = markdown([])
     for status in ApplicationStatus:

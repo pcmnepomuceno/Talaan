@@ -26,7 +26,7 @@ import {
   toFormValues,
   toPatchBody,
 } from "../lib/mappers";
-import { type Application, STATUSES, WORK_MODES } from "../lib/types";
+import { type Application, STATUSES, WORK_MODES, type WorkMode } from "../lib/types";
 import { useLeaveGuard } from "../lib/use-leave-guard";
 import { AppBar } from "./app-bar";
 import { Banner } from "./banner";
@@ -39,6 +39,9 @@ import { stampLabel } from "./status-stamp";
 import { useToast } from "./toast";
 
 const LOOKUP_WAIT_MS = 500;
+
+// "" is Not set (null in the API); the first option, and the one a new application starts on.
+const MODE_CHOICES: readonly { value: WorkMode | ""; label: string }[] = [{ value: "", label: "Not set" }, ...WORK_MODES];
 
 // The "already saved" check for the job posting URL. Runs only when the trimmed value differs from the
 // stored one (an untouched edit never asks) and is a valid address; on blur at once, else 500 ms after
@@ -278,9 +281,8 @@ export function ApplicationForm({ application, qs }: { application?: Application
           <SegmentedControl
             fieldsetRef={modeRef}
             label="Work mode"
-            required
-            options={WORK_MODES}
-            value={values.mode_of_work === "" ? null : values.mode_of_work}
+            options={MODE_CHOICES}
+            value={values.mode_of_work}
             error={errors.mode_of_work}
             onChange={(m) => set("mode_of_work", m)}
           />

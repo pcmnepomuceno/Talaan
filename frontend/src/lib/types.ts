@@ -43,7 +43,7 @@ export const INTERVIEW_MODES = [
 ] as const satisfies readonly { value: InterviewMode; label: string; icon: IconName }[];
 
 // The one place a mode value turns into its label (and icon).
-export const workModeLabel = (m: WorkMode) => WORK_MODES.find((x) => x.value === m)?.label;
+export const workModeLabel = (m: WorkMode | null) => WORK_MODES.find((x) => x.value === m)?.label;
 export const interviewMode = (m: InterviewMode) => INTERVIEW_MODES.find((x) => x.value === m);
 
 export type Application = {
@@ -55,7 +55,7 @@ export type Application = {
   contact_email: string | null; // typed, not shown (not in DESIGN.md section 2)
   status: Status;
   salary: number | null; // monthly gross, PHP
-  mode_of_work: WorkMode;
+  mode_of_work: WorkMode | null; // null is Not set
   remarks: string | null;
   date_applied: string | null; // "YYYY-MM-DD"
   created_at: string;

@@ -76,7 +76,7 @@ describe("rows", () => {
   it("accepts a full valid row", () => {
     const r = one(GOOD);
     expect(r.errors).toEqual({});
-    expect(r).toMatchObject({ status: "applied", mode_of_work: "remote", modeDefaulted: false, remarks: "Source: LinkedIn" });
+    expect(r).toMatchObject({ status: "applied", mode_of_work: "remote", remarks: "Source: LinkedIn" });
   });
 
   it("reads a status in common spellings; an unknown word and a blank one are a per-row fix", () => {
@@ -86,18 +86,19 @@ describe("rows", () => {
     expect(one("A,B,,remote,,2026-06-10,").errors.status).toBeDefined();
   });
 
-  it("defaults a missing mode to on_site and says so; an unrecognised mode is an error", () => {
+  it("a blank mode cell is Not set, with no error; an unrecognised mode is an error", () => {
     const missing = one("A,B,applied,,,2026-06-10,");
-    expect(missing).toMatchObject({ mode_of_work: "on_site", modeDefaulted: true });
+    expect(missing.mode_of_work).toBe("");
     expect(missing.errors).toEqual({});
     const bad = one("A,B,applied,flexible,,2026-06-10,");
-    expect(bad.modeDefaulted).toBe(false);
+    expect(bad.mode_of_work).toBe("flexible");
     expect(bad.errors.mode_of_work).toBeDefined();
   });
 
-  it("a mode column that is absent defaults every row, with no chip", () => {
+  it("a mode column that is absent leaves every row Not set", () => {
     const p = parsePaste("company,job_name,status\nA,B,saved", NOW);
-    expect(p.rows[0]).toMatchObject({ mode_of_work: "on_site", modeDefaulted: false });
+    expect(p.rows[0].mode_of_work).toBe("");
+    expect(p.rows[0].errors.mode_of_work).toBeUndefined();
   });
 
   it("company and job_name: 1 to 200 characters after trimming, no NUL", () => {
@@ -316,6 +317,11 @@ describe("requests", () => {
       allow_duplicate: false,
     });
     expect(items[1]).toMatchObject({ job_url: null, remarks: null, allow_duplicate: true });
+  });
+
+  it("a Not set mode is sent as null, a chosen one as its value", () => {
+    const { items } = commitBody(paste("A,B,saved,,,,", "C,D,saved,hybrid,,,").rows, [true, true]);
+    expect(items.map((i) => i.mode_of_work)).toEqual([null, "hybrid"]);
   });
 
   it("a saved row with no date sends null", () => {
@@ -572,7 +578,7 @@ describe("a sheet pasted as TSV, a pipe table or CSV", () => {
   });
 
   it("reads the cells", () => {
-    expect(tsv.rows[0]).toMatchObject({ company: "Northwind Test 01", status: "applied", date_applied: "2026-01-01", mode_of_work: "on_site", modeDefaulted: false });
+    expect(tsv.rows[0]).toMatchObject({ company: "Northwind Test 01", status: "applied", date_applied: "2026-01-01", mode_of_work: "" });
   });
 });
 
@@ -735,17 +741,18 @@ describe("buildRows", () => {
 
   describe("mode", () => {
     const line = (mode: string) => ["A", "B", "Under Review", "2026-10-01", "", mode, "", ""];
-    it("fills an absent column from the default, with no chip", () => {
+    it("fills an absent column from the default", () => {
       const m = M.map((t) => (t === "mode_of_work" ? "ignore" : t));
       const rows = run([line("x"), line("y")], m, applied, { mode: "remote" }).rows;
-      expect(rows.map((r) => [r.mode_of_work, r.modeDefaulted])).toEqual([["remote", false], ["remote", false]]);
+      expect(rows.map((r) => r.mode_of_work)).toEqual(["remote", "remote"]);
+      expect(run([line("x")], m, applied, { mode: "" }).rows[0].mode_of_work).toBe("");
     });
-    it("makes a blank cell in a present column on_site with the chip", () => {
-      expect(run([line("")], M, applied).rows[0]).toMatchObject({ mode_of_work: "on_site", modeDefaulted: true });
+    it("leaves a blank cell in a present column Not set", () => {
+      expect(run([line("")], M, applied).rows[0]).toMatchObject({ mode_of_work: "", errors: {} });
     });
     it("reads a word, and leaves an unknown one a per-row error", () => {
       const rows = run([line("On-site"), line("flexible")], M, applied).rows;
-      expect(rows[0]).toMatchObject({ mode_of_work: "on_site", modeDefaulted: false, errors: {} });
+      expect(rows[0]).toMatchObject({ mode_of_work: "on_site", errors: {} });
       expect(rows[1].errors.mode_of_work).toBe("Choose a mode.");
     });
   });
@@ -839,10 +846,9 @@ describe("placeholder cells", () => {
     expect(initialTick(r)).toBe(true);
   });
 
-  it("reads a dash in the mode column as blank: on-site with the chip, not a bad mode", () => {
+  it("reads a dash in the mode column as blank: Not set, not a bad mode", () => {
     const r = run([line({ 5: "-" })]).rows[0];
-    expect(r.mode_of_work).toBe("on_site");
-    expect(r.modeDefaulted).toBe(true);
+    expect(r.mode_of_work).toBe("");
     expect(r.errors.mode_of_work).toBeUndefined();
   });
 

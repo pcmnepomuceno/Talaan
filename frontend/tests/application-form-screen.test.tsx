@@ -31,7 +31,7 @@ const wrap = (ui: React.ReactNode) => <ToastProvider>{ui}</ToastProvider>;
 const mountNew = (qs = "") => render(wrap(<ApplicationForm qs={qs} />));
 const mountEdit = (id = "1", qs = "") => render(wrap(<EditScreen id={id} qs={qs} />));
 const field = (name: RegExp | string) => screen.getByLabelText(name) as HTMLInputElement;
-const modeGroup = () => screen.getByRole("radiogroup", { name: /Work mode/ });
+const modeGroup = () => screen.getByRole("group", { name: /Work mode/ });
 const save = () => screen.getByRole("button", { name: /Save application|Saving/ });
 async function fillMinimum() {
   await userEvent.type(field("Job title"), "Dev");
@@ -39,11 +39,12 @@ async function fillMinimum() {
   await userEvent.click(screen.getByRole("radio", { name: "Remote" }));
 }
 
-it("create form: status defaults to Saved, work mode has nothing selected, field order is fixed", () => {
+it("create form: status defaults to Saved, work mode starts on Not set and is optional, field order is fixed", () => {
   mountNew();
   expect((field("Status") as unknown as HTMLSelectElement).value).toBe("saved");
-  expect(screen.getAllByRole("radio").every((r) => !(r as HTMLInputElement).checked)).toBe(true);
-  expect(modeGroup().getAttribute("aria-required")).toBe("true");
+  expect(screen.getAllByRole("radio").map((r) => (r as HTMLInputElement).labels?.[0].textContent)).toEqual(["Not set", "On-site", "Hybrid", "Remote"]);
+  expect((screen.getByRole("radio", { name: "Not set" }) as HTMLInputElement).checked).toBe(true);
+  expect(modeGroup().getAttribute("aria-required")).toBeNull();
   const order = ["Job title", "Company", "Status", "Date applied", "Monthly gross salary (PHP)", "Company website", "Notes"].map((l) => field(l));
   for (let i = 1; i < order.length; i++) expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(screen.queryByLabelText(/email/i)).toBeNull();
@@ -55,26 +56,20 @@ it("empty submit: inline errors, aria wiring, focus on the first invalid field, 
   const job = field("Job title");
   expect(screen.getByText("Enter a job title.")).toBeTruthy();
   expect(screen.getByText("Enter a company name.")).toBeTruthy();
-  expect(screen.getByText("Choose a work mode.")).toBeTruthy();
+  expect(screen.queryByText("Choose a work mode.")).toBeNull();
   expect(job.getAttribute("aria-invalid")).toBe("true");
   expect(job.getAttribute("aria-describedby")).toContain(`${job.id}-error`);
   expect(document.activeElement).toBe(job);
   expect(fake.calls).toHaveLength(0);
 });
 
-it("with only the work mode missing, focus moves to the work mode group", async () => {
+it("saving with Not set sends a null work mode", async () => {
   mountNew();
   await userEvent.type(field("Job title"), "Dev");
   await userEvent.type(field("Company"), "Acme");
   await userEvent.click(save());
-  expect(modeGroup().getAttribute("aria-invalid")).toBe("true");
-  expect(modeGroup().getAttribute("aria-describedby")).toBeTruthy();
-  expect(screen.getByText("Choose a work mode.")).toBeTruthy();
-  expect(document.activeElement?.closest("fieldset")).toBe(modeGroup());
-  // focusing the group did not choose a mode
-  expect(screen.getAllByRole("radio").every((r) => !(r as HTMLInputElement).checked)).toBe(true);
-  await userEvent.click(screen.getByRole("radio", { name: "Hybrid" }));
-  expect(screen.queryByText("Choose a work mode.")).toBeNull();
+  await waitFor(() => expect(replace).toHaveBeenCalled());
+  expect(fake.callsTo("POST", /./)[0].body).toMatchObject({ mode_of_work: null });
 });
 
 it("typing into a field clears its error", async () => {
@@ -349,6 +344,30 @@ it("edit pre-fills from the server, with the stored work mode selected", async (
   expect(field("Company website").value).toBe("https://pinagsama.example.ph");
   expect(field("Notes").value).toBe("Referred by a former teammate.");
   expect((screen.getByRole("radio", { name: "Hybrid" }) as HTMLInputElement).checked).toBe(true);
+});
+
+it("edit: a null work mode shows Not set, and choosing a mode then Not set again sends no mode_of_work (unchanged)", async () => {
+  fake.db.apps[0].mode_of_work = null;
+  mountEdit("1");
+  expect(await screen.findByDisplayValue("Frontend Engineer")).toBeTruthy();
+  expect((screen.getByRole("radio", { name: "Not set" }) as HTMLInputElement).checked).toBe(true);
+  await userEvent.click(screen.getByRole("radio", { name: "Remote" }));
+  await userEvent.click(screen.getByRole("radio", { name: "Not set" }));
+  await userEvent.type(field("Company"), "x");
+  await userEvent.click(save());
+  await waitFor(() => expect(replace).toHaveBeenCalled());
+  const body = fake.callsTo("PATCH", /./)[0].body as Record<string, unknown>;
+  expect("mode_of_work" in body).toBe(false);
+});
+
+it("edit: changing a stored mode (hybrid) to Not set patches mode_of_work: null", async () => {
+  mountEdit("1");
+  expect(await screen.findByDisplayValue("Frontend Engineer")).toBeTruthy();
+  expect((screen.getByRole("radio", { name: "Hybrid" }) as HTMLInputElement).checked).toBe(true);
+  await userEvent.click(screen.getByRole("radio", { name: "Not set" }));
+  await userEvent.click(save());
+  await waitFor(() => expect(replace).toHaveBeenCalled());
+  expect(fake.callsTo("PATCH", /./)[0].body).toEqual({ mode_of_work: null });
 });
 
 it("edit reloads correctly: a fresh mount refetches and shows the server's current data", async () => {
