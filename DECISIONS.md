@@ -998,3 +998,13 @@
 - **Cost:** at 2,000 applications on the test database (median of 9), a single accept goes from about 24 ms to about 48 ms, a one-item POST /suggestions from about 29-36 ms to about 53 ms (it now reads every application once), and a 200-row import preview from about 480 ms to about 47 ms (one read instead of one query per row).
 - **Accepted:** if both "X, Inc" and "X, Inc." already exist with the same title, a status email attaches to neither and the user picks; a new job links to the older one. Inbox status cards created before this change are not re-matched. Existing cards are not merged or edited. A name changed by someone else between the read and the lock gives the same result as the change a moment after the accept.
 - **Rejected:** `regexp_replace` in SQL with a Python twin and a parity test (slower and able to drift), and a new TypeScript rule (the frontend decides nothing).
+
+---
+
+# Decision: A work mode can be "Not set" (NULL)
+- **Date:** 2026-12-26
+- **Changes:** `job_applications.mode_of_work` was NOT NULL, so an accepted inbox suggestion and an import with no mode saved `on_site`, which was made-up data.
+- **Decision:** the column is nullable and NULL means "Not set" (no fourth enum value). An accepted suggestion saves NULL. An import with no mode column or an empty cell saves NULL (the browser sends `null`; an unrecognised word is still a 422). The web add and edit forms offer Not set, preselected on create; lists, the Markdown export and Copy for AI leave the mode out, and the detail leaves the row out. The JSON export has `"mode_of_work": null`. Existing rows are not changed and there is no backfill. The browser extension still asks for a mode.
+- **Migration:** `f3a9c6d2b714` drops NOT NULL. Its downgrade refuses while any row is NULL (it names the count), like the earlier `saved`/`date_applied` migration, because filling them with a mode would invent the data this removes.
+- **Deploy:** migrate Neon before merging; old code never writes NULL. Between the Vercel and Render deploys a new web against the old API gets a 422 when it saves Not set and when it imports rows with no mode, and an old web against the new API cannot load a NULL row until Vercel is live. Once a NULL row exists, rolling the code back needs those rows to get a mode first; fix forward.
+- **Rejected:** a `not_set` enum value (every reader would need to treat it as empty, and the ENUM cannot lose a value), and filling NULL with `on_site` on downgrade.

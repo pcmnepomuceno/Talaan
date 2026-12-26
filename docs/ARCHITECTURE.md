@@ -57,12 +57,12 @@ from approval until purge clears it once the invite is used, expires or is revok
 
 **Job Applications** (matches model)
 id, company, job_name, contact_website?, contact_email?, status (ENUM),
-salary? (int), mode_of_work (ENUM), remarks, date_applied, created_at,
+salary? (int), mode_of_work? (ENUM), remarks, date_applied, created_at,
 updated_at, created_by → Users.id
 - `salary`: monthly gross, PHP, no currency column. `remarks` nullable. `date_applied` is a nullable `Date`; non-`saved` rows get today (Asia/Manila) if none is sent.
   `saved` is first in the status ENUM.
 - ENUMs: status = applied/screening/interviewing/offered/accepted/rejected/withdrawn/ghosted;
-  mode_of_work = on_site/hybrid/remote.
+  mode_of_work = on_site/hybrid/remote. `mode_of_work` is nullable: NULL means "Not set" (no fourth enum value; existing rows were not changed).
 
 **Interviews** (matches model)
 id, job_application_id → Job Applications.id, interviewer, scheduled_at

@@ -59,6 +59,27 @@ unset NEON_URL
 
 A reset link for an admin account (the page refuses those) comes from the CLI, with the same `read -rsp` lines: `DATABASE_URL="$NEON_URL" python -m app.admin create-reset-link EMAIL`. It prints `/reset#<token>` once; put the frontend's origin in front of it.
 
+### Nullable work mode: migrate before merging
+
+Revision `f3a9c6d2b714` drops NOT NULL on `job_applications.mode_of_work` (NULL means Not set; no rows change). Run it on Neon **before** the PR merges. From the repo root with the venv active, first check where Neon stands:
+
+```bash
+read -rsp 'Neon direct URL: ' NEON_URL; echo
+NEON_URL="postgresql+psycopg2://${NEON_URL#*://}"
+DATABASE_URL="$NEON_URL" python -m alembic current
+```
+
+`current` must print `d5f2b8c41a96`. Anything else is a hard stop: do not continue, and run `unset NEON_URL`. If it is right, in the same shell:
+
+```bash
+DATABASE_URL="$NEON_URL" python -m alembic upgrade head
+DATABASE_URL="$NEON_URL" python -m alembic current
+DATABASE_URL="$NEON_URL" python -m alembic check
+unset NEON_URL
+```
+
+`current` must now print `f3a9c6d2b714` and `check` must report no new upgrade operations. The old code never writes NULL, so the early migration breaks nothing. After the merge, Vercel and Render deploy separately: a new web against the old API gets a 422 when it saves Not set (the Add default) and when it imports rows with no mode, and the old web against the new API cannot load a row whose mode is NULL until Vercel is live. Downgrading is refused while any row has a NULL mode, and the old API returns 500 when it lists such a row: fix forward.
+
 ### Invite requests: migrate before merging (A3)
 
 The `invite_requests` table must exist on Neon **before** the A3 PR merges: the new code and the daily purge both query it, and the purge runs that step first. From the repo root with the venv active, paste Neon's direct string when prompted:
