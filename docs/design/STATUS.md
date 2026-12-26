@@ -80,5 +80,7 @@ Session summary and the stage 4 plan: `docs/design/handoff-2026-12-26.md`.
 - Search by job title and company needs a backend change (plan first).
 - DECISIONS.md entries for the decisions above.
 - Not checked: keyboard use, swipe on a real phone, loading and error states of the final design.
+- Stage 5 question: what the next-interview box heading says when the interview is today or tomorrow (the mockup only shows "In 5 days").
+- Stage 5 question: whether `/applications/[id]` stays as its own page.
 - Not redesigned: login and signup, add and edit forms, Interviews, Inbox, Account, import, admin.
 
