@@ -49,7 +49,7 @@ export function ApplicationRow({
           {mode}
           {salary && (
             <>
-              {" · "}
+              {mode && " · "}
               <span className="text-caption-bold tabular-nums text-text-primary">{salary}</span>
             </>
           )}
@@ -164,7 +164,7 @@ export function DetailRows({ application: a }: { application: Application }) {
   return (
     <dl className={`${sheet} ${rules}`}>
       {salary && <DetailRow label="Monthly gross salary">{salary}</DetailRow>}
-      <DetailRow label="Work mode">{mode}</DetailRow>
+      {mode && <DetailRow label="Work mode">{mode}</DetailRow>}
       {date && <DetailRow label="Date applied">{date}</DetailRow>}
       {a.contact_website && (
         <DetailRow label="Website">

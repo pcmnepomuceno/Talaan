@@ -67,7 +67,7 @@ export function fromApiApplication(v: unknown): Application {
     contact_email: strOrNull(r, "contact_email"),
     status: oneOf(r, "status", STATUSES),
     salary: r.salary === null ? null : int(r, "salary"),
-    mode_of_work: oneOf(r, "mode_of_work", WORK_MODES.map((m) => m.value)),
+    mode_of_work: r.mode_of_work === null ? null : oneOf(r, "mode_of_work", WORK_MODES.map((m) => m.value)),
     remarks: strOrNull(r, "remarks"),
     date_applied: date,
     created_at: str(r, "created_at"),
@@ -135,7 +135,7 @@ export type ApplicationInput = {
   company: string;
   job_name: string;
   status: Status;
-  mode_of_work: WorkMode;
+  mode_of_work: WorkMode | null;
   date_applied: string | null;
   salary: number | null;
   contact_website: string | null;
@@ -182,7 +182,7 @@ export function toPatchBody(initial: ApplicationInput, next: ApplicationInput): 
   return body as Partial<ApplicationInput>;
 }
 
-/** The form holds strings only; "" means empty. mode_of_work is "" until the user chooses one. */
+/** The form holds strings only; "" means empty. mode_of_work "" is Not set (null in the API). */
 export type FormValues = {
   job_name: string;
   company: string;
@@ -200,7 +200,7 @@ export const toFormValues = (a: Application): FormValues => ({
   company: a.company,
   status: a.status,
   date_applied: a.date_applied ?? "",
-  mode_of_work: a.mode_of_work,
+  mode_of_work: a.mode_of_work ?? "",
   salary: a.salary === null ? "" : String(a.salary),
   contact_website: a.contact_website ?? "",
   job_url: a.job_url ?? "",
@@ -221,13 +221,12 @@ export const EMPTY_FORM: FormValues = {
 
 /** Call only on values that passed validate(): trims, "" becomes null, salary is a digit string. */
 export function fromFormValues(v: FormValues): ApplicationInput {
-  if (v.mode_of_work === "") throw new MappingError("mode_of_work");
   const orNull = (s: string) => (s.trim() === "" ? null : s.trim());
   return {
     company: v.company.trim(),
     job_name: v.job_name.trim(),
     status: v.status,
-    mode_of_work: v.mode_of_work,
+    mode_of_work: v.mode_of_work === "" ? null : v.mode_of_work,
     date_applied: v.date_applied === "" ? null : v.date_applied,
     salary: v.salary === "" ? null : Number(v.salary),
     contact_website: orNull(v.contact_website),

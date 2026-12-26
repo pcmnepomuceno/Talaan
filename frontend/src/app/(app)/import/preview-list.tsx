@@ -61,7 +61,7 @@ export function PreviewList({ rows, ticked, notes, disabled, onTick, onEdit }: P
                 <p className="text-body text-text-secondary [overflow-wrap:anywhere]">{r.job_name}</p>
               </div>
             </div>
-            {(r.tracked || r.repeatOf !== null || r.near || r.modeDefaulted || r.cellCount || r.bare || r.remarksClipped || fix) && (
+            {(r.tracked || r.repeatOf !== null || r.near || r.cellCount || r.bare || r.remarksClipped || fix) && (
               <div className="flex flex-wrap gap-2">
                 {r.tracked && <span className={neutral}>Already tracked</span>}
                 {r.repeatOf !== null && <span className={neutral}>Repeated in paste (row {r.repeatOf + 1})</span>}
@@ -70,7 +70,6 @@ export function PreviewList({ rows, ticked, notes, disabled, onTick, onEdit }: P
                     Might be the same as: {r.near.company} - {r.near.job_name}
                   </span>
                 )}
-                {r.modeDefaulted && !r.errors.mode_of_work && <span className={neutral}>Mode set to on-site</span>}
                 {r.cellCount && <span className={neutral}>Row has {r.cellCount.got} cells, expected {r.cellCount.want}</span>}
                 {r.bare && <span className={neutral}>Only company and job name</span>}
                 {r.remarksClipped && <span className={neutral}>Notes shortened</span>}
@@ -108,10 +107,12 @@ export function PreviewList({ rows, ticked, notes, disabled, onTick, onEdit }: P
                 aria-label={`Mode, row ${n}`}
                 placeholder="Choose a mode"
                 className="min-w-40 flex-1"
-                value={WORK_MODES.some((m) => m.value === r.mode_of_work) ? r.mode_of_work : ""}
+                // "" is the placeholder for an unrecognised word, so Not set has its own value.
+                value={r.mode_of_work === "" ? "not_set" : WORK_MODES.some((m) => m.value === r.mode_of_work) ? r.mode_of_work : ""}
                 disabled={disabled}
-                onChange={(e) => edit({ mode_of_work: e.target.value, modeDefaulted: false })}
+                onChange={(e) => edit({ mode_of_work: e.target.value === "not_set" ? "" : e.target.value })}
               >
+                <option value="not_set">Not set</option>
                 {WORK_MODES.map((m) => (
                   <option key={m.value} value={m.value}>
                     {m.label}

@@ -16,7 +16,6 @@ export const FIELDS = ["company", "job_name", "status", "mode_of_work", "job_url
 export type Field = (typeof FIELDS)[number];
 
 export type ImportRow = Record<Field, string> & {
-  modeDefaulted: boolean; // the paste has a mode column and this cell was blank: on_site was filled in and the screen says so
   errors: Partial<Record<Field, string>>;
   // Server errors on company, job_name, job_url and remarks (SERVER_KEPT): the user cannot edit these here, so a re-check of the
   // editable fields must not drop them.
@@ -71,7 +70,7 @@ export function validateRow(r: Record<Field, string> & { pastedDate?: string | n
   }
   if (e.job_name === undefined && COUNT.test(r.job_name.trim())) e.job_name = "Looks like a count, not a job name.";
   if (!(STATUSES as readonly string[]).includes(r.status)) e.status = "Choose a status.";
-  if (!WORK_MODES.some((m) => m.value === r.mode_of_work)) e.mode_of_work = "Choose a mode.";
+  if (r.mode_of_work !== "" && !WORK_MODES.some((m) => m.value === r.mode_of_work)) e.mode_of_work = "Choose a mode.";
   const url = checkUrl(r.job_url);
   if (url) e.job_url = url;
   if (chars(r.remarks) > 5000) e.remarks = "Must be 5,000 characters or fewer.";
@@ -112,7 +111,8 @@ export function readPaste(text: string): { head: string[]; body: string[][] } | 
 }
 
 export type StatusChoice = { status: Status; keepWord: boolean };
-export type Defaults = { mode?: Mode; date?: string; dateOrder?: DateOrder };
+// mode "" is Not set.
+export type Defaults = { mode?: Mode | ""; date?: string; dateOrder?: DateOrder };
 
 // AI and Sheets tables write -, — or N/A for an empty cell. That holds for company and job name too, so such a row is
 // skipped as junk rather than imported as a company called "N/A".
@@ -205,7 +205,7 @@ export function buildRows(
       company: cellAt(cells, co),
       job_name: cellAt(cells, jn),
       status: choice?.status ?? "",
-      mode_of_work: mo < 0 ? (defaults.mode ?? "on_site") : modeCell ? (normMode(modeCell) ?? modeCell.toLowerCase()) : "on_site",
+      mode_of_work: mo < 0 ? (defaults.mode ?? "") : modeCell ? (normMode(modeCell) ?? modeCell.toLowerCase()) : "",
       job_url: cellAt(cells, ur),
       date_applied: da < 0 ? (defaults.date ?? "") : (parsed ?? ""),
       remarks,
@@ -213,7 +213,6 @@ export function buildRows(
     const pastedDate = da >= 0 && dateCell && !parsed ? dateCell : null;
     return {
       ...r,
-      modeDefaulted: mo >= 0 && !modeCell,
       errors: validateRow({ ...r, pastedDate }, today),
       serverErrors: {},
       tracked: false,
@@ -254,7 +253,7 @@ export type CommitItem = {
   company: string;
   job_name: string;
   status: string;
-  mode_of_work: string;
+  mode_of_work: string | null; // null is Not set
   job_url: string | null;
   date_applied: string | null;
   remarks: string | null;
@@ -272,7 +271,7 @@ export function commitBody(rows: ImportRow[], ticked: boolean[]): { items: Commi
       company: r.company,
       job_name: r.job_name,
       status: r.status,
-      mode_of_work: r.mode_of_work,
+      mode_of_work: r.mode_of_work || null,
       job_url: r.job_url || null,
       date_applied: r.date_applied || null,
       remarks: r.remarks || null,

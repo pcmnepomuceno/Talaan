@@ -94,6 +94,7 @@ const pasteTable = async (text: string) => {
 };
 const col = (label: string) => screen.getByLabelText(label) as HTMLSelectElement;
 const tick = (n: number) => screen.getByRole("checkbox", { name: `Import row ${n}` }) as HTMLInputElement;
+const modeSelect = (n: number) => screen.getByLabelText(`Mode, row ${n}`) as HTMLSelectElement;
 const importButton = () => screen.getByRole("button", { name: /^Import \d+ applications?$/ }) as HTMLButtonElement;
 
 describe("paste", () => {
@@ -157,7 +158,9 @@ describe("preview", () => {
     ]);
     expect(screen.getByText("2 of 2 rows ticked")).toBeTruthy();
     expect(screen.getByText("Acme Test Co")).toBeTruthy();
-    expect(screen.getByText("Mode set to on-site")).toBeTruthy(); // row 2 had no mode
+    expect(screen.queryByText(/Mode set to/)).toBeNull();
+    expect(modeSelect(1).value).toBe("remote");
+    expect(modeSelect(2).value).toBe("not_set"); // row 2 had no mode
     expect(importButton().disabled).toBe(false);
     expect(importButton().textContent).toBe("Import 2 applications");
   });
@@ -244,15 +247,23 @@ describe("preview", () => {
     expect(sent("/api/v1/import")[0].items[0]).toMatchObject({ date_applied: "2026-06-10" });
   });
 
-  it("an unrecognised mode is a fix, not a default", async () => {
+  it("an unrecognised mode is a fix, not a default; choosing Not set clears it", async () => {
     await toPreview("Acme Test Co,Engineer,applied,flexible,,2026-06-10,");
     expect(screen.getByText("Mode: Choose a mode.")).toBeTruthy();
-    expect(screen.queryByText("Mode set to on-site")).toBeNull();
+    expect(modeSelect(1).value).toBe(""); // the placeholder, not Not set
+    expect(importButton().disabled).toBe(true);
+    await userEvent.selectOptions(modeSelect(1), "not_set");
+    expect(screen.queryByText("Mode: Choose a mode.")).toBeNull();
+    await userEvent.click(tick(1)); // a row with an error starts unticked
+    expect(importButton().disabled).toBe(false);
+    await userEvent.click(importButton());
+    await screen.findByText(/Created/);
+    expect(sent("/api/v1/import")[0].items[0].mode_of_work).toBeNull();
   });
 
-  it("a dash in the mode column is blank: on-site chip, no Choose a mode", async () => {
+  it("a dash in the mode column is blank: Not set, no Choose a mode", async () => {
     await toPreview("Acme Test Co,Engineer,applied,-,,2026-06-10,");
-    expect(screen.getByText("Mode set to on-site")).toBeTruthy();
+    expect(modeSelect(1).value).toBe("not_set");
     expect(screen.queryByText("Mode: Choose a mode.")).toBeNull();
   });
 
@@ -608,13 +619,17 @@ describe("column step", () => {
   describe("work mode", () => {
     const NOMODE = `${H4}\nAcme Test Co,Engineer,applied,2026-06-10\nBeta Test Co,Designer,saved,`;
 
-    it("asks once for a default, On-site, and shows no mode chip in the preview", async () => {
+    it("asks once for a default, Not set, and sends null for every row", async () => {
       await pasteTable(NOMODE);
       expect(screen.getAllByLabelText(MODE_Q)).toHaveLength(1);
-      expect(col(MODE_Q).value).toBe("on_site");
-      expect(col(MODE_Q).selectedOptions[0].textContent).toBe("On-site");
+      expect(col(MODE_Q).value).toBe("");
+      expect(col(MODE_Q).selectedOptions[0].textContent).toBe("Not set");
+      expect(Array.from(col(MODE_Q).options).map((o) => o.textContent)).toEqual(["Not set", "On-site", "Hybrid", "Remote"]);
       await toPreviewFromColumns();
-      expect(screen.queryByText("Mode set to on-site")).toBeNull();
+      expect(screen.queryByText(/Mode set to/)).toBeNull();
+      await userEvent.click(importButton());
+      await screen.findByText(/Created/);
+      expect(sent("/api/v1/import")[0].items.map((i) => i.mode_of_work)).toEqual([null, null]);
     });
 
     it("sends the chosen default", async () => {

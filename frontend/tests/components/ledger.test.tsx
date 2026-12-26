@@ -105,6 +105,15 @@ it("detail rows omit missing salary, date and website", () => {
   expect(a.getAttribute("rel")).toContain("noopener");
   rerender(<DetailRows application={app({ salary: null, date_applied: null, contact_website: null })} />);
   expect(screen.getAllByRole("term").map((t) => t.textContent)).toEqual(["Work mode"]);
+  rerender(<DetailRows application={app({ mode_of_work: null })} />);
+  expect(screen.getAllByRole("term").map((t) => t.textContent)).not.toContain("Work mode");
+});
+
+it("a row with no work mode leaves it out, with no leading dot before the salary", () => {
+  render(<ApplicationRow application={app({ mode_of_work: null, salary: 85000 })} href="/a" />);
+  const text = screen.getByRole("link").textContent ?? "";
+  expect(text).toContain("85,000");
+  expect(text).not.toContain("·");
 });
 
 it("detail rows do not link a non-http website", () => {

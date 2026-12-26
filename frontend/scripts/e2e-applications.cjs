@@ -59,20 +59,17 @@ withEnv(async ({ base, createInvite }) => {
   // 3. create form: empty submit shows errors, focuses the first invalid field
   await add.click();
   await urlIs(/\/applications\/new$/);
-  check("work mode starts with nothing selected", (await page.getByRole("radio").evaluateAll((rs) => rs.every((r) => !r.checked))) === true);
+  check("work mode offers Not set, On-site, Hybrid, Remote, with Not set selected", (await page.getByRole("radio").count()) === 4 && (await page.getByRole("radio", { name: "Not set" }).isChecked()));
   check("status defaults to Saved", (await page.getByLabel("Status", { exact: true }).inputValue()) === "saved");
   await page.getByRole("button", { name: "Save application" }).click();
   check("empty submit: Job title error", await page.getByText("Enter a job title.").isVisible());
   check("empty submit: Company error", await page.getByText("Enter a company name.").isVisible());
-  check("empty submit: 'Choose a work mode.' shown", await page.getByText("Choose a work mode.").isVisible());
+  check("empty submit: no work mode error (it is optional)", (await page.getByText("Choose a work mode.").count()) === 0);
   check("empty submit: focus on Job title", await page.getByLabel("Job title").evaluate((el) => el === document.activeElement));
 
-  // 4. fill every field; work mode last-missing -> focus goes to the group
+  // 4. fill every field
   await page.getByLabel("Job title").fill("Frontend Engineer 🚀");
   await page.getByLabel("Company", { exact: true }).fill("  Pinagsama Tech  ");
-  await page.getByRole("button", { name: "Save application" }).click();
-  check("only work mode missing: focus is inside the work mode group", await page.evaluate(() => !!document.activeElement?.closest("fieldset[role=radiogroup]")));
-  check("focusing the group did not select a mode", (await page.getByRole("radio").evaluateAll((rs) => rs.every((r) => !r.checked))) === true);
   await page.getByRole("radio", { name: "Hybrid" }).check({ force: true });
   await page.getByLabel("Status", { exact: true }).selectOption("applied");
   await page.getByLabel("Date applied").fill("2026-10-31");

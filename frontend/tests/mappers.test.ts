@@ -117,10 +117,17 @@ it("patch body: unchanged is empty, one change is one key, cleared nullable is n
   expect(toPatchBody(init, { ...init, salary: null, remarks: null })).toEqual({ salary: null, remarks: null });
 });
 
-it("fromFormValues trims, turns blanks into null and needs a work mode", () => {
+it("a null work mode maps both ways: null is the form's empty value", () => {
+  const a = fromApiApplication({ ...raw, mode_of_work: null });
+  expect(a.mode_of_work).toBeNull();
+  expect(toFormValues(a).mode_of_work).toBe("");
+  expect(fromFormValues(toFormValues(a)).mode_of_work).toBeNull();
+  expect(toCreateBody(fromFormValues({ ...EMPTY_FORM, job_name: "Dev", company: "Acme" })).mode_of_work).toBeNull();
+});
+
+it("fromFormValues trims and turns blanks into null", () => {
   const v = { ...EMPTY_FORM, job_name: "  Dev  ", company: " Acme ", remarks: "   ", contact_website: " https://a.ph ", mode_of_work: "remote" as const, salary: "007" };
   expect(fromFormValues(v)).toMatchObject({ job_name: "Dev", company: "Acme", remarks: null, contact_website: "https://a.ph", salary: 7 });
-  expect(() => fromFormValues(EMPTY_FORM)).toThrow(MappingError);
 });
 
 it("job_url maps, a missing one is null (older API), a wrong type throws", () => {

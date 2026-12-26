@@ -24,8 +24,8 @@ it("counts emoji and non-Latin text as code points, like the server", () => {
   expect(capFor(LIMITS.name)).toBe(400); // the typing cap never blocks a valid 200-emoji value
 });
 
-it("work mode has no default: empty is an error", () => {
-  expect(validate({ ...ok, mode_of_work: "" }).mode_of_work).toBe("Choose a work mode.");
+it("work mode is optional: empty (Not set) is valid", () => {
+  expect(validate({ ...ok, mode_of_work: "" }).mode_of_work).toBeUndefined();
 });
 
 it("salary: empty and 0 are valid, separators are dropped, negatives and decimals are rejected", () => {
@@ -76,7 +76,7 @@ it("date: native input text it cannot parse is an error; a YYYY-MM-DD string is 
 });
 
 it("reports every broken field at once", () => {
-  expect(Object.keys(validate(EMPTY_FORM)).sort()).toEqual(["company", "job_name", "mode_of_work"]);
+  expect(Object.keys(validate(EMPTY_FORM)).sort()).toEqual(["company", "job_name"]);
   expect(FIELD_ORDER[0]).toBe("job_name");
 });
 

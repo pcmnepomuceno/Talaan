@@ -25,10 +25,10 @@ type Props = {
   head: string[];
   body: string[][];
   mapping: Target[];
-  mode: Mode;
+  mode: Mode | ""; // "" is Not set
   pick: DateOrder | "";
   onMapping: (m: Target[]) => void;
-  onMode: (m: Mode) => void;
+  onMode: (m: Mode | "") => void;
   onPick: (o: DateOrder | "") => void;
   onNext: (defaults: Defaults) => void;
   onBack: () => void;
@@ -80,7 +80,8 @@ export function ColumnStep({ head, body, mapping, mode, pick, onMapping, onMode,
         </div>
       )}
       {!mapping.includes("mode_of_work") && (
-        <Select label="No work-mode column: set all rows to" value={mode} onChange={(e) => onMode(e.target.value as Mode)}>
+        <Select label="No work-mode column: set all rows to" value={mode} onChange={(e) => onMode(e.target.value as Mode | "")}>
+          <option value="">Not set</option>
           {WORK_MODES.map((m) => (
             <option key={m.value} value={m.value}>
               {m.label}
