@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>E. Journey cards</title><link rel="stylesheet" href="kit.css"><style>
+
+main{max-width:1100px}
+.chips{gap:8px;padding:2px 0 8px;margin-bottom:8px}.chips button{border:1px solid var(--input);border-radius:999px;background:var(--card);min-height:44px}
+.chips button[aria-pressed=true]{background:var(--primary);border-color:var(--primary);color:var(--inverse)}
+.cards{list-style:none;display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr))}
+.card{padding:16px;display:flex;flex-direction:column;gap:12px}
+.card .who{display:flex;gap:12px}.card h2{font-size:18px;line-height:24px}
+.track{display:grid;grid-template-columns:repeat(5,1fr);gap:2px;list-style:none}
+.track button{width:100%;min-height:44px;display:flex;flex-direction:column;justify-content:center;gap:6px;font-size:14px;line-height:18px;color:var(--muted);text-align:left}
+.track button::before{content:"";height:6px;border-radius:3px;background:var(--line)}
+.track .done button::before{background:var(--primary)}
+.track button[aria-current]{color:var(--ink);font-weight:600}
+.track button:hover::before{background:var(--input)}
+.foot{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;margin-top:auto}
+@media(max-width:479px){.track button{font-size:14px}.track button span{display:none}.track button[aria-current] span{display:block;white-space:nowrap}.track button:not([aria-current])::after{content:"";height:18px}.track li:last-child button[aria-current]{align-items:stretch;text-align:right}.track li:nth-last-child(2) button[aria-current]{text-align:center}}
+</style></head><body><script src="../shared.js"></script><script src="kit.js"></script><script>
+
+const STEPS=["saved","applied","screening","interviewing","offered"];
+const card=a=>{const i=A.indexOf(a),at=STEPS.indexOf(a.status);return `<li class="panel card"><div class="who">${tile(a)}<div><h2>${a.job}</h2><p>${a.company}</p><p class="cap">${meta(a)}</p></div></div>
+${at<0?`<p>${stamp(a)}</p>`:`<ol class="track" aria-label="Stage, ${a.job}">${STEPS.map((s,n)=>`<li class="${n<=at?"done":""}"><button data-status="${s}" data-i="${i}" aria-label="${NAMES[s]}"${n===at?" aria-current=step":""}><span>${NAMES[s]}</span></button></li>`).join("")}</ol>`}
+<div class="foot"><span class="cap muted">${when(a)}</span><a class="link" href="#">Open details</a></div></li>`};
+function render(){
+ const list=visible();
+ const body=shared() ?? (!list.length?nothing():view==="register"?register(list):`${followNote(list)}<ul class="cards">${list.map(card).join("")}</ul>`);
+ shell(`<div class="top"><h1>Applications</h1><a class="btn primary" href="#">Add application</a></div>
+ <div class="tabs chips" role="group" aria-label="Stage">${tabButtons([...TABS,...CLOSED])}</div><div class="top">${toggle()}${sorter()}</div>${body}`);
+}
+render();
+</script></body></html>

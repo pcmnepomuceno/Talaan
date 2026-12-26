@@ -1,0 +1,58 @@
+.sb{touch-action:pan-y;user-select:none;border:1px solid;border-radius:12px;padding:8px 8px 12px;display:flex;flex-direction:column;gap:8px}
+.r{display:flex;align-items:center;gap:4px}
+/* minimal arrows: no border, still 44px */
+.ar{width:44px;height:44px;flex:none;display:grid;place-items:center;border-radius:8px;color:inherit}
+.ar:hover:enabled{background:var(--card)}.ar:disabled{opacity:.3;cursor:default}
+/* the dropdown reads as a field: its own surface, border, divider and chevron */
+.name{position:relative;flex:1;min-width:0;display:flex;align-items:center;height:44px;background:var(--card);border:1px solid var(--input);border-radius:8px}
+.name:focus-within{outline:2px solid var(--primary);outline-offset:2px}
+.name select{appearance:none;width:100%;height:42px;padding:0 48px 0 12px;border:0;background:transparent;color:inherit;font:600 17px "IBM Plex Sans",sans-serif;cursor:pointer;outline:0}
+.name select option{color:var(--ink);background:var(--card)}
+.name::before{content:"";position:absolute;right:40px;top:9px;bottom:9px;width:1px;background:var(--input)}
+.name::after{content:"";position:absolute;right:16px;top:16px;width:7px;height:7px;border:solid var(--ink);border-width:0 2px 2px 0;rotate:45deg;pointer-events:none}
+.lbl{color:var(--ink2);font-size:14px;line-height:20px;font-weight:500;padding-left:4px}
+.segs{display:grid;grid-template-columns:repeat(6,1fr);gap:3px;padding:0 4px}
+.segs i{display:block;height:5px;border-radius:3px;border:1px solid currentColor}.segs .on i{background:currentColor}
+.undo{min-width:44px;min-height:44px;color:var(--ink);font-weight:600;font-size:14px;text-decoration:underline}
+/* A: label and Undo share one line */
+.u1 .head{display:flex;justify-content:space-between;align-items:center;height:20px}.u1 .head .undo{margin-right:4px}
+.u1 .name select{text-align:center;text-align-last:center;padding-left:48px}
+/* B: label inside the field, Undo floats at the bottom of the screen */
+.u2 .name .lbl{padding-left:12px;flex:none}.u2 .name select{padding-left:8px}
+.snack{position:fixed;left:50%;bottom:16px;translate:-50% 0;width:max-content;display:flex;align-items:center;gap:16px;padding:0 8px 0 16px;border-radius:8px;background:var(--ink);color:var(--page);box-shadow:var(--shade);z-index:9;animation:gone 0s 6s forwards}
+.snack .undo{color:var(--page)}@keyframes gone{to{visibility:hidden}}
+/* C: label, field, then both arrows together; Undo takes the label's place */
+.u3 .side{width:52px;flex:none}.u3 .side .undo{margin-left:4px}
+.u1 .head{margin:0}.u3 .name select{font-size:16px;padding:0 42px 0 8px}.u3 .name::before{right:34px}.u3 .name::after{right:13px}.u3 .r{gap:2px}
+
+/* round 9: layout C, low-key color. --c is the stage color; everything else stays neutral. */
+.sb.saved,.sb.applied{--c:light-dark(#1F3A6E,#A9C0F5)}.sb.saved{--c:light-dark(#454D60,#C6D0E6)}
+.sb.screening{--c:light-dark(#0E5F73,#7DD3E8)}.sb.interviewing{--c:light-dark(#9A3412,#FDBA74)}
+.sb.offered{--c:light-dark(#166534,#86EFAC)}.sb.accepted{--c:light-dark(#14532D,#6EE7A0)}
+.sb.rejected{--c:light-dark(#991B1B,#FCA5A5)}.sb.withdrawn{--c:light-dark(#57534E,#C9C2B4)}.sb.ghosted{--c:light-dark(#854D0E,#FCD34D)}
+.sb.u3{color:var(--ink);background:none;border:1px solid var(--line);position:relative;isolation:isolate}
+.u3 .ar{color:var(--ink2)}
+.u3 .name{background:transparent;border-color:var(--input)}
+.u3 .name select{color:var(--ink)}
+.u3 .segs i{border:0;background:var(--line)}.u3 .segs .on i{background:var(--c)}
+.u3::before{content:"";position:absolute;inset:0;border-radius:inherit;z-index:-1;animation:fade .4s ease-out}
+@keyframes fade{from{opacity:0}}@media(prefers-reduced-motion:reduce){.u3::before{animation:none}}
+/* 1: color fades in from the left */
+.v1.u3::before{background:linear-gradient(90deg,color-mix(in srgb,var(--c) 16%,transparent),transparent 70%)}
+/* 2: no box at all; the progress line itself fades up to the current stage */
+.v2.u3{border:0;padding:0}.v2.u3::before{content:none}.v2.u3 .segs{padding:0}
+.v2 .segs .on:nth-child(1) i{opacity:.25}.v2 .segs .on:nth-child(2) i{opacity:.4}.v2 .segs .on:nth-child(3) i{opacity:.55}.v2 .segs .on:nth-child(4) i{opacity:.7}.v2 .segs .on:nth-child(5) i{opacity:.85}
+.v2 .segs .on:not(:has(+.on)) i{opacity:1}
+/* 3: a faint wash over the whole box, no colored edge */
+.v3.u3{border-color:transparent}.v3.u3::before{background:color-mix(in srgb,var(--c) 9%,transparent)}
+
+/* round 10: label above the field, field stretches, closed stages get one solid line */
+.top2{display:flex;justify-content:space-between;align-items:center;height:20px;gap:12px}
+.top2 .lbl{padding:0}.acts{display:flex;gap:4px;align-items:center}
+.acts .undo,.acts .save{min-height:44px;min-width:56px}
+.acts .save{background:var(--primary);color:var(--inverse);border-radius:8px;font-weight:600;font-size:14px;min-height:44px}
+.acts span{font-size:14px;color:var(--muted)}
+.u3 .name select{font-size:17px;padding:0 48px 0 12px}.u3 .name::before{right:40px}.u3 .name::after{right:16px}
+.closed{height:5px;border-radius:3px;background:var(--c)}
+.mockn{font-size:14px;color:var(--muted);text-align:right}
+.top2{height:32px}.sb.rejected{--c:light-dark(#B91C1C,#F87171)}.closed{height:6px}.sb.u3.v2{padding-bottom:2px}

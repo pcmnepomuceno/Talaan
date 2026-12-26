@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>A. Follow-up first</title><link rel="stylesheet" href="shared.css"><style>
+
+.group{margin-bottom:24px}.group>h2{margin-bottom:8px}.group>p{margin:-4px 0 8px}
+.tools{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px}
+details summary{list-style:none;cursor:pointer}details[open] summary{margin-bottom:12px}
+.panel{display:grid;gap:12px;margin-bottom:16px}
+.pane{display:none}@media(max-width:1279px){.row[aria-current]{background:none}}
+@media(min-width:1280px){.cols{display:grid;grid-template-columns:400px minmax(0,1fr);gap:32px}.pane{display:block;border-left:1px solid var(--line);padding-left:32px;align-self:start;position:sticky;top:32px}
+.pane .sheet{margin-top:16px}.pane dl div{display:flex;justify-content:space-between;padding:12px 16px}.pane dl div+div{border-top:1px solid var(--line)}}
+</style></head><body><script src="shared.js"></script><script>
+
+const sel=A[5];
+const tools=`<div class="tools"><h2>Everything else</h2></div><details><summary class="btn" style="margin-bottom:12px">Filter and sort</summary><div class="panel">${select("Status",["All","Saved","Applied","Screening","Interviewing","Offered","Accepted","Rejected","Withdrawn","Ghosted"])}${sortSelect}</div></details>`;
+const list = shared() ?? `<section class="group" aria-label="Needs follow-up"><h2>Needs follow-up</h2><p class="cap">2 applications need a follow-up</p><ul class="sheet">${followUps.map(a=>row(a,{idle:true,current:a===sel})).join("")}</ul></section>
+<section class="group">${tools}<ul class="sheet">${A.filter(a=>!a.idle).map(a=>row(a)).join("")}</ul></section>`;
+const pane = state==="default" ? `<aside class="pane" aria-label="Application detail"><h1>${sel.job}</h1><p class="cap">${sel.company}</p><p style="margin-top:12px">${stamp(sel)} <button class="btn">Change status</button></p>
+<dl class="sheet"><div><dt class="cap">Monthly gross salary</dt><dd><b>${peso(sel.salary)}</b></dd></div><div><dt class="cap">Work mode</dt><dd><b>${sel.mode}</b></dd></div><div><dt class="cap">Date applied</dt><dd><b>${sel.date}</b></dd></div></dl></aside>` : "";
+shell(`<div class="head"><h1>Applications</h1>${addBtn}</div><div class="cols"><div>${list}</div>${pane}</div>`);
+</script></body></html>

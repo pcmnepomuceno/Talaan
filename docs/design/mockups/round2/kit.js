@@ -1,0 +1,40 @@
+// Data and helpers on top of ../shared.js. "Today" is Oct 28, 2026. All changes reset on reload.
+const TODAY = new Date("Oct 28, 2026");
+const NAMES = {all:"All",saved:"Saved",applied:"Applied",screening:"Screening",interviewing:"Interviewing",offered:"Offered",follow:"Follow-up",accepted:"Accepted",rejected:"Rejected",withdrawn:"Withdrawn",ghosted:"Ghosted"};
+const TABS = ["all","saved","applied","screening","interviewing","offered","follow"];
+const CLOSED = ["accepted","rejected","withdrawn","ghosted"];
+let tab="all", sort="new", view=localStorage.getItem("mock-view")||"cards";
+const initials = c=>c.split(" ").slice(0,2).map(w=>w[0]).join("");
+const tile = a=>`<span class="tile" aria-hidden="true">${initials(a.company)}</span>`;
+function when(a){
+ if(!a.date) return "Not applied yet";
+ if(tab==="follow") return a.idle;
+ const d=Math.round((TODAY-new Date(a.date))/864e5);
+ return "Applied "+(d<14?`${d} days ago`:d<60?`${Math.floor(d/7)} weeks ago`:`on ${a.date}`);
+}
+const visible = ()=>{
+ const list = tab==="follow" ? followUps.filter(a=>a.idle) : A.filter(a=>tab==="all"||a.status===tab);
+ const t = a=>a.date?+new Date(a.date):0;
+ return tab==="follow"?list:[...list].sort(sort==="new"?(x,y)=>t(y)-t(x):sort==="old"?(x,y)=>(t(x)||9e15)-(t(y)||9e15):(x,y)=>x.company.localeCompare(y.company));
+};
+const toggle = ()=>`<div class="toggle" role="group" aria-label="View">
+<button data-view="cards" aria-pressed="${view==="cards"}">Cards</button><button data-view="register" aria-pressed="${view==="register"}">Register</button></div>`;
+const sorter = ()=>tab==="follow"?"":`<select class="sort" aria-label="Sort by">${[["new","Newest applied"],["old","Oldest applied"],["co","Company A to Z"]].map(([v,l])=>`<option value="${v}"${sort===v?" selected":""}>${l}</option>`).join("")}</select>`;
+const tabButtons = keys=>keys.map(k=>`<button data-tab="${k}" aria-pressed="${tab===k}">${NAMES[k]}</button>`).join("");
+const followNote = list=>tab==="follow"&&list.length?`<p class="cap note">${list.length} application${list.length>1?"s need":" needs"} a follow-up</p>`:"";
+const nothing = ()=>`<div class="empty panel">${icon(I.doc)}<h2>${tab==="follow"?"Nothing to follow up on right now.":"No applications with this status."}</h2><button class="btn" data-tab="all">Show all</button></div>`;
+const register = list=>`<div class="reg panel"><div class="th" aria-hidden="true"><span>Job and company</span><span>Status</span><span>Work mode</span><span class="end">Monthly salary</span><span class="end">Date applied</span></div><ul>${list.map(a=>`<li><button class="r1" data-open="${A.indexOf(a)}"><span style="min-width:0"><b class="n">${a.job}</b><span class="cap n">${a.company}</span>${tab==="follow"?`<span class="cap n sub">${a.idle}</span>`:""}</span><span>${stamp(a)}</span><span class="x cap">${a.mode}</span><span class="x cap end"><b>${peso(a.salary)}</b></span><span class="x cap muted end">${tab==="follow"?a.idle:dateText(a)}</span></button></li>`).join("")}</ul></div>`;
+function toast(text){const t=document.createElement("div");t.className="toast";t.setAttribute("role","status");t.textContent=text;document.body.append(t);setTimeout(()=>t.remove(),2500)}
+function setStatus(i,s){A[i].status=s; if(s!=="applied")A[i].idle=undefined; render(); toast("Status updated.");}
+// each page defines render(); loading, empty and error come from ../shared.js
+document.addEventListener("click",e=>{
+ const b=e.target.closest("[data-tab],[data-view],[data-status]");
+ document.querySelectorAll("details.menu[open]").forEach(d=>{if(!d.contains(e.target))d.open=false});
+ if(!b) return;
+ if(b.dataset.tab){tab=b.dataset.tab;render()}
+ else if(b.dataset.view){view=b.dataset.view;localStorage.setItem("mock-view",view);render()}
+ else setStatus(+b.dataset.i,b.dataset.status);
+ document.querySelector(`[data-tab="${tab}"][aria-pressed]`)?.scrollIntoView({block:"nearest",inline:"nearest"});
+});
+document.addEventListener("change",e=>{if(e.target.matches(".sort")){sort=e.target.value;render();document.querySelector(".sort").focus()}});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")document.querySelectorAll("details.menu[open]").forEach(d=>{d.open=false;d.firstElementChild.focus()})});

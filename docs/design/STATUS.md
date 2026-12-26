@@ -1,0 +1,70 @@
+# Design gate status
+
+| Screen | Stage | Approval |
+|---|---|---|
+| Applications list (`/applications`) | 3: approved (mockups only run ends here) | approved 2026-12-26: `mockups/round4/f.html`, carried into `mockups/round11/f.html` |
+| Application detail (panel and phone sheet) | 3: approved (mockups only run ends here) | approved 2026-12-26: `mockups/round11/f.html` |
+
+## Saved from round 1 (`mockups/index.html`, on hold, not approved)
+- A follow-up first, B register table, C stage groups. User: "so far, I like the layouts".
+- Wanted: a LinkedIn-like job-search feel; two views the user picks (LinkedIn-style and register).
+- Follow-up is a tab, not a top block: following up is the user's choice.
+
+## Round 2 (`mockups/round2/`)
+- Same direction, with much more freedom over components and look.
+
+## Round 2 reactions (2026-12-26)
+- F workspace first ("looks clean"), E journey cards second. D: too many statuses, Add button sits wrong.
+- No round 2 option is good on a phone; the user prefers the old one unless given real mobile options.
+- Accepted: search by company and job title (needs a backend change, not yet planned).
+- docs/DESIGN.md may be changed to fit the approved design.
+
+## Round 3 (`mockups/round3/`)
+- F on desktop with E's stage track; three phone layouts.
+
+## Round 3 reactions (2026-12-26)
+- Phone: thumb bar chosen ("everything's just down there"), with the Talaan logo kept in a top bar.
+- Desktop workspace: "I'm digging it. It looks clean." Job list rows need work: compact is good, but not pleasing to the eye.
+
+## Round 4 reactions (2026-12-26)
+- Row style 1, without the company initials: they take space and are not necessary.
+
+## Approval: Applications list
+- Mockup: `mockups/round4/f.html` (row style r=4). Date: 2026-12-26.
+- User's words: "I like B, but the 4 days ago or 2 weeks ago shouldn't be in the center as well. It should be on the right. And after that, I approve it." (The change was made.)
+- Not built yet. Before building: lock DESIGN.md (stage 4), and plan the search backend change.
+
+## Application detail reactions (2026-12-26)
+- Design 1 on desktop, design 2 on phones.
+- Status bar should show the stage with more than blue (outlines or colors).
+- Change status by swiping on phones; arrows, clicking the bar or the dropdown on desktop.
+- Round 6 reactions: look 1 liked but not compact; color per stage liked, but steps must not change size; try arrows without stage names.
+- Round 7 reactions: style 1; arrows more minimal, dropdown more noticeable, show that it is the status, Undo without the extra row.
+- Round 8 reactions: design C works well, but all three look off-putting; the whole box changing color is too much. Wants low-key color, fades.
+- Round 9 reactions: fading line (look 2); "Status" label above the dropdown, dropdown stretched; solid bold line for Rejected and other closed stages; decide how saving works.
+- Round 10 reactions: option A, Cancel and Save. Desktop: move Edit and Delete to the upper right, in line with the title; compare symbols and buttons.
+- Round 11: symbols for application Edit and Delete, and also on the next-interview box.
+- Round 11: Add to calendar was too wide and loud; made it smaller.
+- Round 11: next-interview box with fewer rows: symbols top right, Add to calendar on the right beside the details.
+- Round 11: interview rows also use symbols on the right; added more interviews to check how they stack.
+- Round 11: in interview rows, symbols go on top and the outcome stamp below.
+- Round 11: interview symbols felt too big; made them smaller and the rows shorter.
+- Round 11: interview outcome stamps all the same width.
+
+## Approval: Application detail
+- Mockup: `mockups/round11/f.html` (default URL, no parameters). Date: 2026-12-26.
+- User's words: "It's approved."
+- After approval the user asked for a consistency check ("the newest applied drop down near the cards and register toggle"). Changed in round 11: one 8px radius for controls; search, sort and view toggle match; equal-width stamps in Register; "Not applied yet" everywhere; full-width sort and view toggle in the phone sheet; no wrapping on the phone stage button; shorter phone search hint; no orphan tile; the detail follows the filtered list.
+
+- Later the same day, on the user's note: salary, work mode and date applied now share one row in the desktop detail panel.
+
+Session summary and the stage 4 plan: `docs/design/handoff-2026-12-26.md`.
+
+## Not done yet
+- Stage 4: update `docs/DESIGN.md` (list filtering, search, surfaces and radius, progress line, inline status change, symbol Edit and Delete, phone top and thumb bars), then a component preview page for the user to check.
+- Decide where the Cards/Register choice lives: the mockup has it in the header; Account was discussed earlier.
+- Search by job title and company needs a backend change (plan first).
+- DECISIONS.md entries for the decisions above.
+- Not checked: keyboard use, swipe on a real phone, loading and error states of the final design.
+- Not redesigned: login and signup, add and edit forms, Interviews, Inbox, Account, import, admin.
+

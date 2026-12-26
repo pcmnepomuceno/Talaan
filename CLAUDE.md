@@ -3,6 +3,7 @@
 Personal job-application tracker (log applications, status changes, interview rounds). Built in **build mode**: Claude Code implements, I specify and review (see Working Agreement). Learning-mode history: `docs/learning-mode.md`.
 
 Scope: `docs/ROADMAP.md`; read its **Current milestone** before a task. Reference lives in docs/ and is read on demand (no @-imports):
+- Before editing UI code, read `docs/design/STATUS.md`, and do not edit a screen listed there as unapproved.
 - Schema: docs/ARCHITECTURE.md. Auth decisions: docs/AUTH.md. Frontend reference: docs/FRONTEND.md.
 - Roadmap and backlog: docs/ROADMAP.md. Design: docs/DESIGN.md. Deploy: docs/DEPLOY.md. API contract (before CRUD): docs/API.md.
 

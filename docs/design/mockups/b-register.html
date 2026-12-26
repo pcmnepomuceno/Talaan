@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>B. Register table</title><link rel="stylesheet" href="shared.css"><style>
+
+.views{display:flex;gap:4px;padding:4px;background:var(--subtle);border:1px solid var(--line);border-radius:4px;margin-bottom:12px}
+.views a{flex:1;min-height:44px;display:flex;align-items:center;justify-content:center;border-radius:2px;font-weight:500;color:var(--ink2);padding:0 12px}
+.views a[aria-current]{background:var(--primary);color:var(--inverse)}
+.filters{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.c{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;padding:8px 12px;align-items:center;min-height:60px}
+.c .x,.th{display:none}.c .n{min-width:0;display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+@media(min-width:1280px){
+ .bar{display:flex;gap:16px;align-items:flex-end;margin-bottom:16px}.bar>*{margin:0}.views{width:320px;padding:2px}.filters{width:480px}
+ .c,.th{display:grid;grid-template-columns:minmax(0,2.4fr) 130px 110px 190px 160px;gap:16px;padding:8px 16px;align-items:center}
+ .c .x{display:block}.c .sub{display:none}.c>span:nth-child(2){grid-column:2}
+ .th{border-bottom:1px solid var(--line);min-height:44px;font-size:14px;font-weight:600;color:var(--ink2)}
+ .r{text-align:right}.th .r{text-align:right}
+}
+</style></head><body><script src="shared.js"></script><script>
+
+const fu = state==="followup";
+const rows=(fu?followUps:A).map(a=>`<li><a class="c row" href="#" style="flex-direction:unset"><span style="min-width:0"><span class="title n">${a.job}</span><span class="cap n">${a.company}<span class="sub">${fu?"<br>":" · "}${fu?a.idle:dateText(a)}</span></span></span>
+<span>${stamp(a)}</span><span class="x cap">${a.mode}</span><span class="x cap r"><b>${peso(a.salary)}</b></span><span class="x cap r muted">${fu?a.idle:dateText(a)}</span></a></li>`).join("");
+const controls=`<div class="bar"><nav class="views" aria-label="View"><a href="?"${fu?"":" aria-current=true"}>All</a><a href="?state=followup"${fu?" aria-current=true":""}>Needs follow-up</a></nav>
+${fu?"":`<div class="filters">${select("Status",["All","Saved","Applied","Screening","Interviewing","Offered","Accepted","Rejected","Withdrawn","Ghosted"])}${sortSelect}</div>`}</div>`;
+const body = shared() ?? `${fu?`<p class="cap" style="margin-bottom:12px">2 applications need a follow-up</p>`:""}<div class="sheet"><div class="th"><span>Job and company</span><span>Status</span><span>Work mode</span><span class="r">Monthly salary</span><span class="r">Date applied</span></div><ul style="list-style:none" class="rows">${rows}</ul></div>`;
+document.head.insertAdjacentHTML("beforeend","<style>.rows li+li{border-top:1px solid var(--line)}</style>");
+shell(`<div class="head"><h1>Applications</h1>${addBtn}</div>${controls}${body}`);
+</script></body></html>

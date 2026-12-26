@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>D. Job tracker</title><link rel="stylesheet" href="kit.css"><style>
+
+main{max-width:860px}
+.head2{padding:16px 16px 0;margin-bottom:16px}.head2 .top{margin-bottom:8px}
+.list{list-style:none}.list>li+li{border-top:1px solid var(--line)}
+.job{display:flex;gap:12px;padding:16px;align-items:flex-start}
+.job .info{flex:1;min-width:0}.job h2{font-size:18px;line-height:24px}
+.job .foot{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-top:8px}
+.menu{position:relative}.menu summary{list-style:none;width:44px;height:44px;display:grid;place-items:center;border-radius:999px;cursor:pointer;font-weight:600}.menu summary:hover,.menu[open] summary{background:var(--subtle)}
+.menu div{position:absolute;right:0;top:48px;z-index:5;width:220px;padding:4px;max-height:300px;overflow:auto}
+.menu div button{display:block;width:100%;min-height:44px;text-align:left;padding:0 12px;border-radius:6px}.menu div button:hover{background:var(--subtle)}
+.menu div p{padding:8px 12px 4px}
+.more{min-width:110px;width:auto}
+@media(min-width:1280px){body{padding:64px 0 0}.nav{inset:0 0 auto 0;width:auto;height:64px;flex-direction:row;justify-content:center;gap:8px;padding:0 24px}.nav .logo{margin:0 auto 0 0;align-self:center}.nav a:not(.logo){margin:10px 0}.nav a:not(.logo):last-child{margin-right:auto}.badge{margin-left:4px}main{max-width:900px}}
+</style></head><body><script src="../shared.js"></script><script src="kit.js"></script><script>
+
+const dots=icon(`<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>`);
+const card=a=>{const i=A.indexOf(a);return `<li class="job">${tile(a)}<div class="info"><h2>${a.job}</h2><p>${a.company}${a.mode?` · <span class="cap">${a.mode}</span>`:""}</p><p class="cap">${meta({...a,mode:""})}</p><div class="foot">${stamp(a)}<span class="cap muted">${when(a)}</span></div></div>
+<details class="menu" name="m"><summary aria-label="Change status, ${a.job}">${dots}</summary><div class="panel"><p class="cap muted">Change status</p>${Object.keys(NAMES).filter(k=>k!=="all"&&k!=="follow"&&k!==a.status).map(k=>`<button data-status="${k}" data-i="${i}">${NAMES[k]}</button>`).join("")}</div></details></li>`};
+function render(){
+ const list=visible();
+ const body=shared() ?? (!list.length?nothing():view==="register"?register(list):`<div class="panel">${followNote(list)}<ul class="list">${list.map(card).join("")}</ul></div>`);
+ shell(`<div class="panel head2"><div class="top"><h1>My applications</h1><a class="btn primary" href="#">Add application</a></div>
+ <div class="tabs" role="group" aria-label="Stage">${tabButtons(TABS)}<select class="more" aria-label="Closed stages" style="align-self:center;height:44px"><option value="">Closed</option>${CLOSED.map(k=>`<option value="${k}"${tab===k?" selected":""}>${NAMES[k]}</option>`).join("")}</select></div></div>
+ <div class="top">${toggle()}${sorter()}</div>${body}`);
+}
+document.addEventListener("change",e=>{if(e.target.matches(".more")&&e.target.value){tab=e.target.value;render()}});
+render();
+</script></body></html>

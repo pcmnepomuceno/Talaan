@@ -1,0 +1,23 @@
+.sb{touch-action:pan-y;user-select:none;display:flex;flex-direction:column;gap:4px}
+.r{display:flex;align-items:center;gap:6px}
+.ar{width:44px;height:44px;flex:none;display:grid;place-items:center;border:1px solid currentColor;border-radius:8px;color:inherit}
+.ar:disabled{opacity:.3;cursor:default}.ar:hover:enabled{background:var(--subtle)}
+.name{position:relative;flex:1;min-width:0;display:flex}
+.name select{appearance:none;width:100%;height:44px;padding:0 28px;border:0;background:transparent;color:inherit;text-align:center;text-align-last:center;font:600 18px "IBM Plex Sans",sans-serif;cursor:pointer}
+.name select option{color:var(--ink);background:var(--card)}
+.name::after{content:"";position:absolute;right:12px;top:17px;width:7px;height:7px;border:solid currentColor;border-width:0 2px 2px 0;rotate:45deg}
+.undo{display:flex;justify-content:space-between;align-items:center;gap:8px;color:var(--ink)}.undo .link{min-width:44px;justify-content:flex-end}
+.segs{display:grid;grid-template-columns:repeat(6,1fr);gap:3px}
+.segs i{display:block;width:100%;height:8px;border-radius:3px;border:1.5px solid currentColor}
+.segs .on i{background:currentColor}
+/* A: one tinted box */
+.bA{border:1px solid;border-radius:12px;padding:6px 8px 10px}
+.bA .segs i{height:5px;border-width:1px}
+/* B: each stage its own color, tappable, all the same size */
+.bB .r{color:var(--ink)}
+.bB .segs button{min-height:44px;display:flex;align-items:center;padding:0}
+.bB .segs span{display:flex;width:100%;padding:0;border:0;height:auto;background:none}
+.bB .segs [aria-current] i{outline:2px solid var(--ink);outline-offset:2px}
+/* C: arrows around a status-colored box, no steps */
+.bC .name{border:1px solid;border-radius:8px}
+.bC .r>.ar{border-color:var(--input);color:var(--ink)}

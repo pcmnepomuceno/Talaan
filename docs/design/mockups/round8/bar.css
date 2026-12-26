@@ -1,0 +1,26 @@
+.sb{touch-action:pan-y;user-select:none;border:1px solid;border-radius:12px;padding:8px 8px 12px;display:flex;flex-direction:column;gap:8px}
+.r{display:flex;align-items:center;gap:4px}
+/* minimal arrows: no border, still 44px */
+.ar{width:44px;height:44px;flex:none;display:grid;place-items:center;border-radius:8px;color:inherit}
+.ar:hover:enabled{background:var(--card)}.ar:disabled{opacity:.3;cursor:default}
+/* the dropdown reads as a field: its own surface, border, divider and chevron */
+.name{position:relative;flex:1;min-width:0;display:flex;align-items:center;height:44px;background:var(--card);border:1px solid var(--input);border-radius:8px}
+.name:focus-within{outline:2px solid var(--primary);outline-offset:2px}
+.name select{appearance:none;width:100%;height:42px;padding:0 48px 0 12px;border:0;background:transparent;color:inherit;font:600 17px "IBM Plex Sans",sans-serif;cursor:pointer;outline:0}
+.name select option{color:var(--ink);background:var(--card)}
+.name::before{content:"";position:absolute;right:40px;top:9px;bottom:9px;width:1px;background:var(--input)}
+.name::after{content:"";position:absolute;right:16px;top:16px;width:7px;height:7px;border:solid var(--ink);border-width:0 2px 2px 0;rotate:45deg;pointer-events:none}
+.lbl{color:var(--ink2);font-size:14px;line-height:20px;font-weight:500;padding-left:4px}
+.segs{display:grid;grid-template-columns:repeat(6,1fr);gap:3px;padding:0 4px}
+.segs i{display:block;height:5px;border-radius:3px;border:1px solid currentColor}.segs .on i{background:currentColor}
+.undo{min-width:44px;min-height:44px;color:var(--ink);font-weight:600;font-size:14px;text-decoration:underline}
+/* A: label and Undo share one line */
+.u1 .head{display:flex;justify-content:space-between;align-items:center;height:20px}.u1 .head .undo{margin-right:4px}
+.u1 .name select{text-align:center;text-align-last:center;padding-left:48px}
+/* B: label inside the field, Undo floats at the bottom of the screen */
+.u2 .name .lbl{padding-left:12px;flex:none}.u2 .name select{padding-left:8px}
+.snack{position:fixed;left:50%;bottom:16px;translate:-50% 0;width:max-content;display:flex;align-items:center;gap:16px;padding:0 8px 0 16px;border-radius:8px;background:var(--ink);color:var(--page);box-shadow:var(--shade);z-index:9;animation:gone 0s 6s forwards}
+.snack .undo{color:var(--page)}@keyframes gone{to{visibility:hidden}}
+/* C: label, field, then both arrows together; Undo takes the label's place */
+.u3 .side{width:52px;flex:none}.u3 .side .undo{margin-left:4px}
+.u1 .head{margin:0}.u3 .name select{font-size:16px;padding:0 42px 0 8px}.u3 .name::before{right:34px}.u3 .name::after{right:13px}.u3 .r{gap:2px}
