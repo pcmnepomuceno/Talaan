@@ -50,6 +50,7 @@ Next.js app in `frontend/`, built from `docs/DESIGN.md`. Each milestone is merge
 - F9 (done and merged in PR #25): month calendar view of the Interviews screen (`GET /interviews/calendar`, grid, keyboard navigation, PHT only); no migration.
 - F10 (done, merged in PR #29): follow-up list (`GET /applications?follow_up=true&days=`, Needs follow-up in the Status select); no migration.
 - F7 (done, 2026-11-09): live on Vercel + Render + Neon (https://talaan-phi.vercel.app); results and gotchas in docs/DEPLOY.md.
+- Applications redesign (in progress): the approved list and detail design is written as DESIGN.md v3.0 (2026-12-27; DECISIONS.md 2026-12-27); stage 4 also restyles colors and radius app-wide and previews the new components on `/design`; stage 5, planned separately, builds the new Applications screens, the search, filter and count backend, and the bottom bar at 768 to 1023. Mockups and approvals: docs/design/STATUS.md.
 
 ## Admin
 
