@@ -2,8 +2,8 @@
 
 | Screen | Stage | Approval |
 |---|---|---|
-| Applications list (`/applications`) | 3: approved (mockups only run ends here) | approved 2026-12-26: `mockups/round4/f.html`, carried into `mockups/round11/f.html` |
-| Application detail (panel and phone sheet) | 3: approved (mockups only run ends here) | approved 2026-12-26: `mockups/round11/f.html` |
+| Applications list (`/applications`) | 3: approved (mockups only run ends here) | approved 2026-12-26: `mockups/round12/f.html` |
+| Application detail (panel and phone sheet) | 3: approved (mockups only run ends here) | approved 2026-12-26: `mockups/round11/f.html`; 1024px layout from `mockups/round12/f.html` |
 
 ## Saved from round 1 (`mockups/index.html`, on hold, not approved)
 - A follow-up first, B register table, C stage groups. User: "so far, I like the layouts".
@@ -59,6 +59,14 @@
 - Later the same day, on the user's note: salary, work mode and date applied now share one row in the desktop detail panel.
 
 Session summary and the stage 4 plan: `docs/design/handoff-2026-12-26.md`.
+
+## Round 12 (2026-12-26): missing requirements
+- The user pointed out confirmed requirements missing from the approved design: shared filters, status counts, month groups.
+- Mockup: `mockups/round12/f.html` (`?demo=active`, `?demo=none`, `&sheet=1` on phones); all states side by side in `mockups/round12/index.html`. Backend notes: `round12-backend.md`.
+- Reaction: no extra filter row above the panes on desktop. Filters, active chips and "Clear all" moved into the left column under "Closed".
+- Also touches the detail: at 1024px it now uses the desktop layout. The rest is as approved.
+- A "Filters" heading was added above the filter buttons.
+- **Approved.** User's words: "Round 12 is approved."
 
 ## Not done yet
 - Stage 4: update `docs/DESIGN.md` (list filtering, search, surfaces and radius, progress line, inline status change, symbol Edit and Delete, phone top and thumb bars), then a component preview page for the user to check.

@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>F. Workspace</title><link rel="stylesheet" href="kit.css"><style>
+.find{width:100%;height:48px;padding:0 14px;border:1px solid var(--input);border-radius:8px;background:var(--card);color:var(--ink);font:400 16px "IBM Plex Sans",sans-serif}
+.items{list-style:none;overflow:hidden}.items li+li{border-top:1px solid var(--line)}
+.item{display:flex;gap:12px;width:100%;text-align:left;padding:10px 14px;align-items:center;min-height:64px}
+.item:focus-visible{outline-offset:-2px}
+.txt{flex:1;min-width:0;display:flex;flex-direction:column}.txt b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:20px}.txt .cap{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.end{display:flex;flex-direction:column;align-items:flex-end;gap:2px;flex:none}
+.item .stamp{height:24px;padding:0 8px}
+.item .tile{width:40px;height:40px;font-size:16px}
+/* r2: status as plain colored words, no box */
+.r2 .stamp{height:20px;padding:0;border:0;background:none}
+/* r4 (approved): style 1 with equal-width stamps, age on the right */
+.r4 .stamp{width:104px;justify-content:center}
+/* r3: equal-width stamps make one clean column */
+.r3 .stamp{width:104px;justify-content:center}
+.rail,.detail,.wide{display:none}
+dialog{border:0;padding:16px 16px 24px;width:100%;max-width:560px;max-height:85dvh;margin:auto auto 0;border-radius:16px 16px 0 0;background:var(--card);color:var(--ink)}
+dialog::backdrop{background:rgba(14,22,38,.6)}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin:8px 0 12px}
+.grid button,.stages button{min-height:44px;text-align:left;padding:0 12px;border-radius:8px;font-weight:500}
+.grid button{border:1px solid var(--line)}
+.grid button[aria-pressed=true],.stages button[aria-pressed=true]{background:var(--tint);color:var(--primary);font-weight:600}
+.pill{min-height:44px;display:inline-flex;align-items:center;gap:6px;font-weight:600}
+.pill::after{content:"";width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;rotate:45deg;margin-top:-4px}
+.ico{width:44px;height:44px;display:grid;place-items:center;border-radius:8px;flex:none}
+.tr{display:grid;grid-template-columns:repeat(5,1fr);gap:3px;margin:16px 0 4px}.tr i{height:6px;border-radius:3px;background:var(--line)}.tr i.on{background:var(--primary)}
+dl div{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+h3{font-size:16px;margin:20px 0 4px}
+/* phone layouts */
+/* preview only: real phones use overlay scrollbars, desktop frames do not */
+@media(max-width:1023px){html,dialog{scrollbar-width:none}}
+main{padding:10px 10px 160px}
+.row1{display:flex;gap:8px;margin-bottom:10px}
+.m-title .appbar{padding-right:6px}.m-title .appbar .pill{flex:1}
+.m-thumb .fab{display:none}.m-thumb .appbar{height:48px;position:sticky;top:0;z-index:2}
+.thumb{position:fixed;left:0;right:0;bottom:64px;display:flex;gap:8px;padding:8px 10px;background:var(--card);border-top:1px solid var(--line);z-index:2}
+.thumb .btn{min-height:48px;padding:0 12px}
+.m-thumb .toast{bottom:140px}
+@media(min-width:1024px){
+ .m-thumb .appbar,.appbar,.row1,.thumb,.m-title .appbar,.fab,.m-thumb .fab{display:none}
+ main{max-width:none;padding:24px}
+ .wide{display:flex;gap:12px;align-items:center;margin-bottom:12px;flex-wrap:wrap}.wide h1{margin-right:auto}.wide .find{width:300px}
+ .work{display:grid;grid-template-columns:200px 360px minmax(0,1fr);gap:12px;align-items:start}.work.reg-on{grid-template-columns:200px minmax(0,1fr)}
+ .rail{display:block;padding:10px}.rail .btn{width:100%;margin-bottom:10px}
+ .stages{display:flex;flex-direction:column}
+ .rail summary{min-height:44px;display:flex;align-items:center;padding:0 12px;cursor:pointer;color:var(--ink2);font-weight:600;border-top:1px solid var(--line);margin-top:6px}
+ .detail{display:block;padding:24px;position:sticky;top:24px}
+ .item[aria-current]{background:var(--tint)}.item[aria-current] .tile{background:var(--card)}
+}
+
+.dx{display:flex;flex-direction:column;gap:14px}.dx h3{margin:0}
+.dh{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.st{width:100%}.sum{font-weight:600;margin-top:-8px}
+.btns{display:flex;flex-wrap:wrap;gap:8px}.btns .btn{flex:1;white-space:nowrap}
+.end2{border-top:1px solid var(--line);padding-top:14px}.btn.danger{color:var(--err);flex:0}
+.h{align-items:center;margin-top:6px}.iv .link{margin-right:20px;min-width:44px}.iv+.iv{border-top:1px solid var(--line);padding-top:10px}
+.lab{grid-template-columns:repeat(5,1fr);margin:0}.lab span{display:flex;flex-direction:column;gap:4px;font-size:14px;line-height:18px;min-width:0;white-space:nowrap}
+.lab span:last-child.now{align-items:flex-end}.lab i{align-self:stretch}.lab .on i{background:var(--primary)}.lab .now{font-weight:600}
+.next{background:var(--tint);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:6px}.big{font-size:20px;line-height:28px;font-weight:600}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.tiles div{border:1px solid var(--line);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column}
+.seg{border-bottom:1px solid var(--line)}.seg button{flex:1}
+.memo{background:var(--subtle);border-radius:8px;padding:12px 14px}
+.line{list-style:none}.line li{display:grid;grid-template-columns:48px minmax(0,1fr);gap:12px;padding-bottom:14px}
+.day{display:flex;flex-direction:column;align-items:center;align-self:start;border:1px solid var(--line);border-radius:8px;padding:4px;font-size:14px;line-height:18px}.day b{font-size:18px}
+.line .up .day{background:var(--primary);border-color:var(--primary);color:var(--inverse)}
+.line .iv .l{flex-wrap:wrap;gap:4px 12px}
+.dh h1{min-width:0}</style><link rel="stylesheet" href="bar.css"></head><body><script src="../shared.js"></script><script src="kit.js"></script><script>
+const M=new URLSearchParams(location.search).get("m")||"thumb";
+const R=new URLSearchParams(location.search).get("r")||"4";
+let sel=0,searching=false,pop="";
+const NOTE={0:["Referral from a former teammate. Ask about the on-call setup.","Nov 2, 2026, 2:00 PM PHT · Online"]};
+const STEPS=["saved","applied","screening","interviewing","offered"];
+const found=visible;
+const stageButtons=keys=>keys.map(k=>`<button data-tab="${k}" aria-pressed="${tab===k}"><span>${NAMES[k]}</span><span class="ct">${count(k)}</span></button>`).join("");
+const short=s=>new Date(s+"T00:00").toLocaleDateString("en-US",{month:"short",day:"numeric"}).replace(" ","\u00a0");
+const range=()=>F.from&&F.to?`${short(F.from)} to ${short(F.to)}`:F.from?`From ${short(F.from)}`:F.to?`Until ${short(F.to)}`:"";
+const dates=()=>`<div class="dates">${[["from","From"],["to","To"]].map(([k,l])=>`<label>${l}<input type="date" data-f="${k}" value="${F[k]}"></label>`).join("")}</div>`;
+const modes=()=>MODES.map(m=>`<label class="check"><input type="checkbox" data-mode="${m}"${F.modes.has(m)?" checked":""}>${m}</label>`).join("");
+const ivToggle=()=>`<button class="fbtn" data-iv aria-pressed="${F.iv}">Has interview</button>`;
+const drop=(id,label,on,body)=>`<details class="drop" data-pop="${id}"${pop===id?" open":""}><summary class="fbtn${on?" on":""}">${label}</summary><div class="panel menu2">${body}</div></details>`;
+const extra=()=>[range(),F.modes.size,F.iv].filter(Boolean).length;
+const chips=()=>{
+ if(tab==="follow") return "";
+ const c=[tab!=="all"&&["tab",`Status: ${NAMES[tab]}`],q&&["q",`Search: ${q.replace(/[<&"]/g,"")}`],range()&&["date",`Applied: ${range().replace(/ to /,"\u00a0to\u00a0")}`],F.modes.size&&["mode",`Work mode: ${MODES.filter(m=>F.modes.has(m)).join(", ")}`],F.iv&&["iv","Has interview"]].filter(Boolean);
+ return c.length?`<div class="chips" role="group" aria-label="Active filters">${c.map(([k,l])=>`<button class="chip" data-drop="${k}" aria-label="Remove filter, ${l}">${l}<span aria-hidden="true">×</span></button>`).join("")}<button class="link clear" data-clear>Clear all</button></div>`:"";
+};
+const filterBar=()=>tab==="follow"?"":`<div class="fbar" role="group" aria-labelledby="flabel"><h2 class="flabel" id="flabel">Filters</h2>${drop("date","Date applied",range(),dates())}${drop("mode","Work mode",F.modes.size,modes())}${ivToggle()}</div>`;
+const noMatch=()=>`<div class="empty panel">${icon(I.doc)}<h2>No applications match these filters.</h2><button class="btn" data-clear>Clear all</button></div>`;
+const search=()=>`<input type="search" class="find" aria-label="Search by job or company" placeholder="Search job or company">`;
+let detail=i=>{const a=A[i],n=NOTE[i],at=STEPS.indexOf(a.status);return `<div style="display:flex;gap:12px">${tile(a)}<div><h1>${a.job}</h1><p>${a.company}</p></div></div>
+${at<0?"":`<div class="tr" aria-hidden="true">${STEPS.map((s,x)=>`<i class="${x<=at?"on":""}"></i>`).join("")}</div>`}
+<label style="margin:12px 0">Status<select class="st" data-i="${i}">${[...STEPS,...CLOSED].map(k=>`<option value="${k}"${a.status===k?" selected":""}>${NAMES[k]}</option>`).join("")}</select></label>
+<dl>${[["Monthly gross salary",peso(a.salary)],["Work mode",a.mode],["Date applied",a.date]].filter(r=>r[1]).map(r=>`<div><dt class="cap">${r[0]}</dt><dd><b>${r[1]}</b></dd></div>`).join("")}</dl>
+${n?`<h3>Interviews</h3><p>${n[1]}</p><h3>Notes</h3><p>${n[0]}</p>`:""}<p style="margin-top:20px"><a class="btn" href="#">Edit application</a></p>`};
+const ago=a=>a.date?when(a).replace("Applied ",""):"Not applied yet";
+function rowBody(a){
+ const main=`<span class="txt"><b>${a.job}</b><span class="cap">${a.company}${R==="3"?` · ${ago(a)}`:""}</span></span>`;
+ if(R==="1"||R==="4") return `${main}<span class="end">${stamp(a)}<span class="cap muted">${ago(a)}</span></span>`;
+ if(R==="2") return `${main}<span class="end"><span class="cap muted">${ago(a)}</span>${stamp(a)}</span>`;
+ return `${main}${stamp(a)}`;
+}
+function results(){
+ const s=shared(); if(s) return s;
+ const list=found();
+ if(!list.length) return chips()&&(q||extra())?noMatch():nothing();
+ if(view==="register") return register(list);
+ return `<div class="panel">${followNote(list)}${groups(list).map(([m,items])=>`${m?`<h3 class="mh">${m}</h3>`:""}<ul class="items">${items.map(a=>`<li><button class="item r${R}" data-open="${A.indexOf(a)}"${A.indexOf(a)===sel?" aria-current=true":""}>${rowBody(a)}</button></li>`).join("")}</ul>`).join("")}</div>`;
+}
+const listHTML=()=>`<div class="narrow">${chips()}</div>${results()}`;
+function recount(){document.querySelectorAll("[data-tab] .ct").forEach(n=>n.textContent=count(n.parentElement.dataset.tab));document.querySelector("[data-closed]").textContent=CLOSED.reduce((n,k)=>n+count(k),0)}
+const lens=icon('<circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/>');
+function render(){
+ const l=found(); if(l.length&&!l.includes(A[sel])) sel=A.indexOf(l[0]);
+ const label=tab==="all"?"All applications":NAMES[tab];
+ const pick=`<button class="pill" data-sheet="filters">${M==="title"?label:NAMES[tab]}</button>`;
+ shell(`${M==="bar"?`<div class="row1">${search()}<button class="btn" data-sheet="filters">${tab==="all"?"Filter":NAMES[tab]}</button></div>`:""}
+ ${M!=="bar"&&M!=="thumb"&&searching?`<div class="row1">${search()}</div>`:""}
+ <div class="wide"><h1>Applications</h1>${search()}${sorter()}${toggle()}</div>
+ <div class="work${view==="register"?" reg-on":""}">
+  <aside class="panel rail"><a class="btn primary" href="#">Add application</a><div class="stages" role="group" aria-label="Stage">${stageButtons(["all",...STEPS,"follow"])}<details${CLOSED.includes(tab)?" open":""}><summary><span>Closed</span><span class="ct" data-closed>${CLOSED.reduce((n,k)=>n+count(k),0)}</span></summary><div class="stages">${stageButtons(CLOSED)}</div></details></div>${filterBar()}${chips()}</aside>
+  <div id="results">${listHTML()}</div>
+  ${view==="register"||state!=="default"||!l.length?"":`<section class="panel detail" aria-label="Application detail">${detail(sel)}</section>`}
+ </div>
+ ${M==="thumb"?`<div class="thumb"><button class="btn" data-sheet="filters">${NAMES[tab]}${tab!=="follow"&&extra()?`<span class="fcount" aria-label="${extra()} more filters">${extra()}</span>`:""}</button>${search().replace('placeholder="Search job or company"','placeholder="Search"')}<a class="btn primary" href="#" aria-label="Add application">${icon(I.plus)}</a></div>`:""}
+ <dialog id="filters" aria-label="Stage, sort and view"><div class="shead"><h2 tabindex="-1" autofocus>Show</h2>${chips()?`<button class="link" data-clear>Clear all</button>`:""}</div><div class="grid" role="group" aria-label="Stage">${stageButtons([...TABS,...CLOSED])}</div>${tab==="follow"?"":`<h3>Date applied</h3>${dates()}<h3>Work mode</h3><div class="checks">${modes()}</div>${ivToggle()}`}<div style="margin-top:12px">${sorter()}</div><div style="margin:12px 0">${toggle()}</div><form method="dialog" class="sfoot"><button class="btn primary" style="width:100%">Show ${found().length} application${found().length===1?"":"s"}</button></form></dialog>
+ <dialog id="app" aria-label="Application detail">${detail(sel)}<form method="dialog"><button class="btn" style="width:100%;margin-top:8px">Close</button></form></dialog>`);
+ document.body.className="m-"+M;
+ if(M==="title") document.querySelector(".appbar").innerHTML=`${logo}${pick}<button class="ico" data-search aria-label="Search" aria-expanded="${searching}">${lens}</button>`;
+ document.querySelectorAll(".find").forEach(f=>f.value=q);
+}
+document.addEventListener("input",e=>{if(!e.target.matches(".find"))return;q=e.target.value;render();const f=[...document.querySelectorAll(".find")].find(x=>x.offsetParent);f.focus()});
+document.addEventListener("change",e=>{if(e.target.matches(".st")){const open=document.querySelector("#app").open;setStatus(+e.target.dataset.i,e.target.value);if(open)document.querySelector("#app").showModal()}});
+document.addEventListener("click",e=>{
+ const s=e.target.closest("[data-sheet]"); if(s) return document.getElementById(s.dataset.sheet).showModal();
+ if(e.target.closest("[data-search]")){searching=!searching;if(!searching)q="";render();document.querySelector(".row1 .find")?.focus();return}
+ const o=e.target.closest("[data-open]"); if(!o) return; sel=+o.dataset.open; const side=innerWidth>=1024&&view!=="register"; render(); if(side) document.querySelector(`[data-open="${sel}"]`).focus(); else document.querySelector("#app").showModal();
+});
+// filter changes redraw the page, keeping the open sheet or dropdown and the focus
+function apply(){
+ const open=document.querySelector("#filters").open, el=document.activeElement;
+ const key=["data-f","data-mode","data-iv"].find(k=>el?.hasAttribute(k)), inSheet=!!el?.closest("dialog");
+ const at=key&&`[${key}="${el.getAttribute(key)}"]`, scroll=document.querySelector("#filters").scrollTop;
+ render();
+ const d=document.querySelector("#filters");
+ if(open){d.showModal();d.scrollTop=scroll}
+ if(at) document.querySelector((inSheet?"#filters ":".rail ")+at)?.focus({preventScroll:true});
+}
+document.addEventListener("change",e=>{const t=e.target;
+ if(t.dataset.f){F[t.dataset.f]=t.value;apply()}
+ else if(t.dataset.mode){t.checked?F.modes.add(t.dataset.mode):F.modes.delete(t.dataset.mode);apply()}
+});
+document.addEventListener("click",e=>{
+ const sum=e.target.closest(".drop>summary");
+ if(sum){e.preventDefault();const id=sum.parentElement.dataset.pop;pop=pop===id?"":id;document.querySelectorAll(".drop").forEach(d=>d.open=d.dataset.pop===pop);return}
+ if(pop&&!e.target.closest(".drop")){pop="";document.querySelectorAll(".drop").forEach(d=>d.open=false)}
+ const t=e.target.closest("[data-iv],[data-drop],[data-clear]"); if(!t) return;
+ if(t.matches("[data-iv]")) F.iv=!F.iv;
+ else{const k=t.dataset.drop, all=!k;
+  if(all||k==="tab") tab="all"; if(all||k==="q") q=""; if(all||k==="date") F.from=F.to="";
+  if(all||k==="mode") F.modes.clear(); if(all||k==="iv") F.iv=false; pop=""}
+ apply();
+});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&pop){const s=document.querySelector(`[data-pop="${pop}"] summary`);pop="";s.parentElement.open=false;s.focus()}});
+// preview only: ?demo=active or ?demo=none, and &sheet=1 for the phone sheet
+const demo=new URLSearchParams(location.search).get("demo");
+if(demo){F.from="2026-09-01";F.to="2026-10-28";F.modes=new Set(["Remote","Hybrid"]);F.iv=true;if(demo==="none")F.modes=new Set(["On-site"])}
+render();
+if(new URLSearchParams(location.search).has("sheet")) addEventListener("load",()=>document.querySelector("#filters").showModal());
+</script><script src="detail.js"></script></body></html>

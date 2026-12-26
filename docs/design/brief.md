@@ -26,3 +26,12 @@ No search, no per-status counts, no summary banners, no location (DESIGN.md sect
 - Experiment with the detail panel and phone sheet only; the approved list stays as is.
 - Must show and do: job title, company, status (change it), monthly salary, work mode, date applied, website, job posting link, notes, interviews (date and time, mode, interviewer, outcome, notes; add, edit, delete, add to calendar), edit and delete the application.
 - No status history exists, so no history of status changes may be drawn.
+
+## Added requirements: filters, counts, month groups (2026-12-26)
+Confirmed by the user earlier and left out of the approved design. Mocked in `mockups/round12/`; the rest of the approved design stays.
+- Filters shared by Cards and Register: status, date applied range, work mode (On-site, Hybrid, Remote, Not set), has interview. The active filters are shown, with a one-tap "Clear all".
+- Status counts on the stage rail and the phone sheet.
+- Group by month when sorted by date applied.
+- Widths: 1440px, 1024px, phone 390px. States: filters active, and no results.
+
+This replaces "No per-status counts" under "Cannot be invented" above (DESIGN.md section 2 needs the same change).
