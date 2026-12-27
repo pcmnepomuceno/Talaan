@@ -96,3 +96,15 @@ export function followUpLabel(f: FollowUp): string {
 export function followUpCount(total: number): string {
   return total === 1 ? "1 application needs a follow-up" : `${total} applications need a follow-up`;
 }
+
+const dayCount = (ymd: string) => Date.parse(`${ymd}T00:00:00Z`) / 864e5;
+
+/** The age of a card row (DESIGN.md 6.18): "N days ago" under 14 days, "N weeks ago" from 14, "on Aug 30, 2026" from 60,
+ *  "Not applied yet" without a date. `today` is a calendar day ("YYYY-MM-DD", the Philippine day); a future date reads 0 days. */
+export function ageLabel(date: string | null | undefined, today: string): string {
+  const shown = formatDate(date);
+  if (!date || !shown) return NOT_APPLIED_YET;
+  const n = Math.max(0, Math.round(dayCount(today) - dayCount(date.slice(0, 10))));
+  if (n >= 60) return `on ${shown}`;
+  return n >= 14 ? `${Math.floor(n / 7)} weeks ago` : days(n);
+}

@@ -9,11 +9,12 @@ import { Icon } from "./icon";
 // attribute (no browser validation popups); Select does, so an empty placeholder value is invalid.
 // `className` goes on the outer wrapper (the layout child), not the native control.
 // `alert` makes the error element role="alert" (opt-in, for errors that appear while the user is elsewhere).
-type FieldProps = { label: string; helper?: string; error?: string; required?: boolean; alert?: boolean };
+type FieldProps = { label: string; hideLabel?: boolean; helper?: string; error?: string; required?: boolean; alert?: boolean };
 
 function Field({
   id,
   label,
+  hideLabel,
   required,
   helper,
   error,
@@ -23,7 +24,7 @@ function Field({
 }: FieldProps & { id: string; className: string; children: ReactNode }) {
   return (
     <div className={`flex min-w-0 flex-col gap-2 ${className}`}>
-      <div className="flex items-baseline justify-between gap-2">
+      <div className={hideLabel ? "sr-only" : "flex items-baseline justify-between gap-2"}>
         <label htmlFor={id} className="min-w-0 text-caption-bold text-text-primary">
           {label}
         </label>
@@ -84,6 +85,7 @@ type TextFieldProps = FieldProps &
 
 export function TextField({
   label,
+  hideLabel,
   helper,
   error,
   alert,
@@ -96,7 +98,7 @@ export function TextField({
 }: TextFieldProps) {
   const fid = useFieldId(id);
   return (
-    <Field id={fid} label={label} required={required} helper={helper} error={error} alert={alert} className={className}>
+    <Field id={fid} label={label} hideLabel={hideLabel} required={required} helper={helper} error={error} alert={alert} className={className}>
       <div
         className={`flex items-center gap-2 px-4 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:-outline-offset-1 has-[input:focus-visible]:outline-primary ${box(error, props.disabled)}`}
       >
@@ -126,7 +128,7 @@ export function PasswordField(props: Omit<TextFieldProps, "type" | "prefix" | "s
           disabled={props.disabled}
           onClick={() => setShown((s) => !s)}
           aria-label={shown ? "Hide password" : "Show password"}
-          className="-mr-3 flex size-11 items-center justify-center rounded-sm text-text-secondary hover:text-text-primary focus-visible:-outline-offset-2 disabled:text-text-muted"
+          className="-mr-3 flex size-11 items-center justify-center rounded-inner text-text-secondary hover:text-text-primary focus-visible:-outline-offset-2 disabled:text-text-muted"
         >
           <Icon name={shown ? "visibility_off" : "visibility"} size={20} />
         </button>
@@ -137,6 +139,7 @@ export function PasswordField(props: Omit<TextFieldProps, "type" | "prefix" | "s
 
 export function Textarea({
   label,
+  hideLabel,
   helper,
   error,
   alert,
@@ -147,7 +150,7 @@ export function Textarea({
 }: FieldProps & ComponentProps<"textarea">) {
   const fid = useFieldId(id);
   return (
-    <Field id={fid} label={label} required={required} helper={helper} error={error} alert={alert} className={className}>
+    <Field id={fid} label={label} hideLabel={hideLabel} required={required} helper={helper} error={error} alert={alert} className={className}>
       <textarea
         rows={4}
         {...props}
@@ -163,6 +166,7 @@ export function Textarea({
 // it is selected the text is muted (CSS :has). Options reset to primary text for the menu.
 export function Select({
   label,
+  hideLabel,
   helper,
   error,
   alert,
@@ -175,7 +179,7 @@ export function Select({
 }: FieldProps & ComponentProps<"select"> & { placeholder?: string }) {
   const fid = useFieldId(id);
   return (
-    <Field id={fid} label={label} required={required} helper={helper} error={error} alert={alert} className={className}>
+    <Field id={fid} label={label} hideLabel={hideLabel} required={required} helper={helper} error={error} alert={alert} className={className}>
       <div className="relative">
         <select
           {...props}

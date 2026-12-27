@@ -88,6 +88,8 @@
 
   /* Shadow (floating elements only) */
   --shadow-float: 0 4px 12px rgba(14, 22, 38, 0.14);
+  /* The Applications panels only (DESIGN.md 5.3), no border. */
+  --shadow-panel: 0 1px 2px rgba(14, 22, 38, 0.06), 0 6px 20px rgba(14, 22, 38, 0.07);
 
   /* Font */
   --font-sans: var(--font-plex), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -121,6 +123,9 @@
   --text-caption-bold: 14px;
   --text-caption-bold--line-height: 20px;
   --text-caption-bold--font-weight: 600;
+  --text-next-interview: 20px;
+  --text-next-interview--line-height: 28px;
+  --text-next-interview--font-weight: 600;
   --text-stamp-label: 14px;
   --text-stamp-label--line-height: 18px;
   --text-stamp-label--font-weight: 500;

@@ -261,3 +261,8 @@ describe.each([
     }
   });
 });
+
+it("the show/hide button takes the 4px inner radius, not the control radius", () => {
+  render(<PasswordField label="Password" />);
+  expect(screen.getByRole("button", { name: "Show password" }).className).toContain("rounded-inner");
+});

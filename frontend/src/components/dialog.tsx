@@ -22,9 +22,15 @@ export function Dialog({
   busy = false,
   focusTitle = false,
   headingRef,
+  sheet = false,
+  headerAction,
   children,
 }: {
   open: boolean;
+  // DESIGN.md 6.15 and 6.20: a bottom sheet at every width (at most 560 wide, 85% high, padding 16 16 24),
+  // not the centered dialog from 768. `headerAction` sits at the right of the title (Clear all).
+  sheet?: boolean;
+  headerAction?: ReactNode;
   // Initial focus on the title: for a long body, so it opens at the top instead of on the last button.
   focusTitle?: boolean;
   onClose: () => void;
@@ -40,6 +46,11 @@ export function Dialog({
   const trigger = useRef<HTMLElement | null>(null);
   const wantOpen = useRef(open);
   const id = useId();
+  const heading = (
+    <h2 ref={headingRef} id={`${id}-title`} tabIndex={-1} data-autofocus={focusTitle || undefined} className="text-section-title outline-none">
+      {title}
+    </h2>
+  );
 
   useEffect(() => {
     wantOpen.current = open;
@@ -74,12 +85,21 @@ export function Dialog({
         if (busy) el.showModal();
         else onClose();
       }}
-      className="m-0 mt-auto max-h-[calc(100%-2rem)] w-full max-w-none overflow-y-auto rounded-t-sheet bg-surface-card px-5 pt-6 pb-[calc(2rem+env(safe-area-inset-bottom))] text-text-primary shadow-float backdrop:bg-overlay md:m-auto md:max-w-[440px] md:rounded-sheet md:pb-8"
+      className={`m-0 mt-auto w-full overflow-y-auto rounded-t-sheet bg-surface-card text-text-primary shadow-float backdrop:bg-overlay ${
+        sheet
+          ? "mx-auto max-h-[85%] max-w-[560px] px-4 pt-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))]"
+          : "max-h-[calc(100%-2rem)] max-w-none px-5 pt-6 pb-[calc(2rem+env(safe-area-inset-bottom))] md:m-auto md:max-w-[440px] md:rounded-sheet md:pb-8"
+      }`}
     >
       {badge}
-      <h2 ref={headingRef} id={`${id}-title`} tabIndex={-1} data-autofocus={focusTitle || undefined} className="text-section-title outline-none">
-        {title}
-      </h2>
+      {headerAction ? (
+        <div className="flex min-h-11 items-center justify-between gap-3">
+          {heading}
+          {headerAction}
+        </div>
+      ) : (
+        heading
+      )}
       {description && (
         <p id={`${id}-desc`} className="mt-1 text-caption text-text-muted">
           {description}
@@ -207,5 +227,40 @@ export function StatusDialog({
         </div>
       </form>
     </Dialog>
+  );
+}
+
+// DESIGN.md 6.22: the docked Register panel (1024 and up). Not modal: the register beside it stays
+// usable, and a click outside does nothing. The Close button and Escape call `onClose`; Escape is
+// ignored while a dialog is open or when a filter opener already took the key (it calls preventDefault).
+// The caller drops an unsaved status change, returns focus to the row that was open, and sets the
+// width (it is one grid pane). The detail goes inside as `children`.
+export function DockedPanel({ onClose, children, className = "" }: { onClose: () => void; children: ReactNode; className?: string }) {
+  const close = useRef(onClose);
+  useEffect(() => {
+    close.current = onClose;
+  });
+  const panel = useRef<HTMLElement>(null);
+  // The first time a row is chosen focus goes to the panel's h1; choosing another row keeps the panel mounted, so it stays put.
+  useEffect(() => {
+    panel.current?.querySelector<HTMLElement>("h1")?.focus();
+  }, []);
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector("dialog[open]")) return;
+      close.current();
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
+  return (
+    <section ref={panel} aria-label="Application detail" className={`max-h-[calc(100dvh-3rem)] overflow-auto rounded-sheet bg-surface-card px-6 pt-4 pb-6 shadow-panel ${className}`}>
+      <div className="mb-2 flex justify-end">
+        <Button variant="secondary" onClick={onClose} className="h-11! px-3.5!">
+          Close
+        </Button>
+      </div>
+      {children}
+    </section>
   );
 }

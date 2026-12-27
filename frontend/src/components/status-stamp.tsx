@@ -37,11 +37,13 @@ export function stampLabel(value: Value) {
 }
 
 // DESIGN.md 6.4: flat rectangle, no dot or icon; the label always shows.
-export function StatusStamp({ value }: { value: Value }) {
+// `compact` (v3.0 rows and interview rows): 24 high, padding 0 8, label centered; `className` gives the
+// fixed width that makes a column of stamps line up (104 in the list, 80 on interview rows).
+export function StatusStamp({ value, compact = false, className = "" }: { value: Value; compact?: boolean; className?: string }) {
   const [label, cls] = stamps[value];
   return (
     <span
-      className={`inline-flex h-7 shrink-0 items-center rounded-xs border px-2.5 text-stamp-label whitespace-nowrap ${cls}`}
+      className={`inline-flex shrink-0 items-center rounded-xs border text-stamp-label whitespace-nowrap ${compact ? "h-6 justify-center px-2" : "h-7 px-2.5"} ${cls} ${className}`}
     >
       {label}
     </span>

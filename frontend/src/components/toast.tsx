@@ -122,7 +122,7 @@ function ToastView({ item, onDismiss }: { item: Item; onDismiss: Dismiss }) {
         aria-label="Dismiss notification"
         data-dismiss
         onClick={(e) => onDismiss(item.id, document.activeElement === e.currentTarget ? e.currentTarget : undefined)}
-        className="flex size-11 shrink-0 items-center justify-center rounded-sm"
+        className="flex size-11 shrink-0 items-center justify-center rounded-inner"
       >
         <Icon name="close" />
       </button>

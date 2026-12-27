@@ -184,3 +184,9 @@ it("useToast outside a provider throws", () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   expect(() => render(<Grab />)).toThrow(/ToastProvider/);
 });
+
+it("the Dismiss button takes the 4px inner radius, not the control radius", () => {
+  setup();
+  fire(() => api.success("Saved"));
+  expect(screen.getByRole("button", { name: "Dismiss notification" }).className).toContain("rounded-inner");
+});
