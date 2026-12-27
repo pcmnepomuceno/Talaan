@@ -16,14 +16,15 @@
   --breakpoint-*: initial;
   --spacing: 0.25rem;
   --breakpoint-md: 768px;
+  --breakpoint-lg: 1024px;
   --breakpoint-xl: 1280px;
 
   /* Core */
   --color-primary: light-dark(#1F3A6E, #A9C0F5);
   --color-primary-pressed: light-dark(#142A52, #C9D8FA);
   --color-primary-tint: light-dark(#E3E9F5, #1B2B4F);
-  --color-bg-page: light-dark(#F7F3EA, #0E1626);
-  --color-surface-card: light-dark(#FFFDF8, #152038);
+  --color-bg-page: light-dark(#F2F0EB, #0C1220);
+  --color-surface-card: light-dark(#FFFFFF, #151E33);
   --color-surface-subtle: light-dark(#EFE9DB, #1C2A47);
   --color-border-subtle: light-dark(#DDD5C3, #28365A);
   --color-border-input: light-dark(#857F72, #6B7EA6);
@@ -80,7 +81,8 @@
 
   /* Radius */
   --radius-xs: 2px;
-  --radius-sm: 4px;
+  --radius-inner: 4px;
+  --radius-sm: 8px;
   --radius-sheet: 12px;
   --radius-fab: 16px;
 

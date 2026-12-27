@@ -16,7 +16,7 @@ const LABELS: Record<Field, string> = {
   remarks: "Remarks",
 };
 
-const chip = "inline-flex min-h-6 items-center rounded-sm border px-2 text-caption";
+const chip = "inline-flex min-h-6 items-center rounded-xs border px-2 text-caption";
 const neutral = `${chip} border-border-subtle bg-surface-subtle text-text-secondary`;
 const warn = `${chip} border-error-border bg-error-bg text-error-text`;
 
@@ -42,7 +42,7 @@ export function PreviewList({ rows, ticked, notes, disabled, onTick, onEdit }: P
         const errors = Object.entries(r.errors) as [Field, string][];
         const fix = errors.length > 0 || (notes[i]?.length ?? 0) > 0;
         return (
-          <li key={i} className="flex flex-col gap-3 rounded-sm border border-border-subtle bg-surface-card p-4">
+          <li key={i} className="flex flex-col gap-3 rounded-sheet border border-border-subtle bg-surface-card p-4">
             <div className="flex items-start gap-3">
               <label className="-m-3 flex size-11 shrink-0 cursor-pointer items-center justify-center">
                 <input

@@ -19,7 +19,7 @@ import { TokensSection } from "./tokens-section";
 const FEEDBACK_URL = "https://forms.gle/3hZLT139qzu4rYpw9";
 const STORE_URL = "https://chromewebstore.google.com/detail/talaan/icpdblljdbhfckncojpohbnfdkblgill";
 
-const sheet = "overflow-hidden rounded-sm border border-border-subtle bg-surface-card divide-y divide-border-subtle";
+const sheet = "overflow-hidden rounded-sheet border border-border-subtle bg-surface-card divide-y divide-border-subtle";
 
 export function AccountScreen() {
   const router = useRouter();

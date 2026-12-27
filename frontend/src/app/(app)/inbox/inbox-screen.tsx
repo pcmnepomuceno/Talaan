@@ -302,7 +302,7 @@ function SuggestionCard({
     <article
       aria-labelledby={titleId(s.id)}
       aria-busy={busy || undefined}
-      className="flex flex-col gap-2 rounded-sm border border-border-subtle bg-surface-card p-4 [overflow-wrap:anywhere]"
+      className="flex flex-col gap-2 rounded-sheet border border-border-subtle bg-surface-card p-4 [overflow-wrap:anywhere]"
     >
       <h2 id={titleId(s.id)} tabIndex={-1} className="outline-none">
         <span className="block text-row-title text-text-primary">{s.job_title}</span>

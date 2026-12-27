@@ -113,7 +113,7 @@ export function ApplicationDetail() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="rounded-sm border border-border-subtle bg-surface-card p-4">
+      <div className="rounded-sheet border border-border-subtle bg-surface-card p-4">
         <h2 className="text-section-title text-text-primary [overflow-wrap:anywhere]">{a.job_name}</h2>
         <p className="mt-1 text-body text-text-secondary [overflow-wrap:anywhere]">{a.company}</p>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle pt-3">
@@ -134,7 +134,7 @@ export function ApplicationDetail() {
           <h3 id="d-notes" className={heading}>
             Notes
           </h3>
-          <p className="whitespace-pre-line rounded-sm border border-border-subtle bg-surface-card p-4 text-body text-text-primary [overflow-wrap:anywhere]">
+          <p className="whitespace-pre-line rounded-sheet border border-border-subtle bg-surface-card p-4 text-body text-text-primary [overflow-wrap:anywhere]">
             {a.remarks}
           </p>
         </section>

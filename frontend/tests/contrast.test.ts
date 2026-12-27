@@ -49,6 +49,8 @@ const pairs: [string, string, number][] = [
   ["success-text", "success-bg", 4.5],
   ...statuses.map((s): [string, string, number] => [`status-${s}-text`, `status-${s}-bg`, 4.5]),
   ["border-input", "surface-card", 3],
+  // v3.0: inputs also sit directly on the page.
+  ["border-input", "bg-page", 3],
   ["focus-ring", "bg-page", 3],
   ["focus-ring", "surface-card", 3],
   // Logo margin line: icons need 3:1 (DESIGN.md, WCAG 1.4.11).
@@ -83,4 +85,20 @@ describe("tokens.css contrast", () => {
       });
     }
   }
+});
+
+// DESIGN.md v3.0 (3.1, 5.2, 7): the page and card colors, the radius scale and the 1024 breakpoint.
+describe("tokens.css v3.0 values", () => {
+  it("page and card colors", () => {
+    expect(tokens["bg-page"]).toEqual({ light: "#F2F0EB", dark: "#0C1220" });
+    expect(tokens["surface-card"]).toEqual({ light: "#FFFFFF", dark: "#151E33" });
+  });
+  it("radius scale", () => {
+    const radius = (n: string) => css.match(new RegExp(`--radius-${n}:\\s*(\\d+)px`))?.[1];
+    expect(["xs", "inner", "sm", "sheet", "fab"].map(radius)).toEqual(["2", "4", "8", "12", "16"]);
+  });
+  it("breakpoints", () => {
+    const bp = (n: string) => css.match(new RegExp(`--breakpoint-${n}:\\s*(\\d+)px`))?.[1];
+    expect(["md", "lg", "xl"].map(bp)).toEqual(["768", "1024", "1280"]);
+  });
 });

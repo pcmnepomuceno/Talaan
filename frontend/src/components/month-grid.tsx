@@ -95,7 +95,7 @@ export function MonthGrid({
       role="grid"
       aria-labelledby={labelledBy}
       aria-busy={busy || undefined}
-      className="overflow-hidden rounded-sm border border-border-subtle bg-surface-card"
+      className="overflow-hidden rounded-sheet border border-border-subtle bg-surface-card"
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
           pending.current = null;

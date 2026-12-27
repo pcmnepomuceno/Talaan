@@ -7,7 +7,7 @@ import { StatusStamp } from "./status-stamp";
 
 // DESIGN.md 6.5: one bordered sheet, rows split by 1px rules. `overflow-hidden` clips the selected
 // tint to the rounded corners, so row focus rings are drawn inset.
-const sheet = "overflow-hidden rounded-sm border border-border-subtle bg-surface-card";
+const sheet = "overflow-hidden rounded-sheet border border-border-subtle bg-surface-card";
 const rules = "divide-y divide-border-subtle";
 const wrap = "[overflow-wrap:anywhere]";
 
@@ -209,9 +209,9 @@ export function LedgerSkeleton({ rows = 3, label = "Loading applications", silen
       <ul aria-hidden className={`${sheet} ${rules}`}>
         {Array.from({ length: rows }, (_, n) => (
           <li key={n} className="flex animate-ledger-pulse flex-col gap-3 p-4 motion-reduce:animate-none">
-            <span className="h-5 w-2/3 rounded-sm bg-border-subtle" />
-            <span className="h-4 w-1/2 rounded-sm bg-border-subtle" />
-            <span className="h-4 w-3/4 rounded-sm bg-border-subtle" />
+            <span className="h-5 w-2/3 rounded-xs bg-border-subtle" />
+            <span className="h-4 w-1/2 rounded-xs bg-border-subtle" />
+            <span className="h-4 w-3/4 rounded-xs bg-border-subtle" />
           </li>
         ))}
       </ul>
