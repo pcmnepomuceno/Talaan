@@ -202,8 +202,8 @@ withEnv(async ({ base, createInvite }) => {
     await page.goto(`${base}/interviews?view=month&month=${M}&day=${M}-03`);
     await ready();
     await cell(`${M}-01`).focus();
-    await page.keyboard.press("ArrowLeft");
-    await page.keyboard.press("ArrowLeft");
+    // the grid is Sunday first and shows the previous month's tail, so it takes getUTCDay() + 1 presses to leave it
+    for (let i = 0; i <= new Date(`${M}-01T00:00:00Z`).getUTCDay(); i++) await page.keyboard.press("ArrowLeft");
     await monthIs(heading(addMonth(M, -1)));
     check("ArrowLeft past the first cell goes to the previous month with focus on a day", (await active()).startsWith(addMonth(M, -1)), await active());
 
