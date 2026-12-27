@@ -74,6 +74,7 @@ Session summary and the stage 4 plan: `docs/design/handoff-2026-12-26.md`.
 - After approval the mockup was fixed to match: clicking another row kept the unsaved change, and now drops it.
 
 ## Not done yet
+- Stage 5 code change: the active navigation highlight is still a pill in the code; it becomes 8px radius (DESIGN.md 6.7, 5.2).
 - Follow-up view: it hides the filter controls and chips (checked at 1440, 1024 and 390), but shows no note, and the other status counts stay filtered with nothing to say why (for example "All 3" of 10). Decide before building: add a short note such as "Filters don't apply to Follow-up" while filters are set, or show unfiltered counts there.
 - Stage 4: update `docs/DESIGN.md` (list filtering, search, surfaces and radius, progress line, inline status change, symbol Edit and Delete, phone top and thumb bars), then a component preview page for the user to check.
 - Decide where the Cards/Register choice lives: the mockup has it in the header; Account was discussed earlier.
