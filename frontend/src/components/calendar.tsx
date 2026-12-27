@@ -15,7 +15,8 @@ import { useToast } from "./toast";
 // cannot be read.
 const REVOKE_MS = 1000;
 
-export function AddToCalendar({ interview, disabled = false }: { interview: AgendaInterview; disabled?: boolean }) {
+// `button` (the next-interview box, 6.19): a small Primary button instead of the text action.
+export function AddToCalendar({ interview, disabled = false, button = false }: { interview: AgendaInterview; disabled?: boolean; button?: boolean }) {
   const toast = useToast();
   const when = formatDateTimePHT(interview.scheduled_at);
   if (!when) return null;
@@ -34,8 +35,15 @@ export function AddToCalendar({ interview, disabled = false }: { interview: Agen
     toast.success("Calendar file created.");
   }
 
+  const name = `Add to calendar, ${interview.company}, ${when}`;
+  if (button)
+    return (
+      <Button aria-label={name} aria-disabled={disabled || undefined} onClick={() => !disabled && download()} className="h-11! px-3.5! text-caption-bold!">
+        Add to calendar
+      </Button>
+    );
   return (
-    <TextAction onClick={download} disabled={disabled} aria-label={`Add to calendar, ${interview.company}, ${when}`}>
+    <TextAction onClick={download} disabled={disabled} aria-label={name}>
       Add to calendar
     </TextAction>
   );

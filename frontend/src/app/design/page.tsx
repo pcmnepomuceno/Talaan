@@ -3,7 +3,7 @@ import { Logo, Wordmark } from "@/components/logo";
 import { OUTCOMES, STATUSES, StatusStamp } from "@/components/status-stamp";
 import { ToastProvider } from "@/components/toast";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { Gallery } from "./gallery";
+import { ApplicationsGallery, Gallery } from "./gallery";
 
 export const metadata: Metadata = { title: "Design system", robots: { index: false, follow: false } };
 
@@ -111,6 +111,25 @@ export default function DesignPage() {
             >
               <h3 className="mb-4 text-section-title">{t === "light" ? "Light" : "Dark"}</h3>
               <Gallery />
+            </section>
+          ))}
+        </div>
+      </section>
+
+      <section className="flex flex-col gap-4">
+        <h2 className="text-section-title">Applications components (v3.0)</h2>
+        <p className="text-caption text-text-muted">
+          The stage rail and sheet, filters, header, rows, register, docked panel, status control, detail parts and thumb bar of DESIGN.md 6.15 to 6.23. They are not on the live screens yet.
+        </p>
+        <div className="flex flex-col gap-4">
+          {(["light", "dark"] as const).map((t) => (
+            <section
+              key={t}
+              data-theme={t}
+              className="min-w-0 rounded-sm border border-border-subtle bg-bg-page p-4 text-text-primary"
+            >
+              <h3 className="mb-4 text-section-title">{t === "light" ? "Light" : "Dark"}</h3>
+              <ApplicationsGallery />
             </section>
           ))}
         </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Banner } from "@/components/banner";
 import { DeleteConfirm } from "@/components/dialog";
 import { EmptyState } from "@/components/empty-state";
@@ -9,13 +9,27 @@ import { useToast } from "@/components/toast";
 import { monthOf } from "@/lib/calendar";
 import { sortInterviewsByDate } from "@/lib/interviews";
 import {
+  type AgendaInterview,
   type Application,
+  DEFAULT_SORT,
   INTERVIEW_MODES,
   type Interview,
   type InterviewMode,
+  type ListRow,
+  type ListSort,
+  type Status,
   WORK_MODES,
   type WorkMode,
 } from "@/lib/types";
+import { CardList, RegisterTable } from "@/components/application-views";
+import { CalendarGuide } from "@/components/calendar";
+import { DetailHeader, type DetailTab, DetailTabs, FactTiles, InterviewsSection, NextInterviewBox } from "@/components/detail-parts";
+import { DockedPanel, Dialog } from "@/components/dialog";
+import { type Filters, FilterChips, ListFilters, NO_FILTERS } from "@/components/list-filters";
+import { ListHeader, SortSelect, ViewToggle, type View } from "@/components/list-header";
+import { type Counts, type Stage, StageRail, StageSheet, stageLabel } from "@/components/stage-list";
+import { StatusControl } from "@/components/status-control";
+import { ThumbBar } from "@/components/thumb-bar";
 import { Button } from "@/components/button";
 import { PasswordField, Select, Textarea, TextField } from "@/components/fields";
 import { type Filter, StatusFilter } from "@/components/status-filter";
@@ -290,6 +304,297 @@ export function Gallery() {
         <Banner title="Could not create the account">
           We could not create the account. Check the invite code and email, then try again.
         </Banner>
+      </Block>
+    </div>
+  );
+}
+
+// ---- Applications components (DESIGN.md 6.15 to 6.23), shown wide and stacked: the rail, register and docked
+// panel need more room than the two-column gallery above gives them. Fictional data (section 9).
+const TODAY = "2026-10-28";
+const NOW = Date.parse("2026-10-28T09:00:00+08:00"); // so the Nov 2 interview is still ahead
+const row = (id: number, job_name: string, company: string, status: Status, mode: WorkMode | null, salary: number | null, date: string | null, follow_up?: ListRow["follow_up"]): ListRow => ({
+  ...base,
+  id,
+  job_name,
+  company,
+  status,
+  mode_of_work: mode,
+  salary,
+  date_applied: date,
+  contact_website: null,
+  follow_up,
+});
+const rows: ListRow[] = [
+  row(3, "Data Analyst", "Bayanihan Digital", "applied", "remote", 60000, "2026-10-24"),
+  row(1, "Senior Frontend Engineer", "Pinagsama Tech", "interviewing", "hybrid", 85000, "2026-10-14"),
+  row(4, "Backend Engineer", "Kape Digital", "screening", "hybrid", 78000, "2026-10-12"),
+  row(5, "QA Analyst", "Haraya Solutions", "applied", null, null, "2026-10-09", { idle_days: 19, last_activity: "applied" }),
+  row(6, "Full Stack Developer", "Mayon Software Labs", "applied", "on_site", 65000, "2026-10-06", { idle_days: 22, last_activity: "applied" }),
+  row(2, "Product Designer", "Bayanihan Digital", "offered", "remote", 95000, "2026-09-28"),
+  row(8, "Mobile Developer", "Kape Digital", "rejected", "remote", 70000, "2026-09-15"),
+  row(7, "UI/UX Researcher", "Kalayaan Logistics", "saved", "remote", 50000, null),
+];
+const followUps = rows.filter((r) => r.follow_up);
+const counts: Counts = { all: 8, saved: 1, applied: 3, screening: 1, interviewing: 1, offered: 1, follow_up: 2, accepted: 0, rejected: 1, withdrawn: 0, ghosted: 0 };
+const SET: Filters = { from: "2026-09-01", to: "2026-10-28", modes: ["remote", "hybrid"], interview: true };
+const nextIv: AgendaInterview = { id: 4, job_application_id: 1, interviewer: "Mark Rivera", scheduled_at: "2026-11-02T14:00:00+08:00", mode: "online", outcome: "pending", remarks: "Technical round.", created_at: "", updated_at: "", company: "Pinagsama Tech", job_name: "Senior Frontend Engineer" };
+const pastIvs: AgendaInterview[] = [
+  { ...nextIv, id: 3, scheduled_at: "2026-10-20T10:00:00+08:00", interviewer: "Ana Santos", outcome: "good", remarks: "Portfolio walkthrough." },
+  { ...nextIv, id: 2, scheduled_at: "2026-10-18T09:00:00+08:00", mode: "async", interviewer: "Ana Santos", outcome: "pending", remarks: "Take-home exercise." },
+  { ...nextIv, id: 1, scheduled_at: "2026-10-16T15:00:00+08:00", interviewer: "Jo Cruz", outcome: "bad", remarks: null },
+];
+
+function Specimen({ title, className = "", children }: { title: string; className?: string; children: React.ReactNode }) {
+  return (
+    <div className={`flex min-w-0 flex-col gap-2 ${className}`}>
+      <h5 className="text-caption text-text-muted">{title}</h5>
+      {children}
+    </div>
+  );
+}
+
+// A status control that really "saves" after a moment (or fails, for the error state), so the toast and focus show.
+function SavingControl({ initial, fail = false }: { initial: Status; fail?: boolean }) {
+  const [value, setValue] = useState<Status>(initial);
+  const toast = useToast();
+  return (
+    <StatusControl
+      value={value}
+      onSave={async (s) => {
+        await new Promise((r) => setTimeout(r, 600));
+        if (fail) {
+          toast.error("Couldn't update the status.");
+          throw new Error("demo");
+        }
+        setValue(s);
+        toast.success("Status updated.");
+      }}
+    />
+  );
+}
+
+function DetailBody({ a, next = true }: { a: Application; next?: boolean }) {
+  const toast = useToast();
+  const soon = () => toast.success("Not wired in the gallery.");
+  return (
+    <div className="flex flex-col gap-3.5">
+      <DetailHeader application={a} editHref="/design" onDelete={soon} />
+      <StatusControl key={a.id} value={a.status} onSave={async () => {}} />
+      {next && <NextInterviewBox interview={nextIv} when="In 5 days" onEdit={soon} onDelete={soon} />}
+      <FactTiles application={a} />
+      <InterviewsSection rows={next ? pastIvs : []} empty={next ? "No past interviews." : "No interviews yet."} onAdd={soon} onEdit={soon} onDelete={soon} now={NOW} />
+    </div>
+  );
+}
+
+export function ApplicationsGallery() {
+  const [stage, setStage] = useState<Stage>("applied");
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const [search, setSearch] = useState("");
+  const [sort, setSort] = useState<ListSort>(DEFAULT_SORT);
+  const [view, setView] = useState<View>("cards");
+  const [sheet, setSheet] = useState(false);
+  const [pick, setPick] = useState<number | null>(1);
+  const [dock, setDock] = useState<number | null>(null);
+  const [tab, setTab] = useState<DetailTab>("overview");
+  const [phone, setPhone] = useState(false);
+  const toast = useToast();
+  const soon = () => toast.success("Not wired in the gallery.");
+  const clearAll = () => {
+    setStage("all");
+    setSearch("");
+    setFilters(NO_FILTERS);
+  };
+  const dockRow = rows.find((r) => r.id === dock);
+  const dockDemo = useRef<HTMLDivElement>(null);
+  const closeDock = () => {
+    dockDemo.current?.querySelector<HTMLElement>(`[data-application-id="${dock}"]`)?.focus();
+    setDock(null);
+  };
+  const chips = (
+    <FilterChips
+      stage={stage}
+      search={search}
+      filters={filters}
+      onRemove={(k) => (k === "stage" ? setStage("all") : k === "search" ? setSearch("") : setFilters({ ...filters, ...(k === "date" ? { from: "", to: "" } : k === "mode" ? { modes: [] } : { interview: false }) }))}
+      onClearAll={clearAll}
+    />
+  );
+  return (
+    <div className="flex flex-col gap-8">
+      <Block title="Stage rail (1024 and up): default, Closed stage chosen, counts loading">
+        <div className="flex flex-wrap items-start gap-4">
+          <Specimen title="Interactive, with filters and chips" className="w-[200px]">
+            <StageRail value={stage} counts={counts} onChange={setStage} onAdd={soon}>
+              <ListFilters value={filters} onChange={setFilters} followUp={stage === "follow_up"} />
+              <div className="mt-2">{chips}</div>
+            </StageRail>
+          </Specimen>
+          <Specimen title="Rejected: Closed opens by itself" className="w-[200px]">
+            <StageRail value="rejected" counts={counts} onChange={() => {}} onAdd={soon} />
+          </Specimen>
+          <Specimen title="Loading: no counts yet" className="w-[200px]">
+            <StageRail value="all" counts={{}} onChange={() => {}} onAdd={soon} />
+          </Specimen>
+        </div>
+      </Block>
+
+      <Block title="Stage sheet (phones): opens as a bottom sheet, 'Show' has focus">
+        <div className="flex flex-wrap gap-3">
+          <Button variant="secondary" onClick={() => setSheet(true)}>
+            {stageLabel(stage)}: open the stage sheet
+          </Button>
+        </div>
+        <StageSheet open={sheet} onClose={() => setSheet(false)} value={stage} counts={counts} onChange={setStage} shown={counts[stage] ?? 0} canClear={stage !== "all" || !!search || JSON.stringify(filters) !== JSON.stringify(NO_FILTERS)} onClearAll={clearAll}>
+          <ListFilters sheet value={filters} onChange={setFilters} followUp={stage === "follow_up"} />
+          <div className="mt-3 flex flex-col gap-3">
+            <SortSelect value={sort} onChange={setSort} />
+            <ViewToggle value={view} onChange={setView} />
+          </div>
+        </StageSheet>
+      </Block>
+
+      <Block title="Filters, chips, Clear all and the Follow-up note">
+        <div className="grid gap-4 md:grid-cols-2">
+          <Specimen title="Filters set, Work mode opener open">
+            <ListFilters defaultOpen="mode" value={SET} onChange={() => {}} />
+          </Specimen>
+          <Specimen title="Chips for every setting, then Clear all">
+            <FilterChips stage="applied" search="kape" filters={SET} onRemove={() => {}} onClearAll={() => {}} />
+          </Specimen>
+          <Specimen title="Follow-up view with a filter set: the note replaces the controls">
+            <ListFilters followUp value={SET} onChange={() => {}} />
+          </Specimen>
+          <Specimen title="Empty: no match">
+            <div className="rounded-sheet bg-surface-card shadow-panel">
+              <EmptyState title="No applications match these filters." message="Try other filters, or clear them." action={<Button variant="secondary">Clear all</Button>} />
+            </div>
+          </Specimen>
+        </div>
+      </Block>
+
+      <Block title="Header (1024 and up): search, 8-choice sort, Cards and Register">
+        <div className="flex flex-col gap-4">
+          <ListHeader search={search} onSearch={setSearch} sort={sort} onSort={setSort} view={view} onView={setView} />
+          <Specimen title="Follow-up view: no sort">
+            <ListHeader search="" onSearch={() => {}} sort={DEFAULT_SORT} onSort={() => {}} view="cards" onView={() => {}} followUp />
+          </Specimen>
+        </div>
+      </Block>
+
+      <Block title="Cards: month headings with undated last, no headings with another sort, Follow-up, loading, empty, error">
+        <div className="grid gap-4 md:grid-cols-3">
+          <Specimen title="Newest applied (select a row)">
+            <CardList rows={rows} sort={{ sort: "date_applied", order: "desc" }} today={TODAY} selectedId={pick} onSelect={(r) => setPick(r.id)} />
+          </Specimen>
+          <Specimen title="Company A to Z: no headings">
+            <CardList rows={[...rows].sort((x, y) => x.company.localeCompare(y.company))} sort={{ sort: "company", order: "asc" }} today={TODAY} onSelect={() => {}} />
+          </Specimen>
+          <Specimen title="Follow-up: count line and idle text">
+            <CardList rows={followUps} sort={null} today={TODAY} followUpTotal={2} onSelect={() => {}} />
+          </Specimen>
+          <Specimen title="Loading">
+            <LedgerSkeleton rows={3} />
+          </Specimen>
+          <Specimen title="Empty">
+            <div className="rounded-sheet bg-surface-card shadow-panel">
+              <EmptyState title="No applications yet." message="Add the first job you applied to." action={<Button>Add application</Button>} />
+            </div>
+          </Specimen>
+          <Specimen title="Error">
+            <Banner title="Couldn't load applications.">
+              <Button variant="secondary" className="mt-2">
+                Retry
+              </Button>
+            </Banner>
+          </Specimen>
+        </div>
+      </Block>
+
+      <Block title="Register: own table from 1024, two columns under it; Follow-up">
+        <RegisterTable rows={rows} sort={{ sort: "date_applied", order: "desc" }} selectedId={pick} onSelect={(r) => setPick(r.id)} />
+        <Specimen title="Follow-up: the idle text replaces the date">
+          <RegisterTable rows={followUps} sort={null} onSelect={() => {}} />
+        </Specimen>
+      </Block>
+
+      <Block title="Docked Register panel (1024 and up): pick a row, Close or Escape closes it, focus returns to the row">
+        <p className="text-caption text-text-muted lg:hidden">Desktop only: shown from 1024px. Phones open the bottom sheet below.</p>
+        <div ref={dockDemo} className={`hidden items-start gap-3 lg:grid ${dock === null ? "grid-cols-1" : "grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px]"}`}>
+          <RegisterTable rows={rows} sort={{ sort: "date_applied", order: "desc" }} selectedId={dock} onSelect={(r) => setDock(r.id)} docked={dock !== null} />
+          {dockRow && (
+            <DockedPanel onClose={closeDock} className="sticky top-6">
+              <DetailBody a={dockRow} />
+            </DockedPanel>
+          )}
+        </div>
+      </Block>
+
+      <Block title="Status control: default, closed, Accepted keeps Back, saving, error, disabled">
+        <div className="grid gap-6 md:grid-cols-2">
+          <Specimen title="Applied: change it, then Save (waits, then 'Status updated.')">
+            <SavingControl initial="applied" />
+          </Specimen>
+          <Specimen title="Save fails: the choice stays, error toast">
+            <SavingControl initial="screening" fail />
+          </Specimen>
+          <Specimen title="Saved: no Back arrow">
+            <StatusControl value="saved" onSave={async () => {}} />
+          </Specimen>
+          <Specimen title="Accepted: no Forward arrow, Back stays">
+            <StatusControl value="accepted" onSave={async () => {}} />
+          </Specimen>
+          <Specimen title="Rejected: one solid line, both arrows off">
+            <StatusControl value="rejected" onSave={async () => {}} />
+          </Specimen>
+          <Specimen title="Ghosted">
+            <StatusControl value="ghosted" onSave={async () => {}} />
+          </Specimen>
+          <Specimen title="Disabled (detail still loading)">
+            <StatusControl value="offered" onSave={async () => {}} disabled />
+          </Specimen>
+        </div>
+      </Block>
+
+      <Block title="Detail: desktop panel, then the phone sheet with tabs">
+        <div className="grid items-start gap-4 md:grid-cols-2">
+          <Specimen title="Panel: next interview, tiles, past interviews">
+            <div className="rounded-sheet bg-surface-card p-4 shadow-panel">
+              <DetailBody a={rows[1]} />
+            </div>
+          </Specimen>
+          <Specimen title="No interview ahead, no salary or work mode, no interviews">
+            <div className="rounded-sheet bg-surface-card p-4 shadow-panel">
+              <DetailBody a={{ ...rows[7], salary: null, mode_of_work: null, date_applied: null }} next={false} />
+            </div>
+          </Specimen>
+        </div>
+        <div className="flex flex-wrap gap-3">
+          <Button variant="secondary" onClick={() => setPhone(true)}>
+            Open the phone detail sheet
+          </Button>
+        </div>
+        <Dialog sheet open={phone} onClose={() => setPhone(false)} title="Senior Frontend Engineer" description="Pinagsama Tech" focusTitle>
+          <div className="mt-3 flex flex-col gap-3">
+            <StatusControl key="sheet" value="interviewing" onSave={async () => {}} />
+            <DetailTabs value={tab} onChange={setTab} />
+            {tab === "overview" && <FactTiles application={rows[1]} />}
+            {tab === "interviews" && <InterviewsSection rows={[nextIv, ...pastIvs]} empty="No interviews yet." onAdd={soon} onEdit={soon} onDelete={soon} now={NOW} guide={<CalendarGuide />} />}
+            {tab === "notes" && <p className="text-body">Referral from a former teammate. Ask about the on-call setup.</p>}
+            <Button variant="secondary" className="w-full" onClick={() => setPhone(false)}>
+              Close
+            </Button>
+          </div>
+        </Dialog>
+      </Block>
+
+      <Block title="Thumb bar (phones): default, filters set, Follow-up">
+        <div className="flex max-w-[420px] flex-col gap-4">
+          <ThumbBar fixed={false} stage="All" search="" onSearch={() => {}} onStage={soon} onAdd={soon} />
+          <ThumbBar fixed={false} stage="Interviewing" filterCount={2} search="kape" onSearch={() => {}} onStage={soon} onAdd={soon} />
+          <ThumbBar fixed={false} stage="Follow-up" search="" onSearch={() => {}} onStage={soon} onAdd={soon} />
+        </div>
       </Block>
     </div>
   );
