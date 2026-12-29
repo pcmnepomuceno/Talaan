@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useEffect } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { Dialog } from "../../src/components/dialog";
 import { ToastProvider, useToast } from "../../src/components/toast";
 
 type Api = ReturnType<typeof useToast>;
@@ -183,4 +184,140 @@ it("a toast fired after the caller unmounted still shows", () => {
 it("useToast outside a provider throws", () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   expect(() => render(<Grab />)).toThrow(/ToastProvider/);
+});
+
+// A modal dialog makes everything outside it inert, so a toast raised while one is open is shown inside it.
+function withDialogs(a: boolean, b = false) {
+  return (
+    <ToastProvider>
+      <Grab />
+      <Dialog open={a} onClose={() => {}} title="First">
+        <p>one</p>
+      </Dialog>
+      <Dialog open={b} onClose={() => {}} title="Second">
+        <p>two</p>
+      </Dialog>
+    </ToastProvider>
+  );
+}
+const dialogs = () => [...document.querySelectorAll("dialog")];
+const alertIn = (el: ParentNode) => el.querySelector('[role="alert"]');
+const pageAlert = () => [...document.querySelectorAll('[role="alert"]')].find((a) => !a.closest("dialog"));
+
+it("an error raised with a dialog open lands in that dialog's existing alert region", () => {
+  const { rerender } = render(withDialogs(false));
+  rerender(withDialogs(true));
+  const region = alertIn(dialogs()[0]);
+  expect(region).not.toBeNull(); // there before any message: a region added with its content is often not announced
+  fire(() => api.error("Could not save"));
+  expect(alertIn(dialogs()[0])).toBe(region);
+  expect(region?.textContent).toContain("Could not save");
+  expect(pageAlert()?.textContent).not.toContain("Could not save");
+  expect(alertIn(dialogs()[0])?.querySelector("button")?.getAttribute("aria-label")).toBe("Dismiss notification");
+});
+
+it("a success raised with a dialog open lands in its status region", () => {
+  const { rerender } = render(withDialogs(false));
+  rerender(withDialogs(true));
+  fire(() => api.success("Saved"));
+  expect(dialogs()[0].querySelector('[role="status"]')?.textContent).toContain("Saved");
+});
+
+it("the toast returns to the page when the dialog closes", () => {
+  const { rerender } = render(withDialogs(false));
+  rerender(withDialogs(true));
+  fire(() => api.error("Could not save"));
+  rerender(withDialogs(false));
+  expect(pageAlert()?.textContent).toContain("Could not save");
+  expect(alertIn(dialogs()[0])).toBeNull();
+});
+
+it("the toast returns to the page when the dialog unmounts while open", () => {
+  function App({ show }: { show: boolean }) {
+    return (
+      <ToastProvider>
+        <Grab />
+        {show && (
+          <Dialog open onClose={() => {}} title="Gone">
+            <p>x</p>
+          </Dialog>
+        )}
+      </ToastProvider>
+    );
+  }
+  const { rerender } = render(<App show />);
+  fire(() => api.error("Could not revoke"));
+  expect(alertIn(dialogs()[0])?.textContent).toContain("Could not revoke");
+  rerender(<App show={false} />);
+  expect(pageAlert()?.textContent).toContain("Could not revoke");
+});
+
+it("with two dialogs open the newest gets the toast, and the older one when it closes", () => {
+  const { rerender } = render(withDialogs(false));
+  rerender(withDialogs(true));
+  rerender(withDialogs(true, true));
+  fire(() => api.error("Could not save"));
+  expect(alertIn(dialogs()[1])?.textContent).toContain("Could not save");
+  expect(alertIn(dialogs()[0])?.textContent ?? "").not.toContain("Could not save");
+  rerender(withDialogs(true, false));
+  expect(alertIn(dialogs()[0])?.textContent).toContain("Could not save");
+});
+
+it("a dialog toast dismisses by keyboard and focus goes back into the dialog", async () => {
+  vi.useRealTimers();
+  const user = userEvent.setup();
+  render(
+    <ToastProvider>
+      <Grab />
+      <Dialog open onClose={() => {}} title="Keep">
+        <button>Cancel</button>
+      </Dialog>
+    </ToastProvider>,
+  );
+  const cancel = screen.getByRole("button", { name: "Cancel" });
+  cancel.focus();
+  fire(() => api.error("Could not save"));
+  await user.tab();
+  expect(document.activeElement?.getAttribute("aria-label")).toBe("Dismiss notification");
+  await user.keyboard("{Enter}");
+  expect(screen.queryByText("Could not save")).toBeNull();
+  expect(document.activeElement).toBe(cancel);
+});
+
+// After a failed delete the focused button is disabled, so focus is on <body> when the toast is dismissed.
+it("dismissing a dialog toast with focus on <body> puts focus on the dialog's heading", async () => {
+  vi.useRealTimers();
+  const user = userEvent.setup();
+  render(
+    <ToastProvider>
+      <Grab />
+      <Dialog open onClose={() => {}} title="Delete this?">
+        <button>Cancel</button>
+      </Dialog>
+    </ToastProvider>,
+  );
+  (document.activeElement as HTMLElement | null)?.blur();
+  fire(() => api.error("Could not delete"));
+  await user.click(screen.getByRole("button", { name: "Dismiss notification" }));
+  expect(screen.queryByText("Could not delete")).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Delete this?" }));
+});
+
+it("a page toast dismissed with focus on <body> leaves focus alone", async () => {
+  vi.useRealTimers();
+  const user = userEvent.setup();
+  setup();
+  fire(() => api.error("Could not save"));
+  await user.click(screen.getByRole("button", { name: "Dismiss notification" }));
+  expect(document.activeElement).toBe(document.body);
+});
+
+it("Dialog works without a ToastProvider", () => {
+  render(
+    <Dialog open onClose={() => {}} title="Plain">
+      <p>body</p>
+    </Dialog>,
+  );
+  expect(screen.getByText("Plain")).toBeTruthy();
+  expect(document.querySelector('[role="alert"]')).toBeNull();
 });
