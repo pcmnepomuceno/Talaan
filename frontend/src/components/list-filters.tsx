@@ -132,7 +132,9 @@ function DateInput({ label, value, onChange }: { label: string; value: string; o
 type Opener = "date" | "mode";
 
 // On the rail Date applied and Work mode open inline under their button, one at a time: Escape closes
-// the open one and returns focus to its button, a click anywhere else closes it without moving focus.
+// the open one and returns focus to its button, a click anywhere else closes it without moving focus. It closes on
+// the click, not the pointer going down: closing earlier moves the chips below before the button is released,
+// and the browser then fires no click on them.
 // In the stage sheet (`sheet`) both are always open under their own headings, then the toggle.
 // In the Follow-up view (`followUp`) the controls are hidden and the note takes their place.
 export function ListFilters({
@@ -154,35 +156,50 @@ export function ListFilters({
   const root = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState<Opener | null>(defaultOpen);
   const openers = useRef<Record<Opener, HTMLButtonElement | null>>({ date: null, mode: null });
+  // A pointer is in use: set when it goes down, cleared by the click or a key (not by pointerup: on touch, focus
+  // moves after it). While set, focus leaving the filters does not close the opener; the click decides.
+  const pointerInUse = useRef(false);
 
   useEffect(() => {
     if (!open) return;
     const current = open;
-    function away(e: PointerEvent) {
+    pointerInUse.current = false;
+    function down() {
+      pointerInUse.current = true;
+    }
+    // Capture phase: the target is judged before any handler re-renders (a click on the check icon of the pressed
+    // toggle removes the icon, and a detached target is no longer inside the filters).
+    function away(e: MouseEvent) {
+      pointerInUse.current = false;
       if (!root.current?.contains(e.target as Node)) setOpen(null);
     }
     // Escape is heard on the document, not on the group: after a click on the heading or the rail's padding
     // focus is on <body>, and the key must still close the opener and not the docked panel (6.22).
     // A dialog on top is left alone. defaultPrevented is for a second open ListFilters on the page: one key closes one filter.
     function onKey(e: globalThis.KeyboardEvent) {
+      pointerInUse.current = false;
       if (e.key !== "Escape" || e.defaultPrevented || document.querySelector("dialog[open]")) return;
       e.preventDefault(); // the docked panel ignores a key an opener already took
       openers.current[current]?.focus();
       setOpen(null);
     }
-    document.addEventListener("pointerdown", away);
+    document.addEventListener("pointerdown", down, true);
+    document.addEventListener("click", away, true);
     document.addEventListener("keydown", onKey, true);
     return () => {
-      document.removeEventListener("pointerdown", away);
+      pointerInUse.current = false;
+      document.removeEventListener("pointerdown", down, true);
+      document.removeEventListener("click", away, true);
       document.removeEventListener("keydown", onKey, true);
     };
   }, [open]);
 
   if (followUp) return <FollowUpNote filters={value} />;
 
-  // Focus moving out of the filters closes the opener, so it never stays open while Escape is meant for the docked panel (6.22).
+  // Focus moving out of the filters by keyboard closes the opener, so it never stays open while Escape is meant for the
+  // docked panel (6.22). Not while a pointer is in use: the click that follows decides.
   function onBlur(e: FocusEvent) {
-    if (open && e.relatedTarget instanceof Node && !root.current?.contains(e.relatedTarget)) setOpen(null);
+    if (open && !pointerInUse.current && e.relatedTarget instanceof Node && !root.current?.contains(e.relatedTarget)) setOpen(null);
   }
 
   const toggleMode = (m: ModeKey) => onChange({ ...value, modes: value.modes.includes(m) ? value.modes.filter((x) => x !== m) : [...value.modes, m] });

@@ -240,6 +240,50 @@ check("10 (confirm) Choosing another row shows the panel from the top", async (b
   }
 });
 
+// R1: the chips sit below the filters, so a filter that closes on pointer-down moves them before the button is released.
+async function pressOnce(page, locator) {
+  await locator.scrollIntoViewIfNeeded();
+  const b = await locator.boundingBox();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(100);
+  await page.mouse.up();
+  await page.waitForTimeout(100);
+}
+async function withRemoteChip(page, gal) {
+  const rail = gal.locator("aside").first();
+  await rail.getByRole("button", { name: "Work mode" }).click();
+  await rail.getByRole("checkbox", { name: "Remote" }).click();
+  return rail;
+}
+
+check("R1 One click on a chip removes it while a filter is open", async (browser) => {
+  const { ctx, page, gal } = await open(browser, { width: 1280, height: 900 });
+  try {
+    const rail = await withRemoteChip(page, gal);
+    const chip = rail.getByRole("button", { name: "Remove filter, Work mode: Remote" });
+    await chip.waitFor();
+    await pressOnce(page, chip);
+    const left = await rail.getByRole("button", { name: "Remove filter, Work mode: Remote" }).count();
+    return [left === 0, `chips named "Work mode: Remote" left after one press: ${left} (want 0)`];
+  } finally {
+    await ctx.close();
+  }
+});
+
+check("R1 One click on Clear all clears every chip while a filter is open", async (browser) => {
+  const { ctx, page, gal } = await open(browser, { width: 1280, height: 900 });
+  try {
+    const rail = await withRemoteChip(page, gal);
+    await rail.getByRole("button", { name: "Remove filter, Work mode: Remote" }).waitFor();
+    await pressOnce(page, rail.getByRole("button", { name: "Clear all" }));
+    const left = await rail.getByRole("button", { name: /^Remove filter,/ }).count();
+    return [left === 0, `chips left after one press on Clear all: ${left} (want 0)`];
+  } finally {
+    await ctx.close();
+  }
+});
+
 // ---- run ----------------------------------------------------------------------------------------------------------
 (async () => {
   if (listening(PORT)) {

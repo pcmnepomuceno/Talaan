@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { type RefObject, createRef, useRef, useState } from "react";
 import { expect, it, vi } from "vitest";
@@ -143,4 +143,37 @@ it("the Filters heading is exposed through headingRef and takes programmatic foc
   render(<ListFilters headingRef={ref} value={NO_FILTERS} onChange={() => {}} />);
   expect(ref.current).toBe(screen.getByRole("heading", { name: "Filters" }));
   expect(ref.current?.getAttribute("tabindex")).toBe("-1");
+});
+
+// A chip below the filters moves when the filter closes, so the close must wait for the click, not the pointer going down.
+function Toggle({ initial }: { initial: Filters }) {
+  const [f, setF] = useState(initial);
+  return (
+    <>
+      <ListFilters value={f} onChange={setF} />
+      <button type="button">Outside</button>
+    </>
+  );
+}
+
+it("a pointer going down outside leaves the filter open, even if the outside element takes focus; the click closes it", async () => {
+  render(<Toggle initial={NO_FILTERS} />);
+  await userEvent.click(screen.getByRole("button", { name: "Work mode" }));
+  const outside = screen.getByRole("button", { name: "Outside" });
+  fireEvent.pointerDown(outside);
+  outside.focus();
+  expect(screen.getByRole("checkbox", { name: "Remote" })).toBeTruthy();
+  fireEvent.click(outside);
+  expect(screen.queryByRole("checkbox", { name: "Remote" })).toBeNull();
+});
+
+it("clicking the check icon of the pressed Has interview toggle does not close an open filter", async () => {
+  const { container } = render(<Toggle initial={{ ...NO_FILTERS, interview: true }} />);
+  await userEvent.click(screen.getByRole("button", { name: "Work mode" }));
+  const icon = screen.getByRole("button", { name: "Has interview" }).querySelector("svg");
+  expect(icon).not.toBeNull();
+  await userEvent.click(icon as SVGElement);
+  expect(screen.getByRole("button", { name: "Has interview" }).getAttribute("aria-pressed")).toBe("false");
+  expect(container.querySelector("svg")).toBeTruthy();
+  expect(screen.getByRole("checkbox", { name: "Remote" })).toBeTruthy();
 });
