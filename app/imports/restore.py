@@ -11,12 +11,14 @@ import json
 import re
 import threading
 from collections import defaultdict
-from datetime import date
+from datetime import date, datetime, timezone
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from pydantic import (
+    AfterValidator,
+    AwareDatetime,
     BaseModel,
     ConfigDict,
     EmailStr,
@@ -37,7 +39,7 @@ from app.database import get_db
 from app.export.router import APPLICATION_CAP, INTERVIEW_CAP
 from app.imports.router import import_user, lock_user, preview_user
 from app.interviews.models import Interview, InterviewMode, InterviewOutcome
-from app.interviews.schemas import Interviewer, ScheduledAt
+from app.interviews.schemas import Interviewer
 from app.suggestions.matching import name_key
 from app.suggestions.router import read_body
 
@@ -59,7 +61,19 @@ _TOKENS = re.compile(r'"(?:[^"\\]|\\.)*+"?|[\[{]', re.DOTALL)
 # One file is parsed at a time: 30 at once from one user would otherwise add up.
 _parsing = threading.Lock()
 
-Timestamp = ScheduledAt  # aware, years 1900 to 2200
+_FIRST = datetime(1899, 12, 31, tzinfo=timezone.utc)
+_END = datetime(2201, 1, 2, tzinfo=timezone.utc)
+
+
+def _sane_range(v: datetime) -> datetime:
+    """The interview rule (years 1900 to 2200) plus a day at each end: that rule reads the year in
+    the offset it was sent in, and the export writes UTC."""
+    if not _FIRST <= v < _END:
+        raise ValueError("The year must be between 1900 and 2200")
+    return v
+
+
+Timestamp = Annotated[AwareDatetime, AfterValidator(_sane_range)]
 
 
 class BackupInterview(BaseModel):
@@ -68,7 +82,7 @@ class BackupInterview(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     interviewer: Interviewer | None
-    scheduled_at: ScheduledAt
+    scheduled_at: Timestamp
     mode: InterviewMode
     outcome: InterviewOutcome
     remarks: Remarks | None

@@ -1068,3 +1068,11 @@
   The worst body found after the fix (one empty key repeated) peaks at 142 MB. Thirty at once, the hourly limit of one user, peak at 323 MB. A test runs seven of these bodies in a child process and fails at 100 MB over the idle API.
 - **Accepted:** a file with more than 5000 interviews is refused even when they all belong to applications that would be skipped; no export can write one. While one file is parsed, other restores wait, and each holds a worker thread. JSON must be UTF-8 (the browser always sends that).
 - **Rejected:** only the record caps (see Problem), a smaller body cap (real backups need the room, and 150 KB was enough for 600 MB), and `FailFast` on the applications too (one error at a time would make a damaged file slow to repair).
+
+---
+
+# Decision: Restore accepts dates one day outside 1900 to 2200
+- **Date:** 2026-12-29
+- **Problem:** an interview's year is checked in the offset the client sent, but the export writes UTC. One saved as `1900-01-01T00:00+08:00` is exported as 1899, and because a restore is all or nothing, that one date refused the whole backup.
+- **Decision:** the restore accepts 1899-12-31 to 2201-01-01 in UTC, the widest an offset can move an accepted date. The interview routes are unchanged.
+- **Rejected:** checking the UTC year when an interview is created. Backups and rows that already exist would still fail.

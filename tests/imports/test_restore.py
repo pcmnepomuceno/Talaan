@@ -110,9 +110,12 @@ def backup(*records, **options):
     }
 
 
+APPLICATION = {"company": "Acme Test Co", "job_name": "Engineer", "status": "saved"}
+
+
 def ok(client, body, url=RESTORE):
     r = client.post(url, json=body)
-    assert r.status_code == 200, r.text
+    assert r.status_code in (200, 201), r.text
     return r.json()
 
 
@@ -205,6 +208,26 @@ def test_backup_restore_backup_is_identical(client, db, users, me, target):
     assert out["new_applications"] == 12 and out["existing_applications"] == 0
     assert out["new_interviews"] == sum(len(a["interviews"]) for a in first["applications"])
     assert export(client)["applications"] == first["applications"]
+
+
+@pytest.mark.parametrize(
+    "at", ["1900-01-01T00:00:00+08:00", "2200-12-31T23:00:00-08:00"]
+)
+def test_an_interview_at_the_edge_of_the_allowed_years_restores(client, db, users, me, at):
+    app_id = ok(client, APPLICATION, "/api/v1/applications")["id"]
+    body = {"scheduled_at": at, "mode": "online"}
+    ok(client, body, f"/api/v1/applications/{app_id}/interviews")
+    file = export(client)  # in UTC, where the year is 1899 or 2201
+    as_user(client, "tok-b")
+    assert ok(client, file)["new_interviews"] == 1
+    assert export(client)["applications"] == file["applications"]
+
+
+@pytest.mark.parametrize("at", ["1899-12-30T23:59:59Z", "2201-01-02T00:00:00Z"])
+def test_a_date_no_interview_could_have_is_refused(client, db, me, at):
+    r = client.post(RESTORE, json=backup(record(interviews=[interview(scheduled_at=at)])))
+    assert r.status_code == 422
+    assert r.json()["detail"][0]["loc"][-1] == "scheduled_at"
 
 
 def test_restoring_twice_adds_nothing_and_touches_nothing(client, db, me):
