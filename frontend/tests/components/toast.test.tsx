@@ -321,3 +321,66 @@ it("Dialog works without a ToastProvider", () => {
   expect(screen.getByText("Plain")).toBeTruthy();
   expect(document.querySelector('[role="alert"]')).toBeNull();
 });
+
+// jsdom has no layout: give the dialog a scroll height and record what is written to scrollTop.
+function mockScroll(dlg: HTMLElement) {
+  const set = vi.fn();
+  Object.defineProperty(dlg, "scrollHeight", { configurable: true, value: 500 });
+  Object.defineProperty(dlg, "scrollTop", { configurable: true, get: () => 0, set });
+  return set;
+}
+
+it("a toast that arrives in an open dialog scrolls the dialog to its end", () => {
+  const { rerender } = render(withDialogs(false));
+  const set = mockScroll(dialogs()[0]);
+  rerender(withDialogs(true));
+  expect(set).not.toHaveBeenCalled();
+  fire(() => api.error("Could not save"));
+  expect(set).toHaveBeenCalledWith(500);
+});
+
+it("a toast carried in when the dialog opens does not scroll it", () => {
+  const { rerender } = render(withDialogs(false));
+  const set = mockScroll(dialogs()[0]);
+  fire(() => api.error("Could not save"));
+  rerender(withDialogs(true));
+  expect(alertIn(dialogs()[0])?.textContent).toContain("Could not save");
+  expect(set).not.toHaveBeenCalled();
+});
+
+it("the dialog keeps scroll padding for the toasts while they show, and drops it after", () => {
+  const { rerender } = render(withDialogs(false));
+  rerender(withDialogs(true));
+  const pad = () => dialogs()[0].style.getPropertyValue("scroll-padding-bottom");
+  expect(pad()).toBe("");
+  fire(() => api.error("Could not save"));
+  expect(pad()).not.toBe("");
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss notification" }));
+  expect(pad()).toBe("");
+  fire(() => api.error("Again"));
+  rerender(withDialogs(false));
+  expect(pad()).toBe("");
+});
+
+it("an identical error shows once, as a new element so it is announced again", () => {
+  setup();
+  fire(() => api.error("Could not save"));
+  const first = screen.getByText("Could not save");
+  fire(() => api.error("Could not save"));
+  const all = screen.getAllByText("Could not save");
+  expect(all).toHaveLength(1);
+  expect(all[0]).not.toBe(first);
+});
+
+it("different errors still stack, and identical successes do too", () => {
+  setup();
+  fire(() => {
+    api.error("E1");
+    api.error("E2");
+    api.success("S");
+    api.success("S");
+  });
+  expect(screen.queryByText("E1")).not.toBeNull();
+  expect(screen.queryByText("E2")).not.toBeNull();
+  expect(screen.getAllByText("S")).toHaveLength(2);
+});

@@ -15,6 +15,7 @@ import { Icon } from "./icon";
 // A modal dialog makes the rest of the page inert, so a toast on the page would be behind it, unreachable
 // and not announced. While a Dialog is open (its <ToastSlot>), the toasts show in a second pair of live
 // regions inside the newest open dialog, and return to the page when it closes.
+// An error identical to one showing replaces it, so repeated failures do not stack.
 // No enter or exit animation, so reduced motion needs no special case.
 const SUCCESS_MS = 4000;
 const MAX = 3;
@@ -60,7 +61,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   const add = useCallback((kind: Kind, message: string) => {
     const id = nextId.current++; // outside the updater: two calls in one tick still get two ids
-    setItems((prev) => trim([...prev, { id, kind, message }], kind));
+    // An identical error replaces the old one (a new element, so it is announced again); successes stack.
+    const same = (t: Item) => kind === "error" && t.kind === "error" && t.message === message;
+    setItems((prev) => trim([...prev.filter((t) => !same(t)), { id, kind, message }], kind));
   }, []);
   const dismiss = useCallback((id: number) => setItems((prev) => prev.filter((t) => t.id !== id)), []);
   const register = useCallback<Register>((el) => {
@@ -96,6 +99,21 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 function Stack({ items, onDismiss, inDialog = false, className }: { items: Item[]; onDismiss: (id: number) => void; inDialog?: boolean; className: string }) {
   const root = useRef<HTMLDivElement>(null);
   const returnTo = useRef<HTMLElement | null>(null);
+  const seen = useRef(Math.max(-1, ...items.map((t) => t.id))); // newest toast id there when the stack mounted
+  // In a dialog: keep the toasts clear of what sticky covers. The sticky slot hides the last controls and
+  // scrollIntoView does nothing on it, so the dialog scrolls to its end when a toast arrives, and focus
+  // moves scroll short of the slot (its height plus the dialog's own bottom padding, which sticky ignores).
+  // A toast carried in at opening does not scroll: a long dialog opens at its title.
+  useLayoutEffect(() => {
+    const slot = root.current?.parentElement;
+    const dialog = root.current?.closest("dialog");
+    if (!inDialog || !slot || !dialog) return;
+    if (items.length) dialog.style.setProperty("scroll-padding-bottom", `${slot.offsetHeight + (parseFloat(getComputedStyle(dialog).paddingBottom) || 0)}px`);
+    const newest = Math.max(-1, ...items.map((t) => t.id));
+    if (newest > seen.current) dialog.scrollTop = dialog.scrollHeight;
+    seen.current = Math.max(seen.current, newest);
+    return () => void dialog.style.removeProperty("scroll-padding-bottom");
+  }, [items, inDialog]);
   // `button` is passed only when that toast's Dismiss button had focus.
   const dismiss = useCallback<Dismiss>(
     (id, button) => {

@@ -8,6 +8,9 @@
 // Each failure is a 500 injected with page.route; the server is never really broken.
 // "Announced" is checked in Chromium's accessibility tree (CDP Accessibility.getFullAXTree): the message
 // must sit in a non-ignored alert node. That shows the region is exposed, not that a screen reader speaks it.
+// Layout checks run at 1280x900, 390x844 and 375x667 (a phone where the Change status dialog is nearly as tall
+// as the screen): after a failure, confirm and Cancel must be in the viewport and not under the toast, before
+// anything in the script scrolls the dialog.
 // Screenshots of the failure go to .screenshots/dialog-toasts/. Exit code 1 on any FAIL.
 process.env.E2E_ADMIN_EMAILS = "admin-dialog-toasts@example.ph";
 const fs = require("node:fs");
@@ -43,6 +46,22 @@ async function ax(page) {
     await cdp.detach();
   }
 }
+
+// Which of the dialog's buttons (the confirm label and Cancel, or just `labels`) sit under a toast or outside the viewport.
+const reach = (page, labels) =>
+  page.evaluate((labels) => {
+    const d = document.querySelector("dialog[open]");
+    const toasts = [...d.querySelectorAll('button[aria-label="Dismiss notification"]')].map((b) => b.parentElement.getBoundingClientRect());
+    const btns = [...d.querySelectorAll("button")].filter((b) => labels.includes(b.textContent.trim()));
+    const under = (r) => toasts.some((t) => r.left < t.right && r.right > t.left && r.top < t.bottom && r.bottom > t.top);
+    const name = (b) => b.textContent.trim();
+    return {
+      n: btns.length,
+      toasts: toasts.length,
+      covered: btns.filter((b) => under(b.getBoundingClientRect())).map(name),
+      outside: btns.filter((b) => { const r = b.getBoundingClientRect(); return r.top < 0 || r.bottom > innerHeight; }).map(name),
+    };
+  }, labels);
 
 const DIALOGS = [
   {
@@ -148,7 +167,7 @@ withEnv(async ({ base, createInvite }) => {
     return data;
   }
 
-  for (const [width, height] of [[1280, 900], [390, 844]]) {
+  for (const [width, height] of [[1280, 900], [390, 844], [375, 667]]) {
     const ctx = await browser.newContext({ viewport: { width, height }, storageState: state });
     const page = await ctx.newPage();
     const pageErrors = [];
@@ -180,8 +199,11 @@ withEnv(async ({ base, createInvite }) => {
         };
         const forceDismiss = () => dismiss.evaluateAll((bs) => bs.forEach((b) => b.click()));
 
-        // 1. visible: the dialog stays open and the toast is the topmost thing at its own centre
         await fail();
+        // 0. nothing scrolled yet: the toast must not hide confirm or Cancel
+        const first = await reach(page, [spec.confirm, "Cancel"]);
+        check(`${L} after the first failure confirm and Cancel are in the viewport and not under the toast`, first.n === 2 && first.covered.length === 0 && first.outside.length === 0, JSON.stringify(first));
+        // 1. visible: the dialog stays open and the toast is the topmost thing at its own centre
         const toast = dismiss.first().locator("..");
         const message = ((await toast.locator("p").innerText()) ?? "").trim();
         check(`${L} failure keeps the dialog open and names the failure`, (await dlg.count()) === 1 && message.length > 0, message);
@@ -209,6 +231,31 @@ withEnv(async ({ base, createInvite }) => {
           `${L} the toast sits in an alert region that existed before the failure`,
           await toast.evaluate((el) => window.__alerts.has(el.closest('[role="alert"]'))),
         );
+
+        if (spec.key === "status") {
+          // 2b. a second identical failure without dismissing the first; the focus the dialog gives the checked radio must not uncover the buttons
+          const again = page.waitForResponse((r) => spec.fails.url.test(r.url()) && r.request().method() === spec.fails.method);
+          await dlg.getByRole("button", { name: spec.confirm, exact: true }).evaluate((b) => b.click()); // no Playwright scroll
+          await again;
+          await page.waitForTimeout(400);
+          const twice = await reach(page, [spec.confirm, "Cancel"]);
+          check(`${L} after two failures confirm and Cancel are in the viewport and not under a toast`, twice.n === 2 && twice.covered.length === 0 && twice.outside.length === 0, JSON.stringify(twice));
+          check(`${L} an identical failure shows one toast`, (await dismiss.count()) === 1, `${await dismiss.count()} toast(s)`);
+
+          // 2c. Tab from the radios to Cancel with the dialog at the top: the browser's scroll-into-view must clear the toast
+          await dlg.evaluate((d) => (d.scrollTop = 0));
+          await dlg.locator("input[type=radio]:checked").focus();
+          let onCancel = false;
+          for (let i = 0; i < 4 && !onCancel; i++) {
+            await page.keyboard.press("Tab");
+            onCancel = await page.evaluate(() => document.activeElement?.textContent?.trim() === "Cancel");
+          }
+          await page.waitForTimeout(200);
+          const tabbed = await reach(page, ["Cancel"]);
+          check(`${L} Tab to Cancel with a toast showing leaves Cancel in the viewport and not under the toast`, onCancel && tabbed.n === 1 && tabbed.covered.length === 0 && tabbed.outside.length === 0, JSON.stringify({ onCancel, ...tabbed }));
+          await forceDismiss();
+          await fail();
+        }
 
         // 4. the buttons can be scrolled clear of the toast
         const clear = await page.evaluate(({ label }) => {
