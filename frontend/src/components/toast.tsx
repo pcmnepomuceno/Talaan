@@ -13,8 +13,9 @@ import { Icon } from "./icon";
 // the element focused before focus entered that stack, so it never falls to <body>. In a dialog, when
 // focus was already on <body> (a failed delete disables the focused button), it goes to the dialog's heading.
 // A modal dialog makes the rest of the page inert, so a toast on the page would be behind it, unreachable
-// and not announced. While a Dialog is open (its <ToastSlot>), the toasts show in a second pair of live
-// regions inside the newest open dialog, and return to the page when it closes.
+// and not announced. While a Dialog is open (its <ToastSlot>), every error and the successes raised after it
+// opened show in a second pair of live regions inside the newest open dialog, and return to the page when it closes.
+// A success already on the page stays there (moving it would restart its timer and shift the dialog's buttons).
 // An error identical to one showing replaces it, so repeated failures do not stack.
 // No enter or exit animation, so reduced motion needs no special case.
 const SUCCESS_MS = 4000;
@@ -24,6 +25,7 @@ type Kind = "success" | "error";
 type Item = { id: number; kind: Kind; message: string };
 type Dismiss = (id: number, button?: HTMLElement) => void;
 type Register = (el: HTMLElement) => () => void;
+type Slot = { el: HTMLElement; from: number }; // an open dialog, and the first toast id raised after it opened
 type Api = { success: (message: string) => void; error: (message: string) => void };
 
 const ToastContext = createContext<Api | null>(null);
@@ -56,7 +58,7 @@ export function ToastSlot({ open }: { open: boolean }) {
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<Item[]>([]);
-  const [slots, setSlots] = useState<HTMLElement[]>([]); // open dialogs, oldest first
+  const [slots, setSlots] = useState<Slot[]>([]); // open dialogs, oldest first
   const nextId = useRef(0);
 
   const add = useCallback((kind: Kind, message: string) => {
@@ -67,8 +69,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   }, []);
   const dismiss = useCallback((id: number) => setItems((prev) => prev.filter((t) => t.id !== id)), []);
   const register = useCallback<Register>((el) => {
-    setSlots((prev) => [...prev, el]);
-    return () => setSlots((prev) => prev.filter((x) => x !== el));
+    const slot = { el, from: nextId.current };
+    setSlots((prev) => [...prev, slot]);
+    return () => setSlots((prev) => prev.filter((x) => x !== slot));
   }, []);
   const api = useMemo<Api>(
     () => ({ success: (m) => add("success", m), error: (m) => add("error", m) }),
@@ -76,19 +79,20 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   );
 
   const slot = slots.at(-1);
+  const stays = (t: Item) => !!slot && t.kind === "success" && t.id < slot.from; // on the page before the dialog opened
   return (
     <ToastContext value={api}>
       <SlotContext value={register}>
         {children}
         <Stack
-          items={slot ? [] : items}
+          items={slot ? items.filter(stays) : items}
           onDismiss={dismiss}
           className="pointer-events-none fixed inset-x-0 bottom-0 z-50 mx-auto flex max-w-[440px] flex-col gap-2 px-4 pb-[calc(1rem+env(safe-area-inset-bottom)+var(--bottom-nav,0px))]"
         />
         {slot &&
           createPortal(
-            <Stack items={items} onDismiss={dismiss} inDialog className="pointer-events-none flex flex-col has-[[data-dismiss]]:pt-2" />,
-            slot,
+            <Stack items={items.filter((t) => !stays(t))} onDismiss={dismiss} inDialog className="pointer-events-none flex flex-col has-[[data-dismiss]]:pt-2" />,
+            slot.el,
           )}
       </SlotContext>
     </ToastContext>

@@ -384,3 +384,37 @@ it("different errors still stack, and identical successes do too", () => {
   expect(screen.queryByText("E2")).not.toBeNull();
   expect(screen.getAllByText("S")).toHaveLength(2);
 });
+
+// A success already on the page stays there when a dialog opens: moved, it would restart its 4 seconds,
+// then vanish and shift the dialog's buttons under a tap.
+const pageStatus = () => [...document.querySelectorAll('[role="status"]')].find((a) => !a.closest("dialog"));
+const statusIn = (el: ParentNode) => el.querySelector('[role="status"]');
+
+it("a success already on the page stays in its status region when a dialog opens, and its 4 seconds do not restart", () => {
+  const { rerender } = render(withDialogs(false));
+  fire(() => api.success("Saved"));
+  tick(3000);
+  rerender(withDialogs(true));
+  expect(pageStatus()?.textContent).toContain("Saved");
+  expect(statusIn(dialogs()[0])?.textContent ?? "").not.toContain("Saved");
+  tick(1000);
+  expect(screen.queryByText("Saved")).toBeNull();
+});
+
+it("a success raised after the dialog opened still goes in the dialog", () => {
+  const { rerender } = render(withDialogs(false));
+  fire(() => api.success("Before"));
+  rerender(withDialogs(true));
+  fire(() => api.success("After"));
+  expect(statusIn(dialogs()[0])?.textContent).toContain("After");
+  expect(statusIn(dialogs()[0])?.textContent).not.toContain("Before");
+  expect(pageStatus()?.textContent).toContain("Before");
+});
+
+it("an error already on the page moves into a dialog that opens", () => {
+  const { rerender } = render(withDialogs(false));
+  fire(() => api.error("Could not save"));
+  rerender(withDialogs(true));
+  expect(alertIn(dialogs()[0])?.textContent).toContain("Could not save");
+  expect(pageAlert()?.textContent ?? "").not.toContain("Could not save");
+});

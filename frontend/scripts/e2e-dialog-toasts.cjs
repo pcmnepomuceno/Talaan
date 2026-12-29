@@ -11,6 +11,7 @@
 // Layout checks run at 1280x900, 390x844 and 375x667 (a phone where the Change status dialog is nearly as tall
 // as the screen): after a failure, confirm and Cancel must be in the viewport and not under the toast, before
 // anything in the script scrolls the dialog.
+// A success toast already on the page when the next dialog opens must stay out of it and leave its buttons where they are.
 // Screenshots of the failure go to .screenshots/dialog-toasts/. Exit code 1 on any FAIL.
 process.env.E2E_ADMIN_EMAILS = "admin-dialog-toasts@example.ph";
 const fs = require("node:fs");
@@ -331,6 +332,28 @@ withEnv(async ({ base, createInvite }) => {
           if ((await dismiss.count()) > 0) await forceDismiss();
           await page.unroute(spec.fails.url);
           await dlg.getByRole("button", { name: "Cancel", exact: true }).click();
+          await dlg.waitFor({ state: "detached" });
+
+          // 5. a success toast already on the page does not move into the dialog that opens next
+          const carry = await seed(spec.key);
+          await spec.open(page, carry);
+          await dlg.waitFor();
+          await spec.pick(dlg);
+          await confirm();
+          const saved = page.locator('[role="status"]', { hasText: spec.success });
+          await saved.waitFor({ timeout: 15000 });
+          await dlg.waitFor({ state: "detached", timeout: 5000 });
+          await page.getByRole("button", { name: "Delete", exact: true }).first().click();
+          await dlg.waitFor();
+          const alive = await page.evaluate((text) => [...document.querySelectorAll('[role="status"]')].some((s) => s.textContent.includes(text)), spec.success);
+          const inside = await dlg.evaluate((d, text) => d.textContent.includes(text), spec.success);
+          const spot = async () => JSON.stringify([await dlg.getByRole("button", { name: "Delete application", exact: true }).boundingBox(), await cancel.boundingBox()]);
+          const before = await spot();
+          await page.waitForTimeout(4500);
+          const after = await spot();
+          check(`${L} a success on the page when a dialog opens stays out of the dialog`, alive && !inside, JSON.stringify({ alive, inside }));
+          check(`${L} the dialog's buttons do not move when that success expires`, before === after, `${before} -> ${after}`);
+          await cancel.click();
         }
       } catch (e) {
         check(`${L} script step completed`, false, String(e.message ?? e).split("\n")[0]);
