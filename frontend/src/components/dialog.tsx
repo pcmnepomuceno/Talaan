@@ -235,8 +235,9 @@ export function StatusDialog({
 
 // DESIGN.md 6.22: the docked Register panel (1024 and up). Not modal: the register beside it stays
 // usable, and a click outside does nothing. The Close button and Escape call `onClose`; Escape is
-// ignored while a dialog is open, when a filter opener already took the key (it calls preventDefault), and
-// in a search field that has text (there Escape only clears the field).
+// ignored while a dialog is open, when a filter opener already took the key (it calls preventDefault),
+// in a search field that has text (there Escape only clears the field), and while the panel is hidden
+// under 1024px (it stays mounted there, and comes back with its unsaved choice when the window widens).
 // The caller drops an unsaved status change, returns focus to the row that was open, and sets the
 // width (it is one grid pane). The detail goes inside as `children`.
 export function DockedPanel({ onClose, applicationId, children, className = "" }: { onClose: () => void; applicationId: number; children: ReactNode; className?: string }) {
@@ -256,6 +257,7 @@ export function DockedPanel({ onClose, applicationId, children, className = "" }
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.key !== "Escape" || e.defaultPrevented || document.querySelector("dialog[open]")) return;
+      if (panel.current?.checkVisibility?.() === false) return; // hidden under 1024px (6.22): it comes back when the window widens
       if (e.target instanceof HTMLInputElement && e.target.type === "search" && e.target.value) return;
       close.current();
     }

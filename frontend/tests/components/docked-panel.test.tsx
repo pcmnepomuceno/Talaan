@@ -114,3 +114,16 @@ it("Escape in a search field that has text leaves the panel open; once the field
   await userEvent.keyboard("{Escape}");
   expect(onClose).toHaveBeenCalledTimes(1);
 });
+
+// DESIGN.md 6.22: under 1024px the panel is only hidden by CSS, so it must not hear Escape then.
+it("Escape does nothing while the panel is hidden, and closes it once it is visible again", async () => {
+  const onClose = vi.fn();
+  render(panel(app(1, "First job"), onClose));
+  const section = screen.getByRole("region", { name: "Application detail" }) as HTMLElement & { checkVisibility?: () => boolean };
+  section.checkVisibility = () => false; // jsdom has no checkVisibility
+  await userEvent.keyboard("{Escape}");
+  expect(onClose).not.toHaveBeenCalled();
+  section.checkVisibility = () => true;
+  await userEvent.keyboard("{Escape}");
+  expect(onClose).toHaveBeenCalledTimes(1);
+});

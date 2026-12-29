@@ -314,6 +314,39 @@ check("R2 Escape in the header search clears it and leaves the panel and an unsa
   }
 });
 
+check("R9 Escape while the docked panel is hidden under 1024px keeps it and its unsaved status choice", async (browser) => {
+  const { ctx, page, gal } = await open(browser, { width: 1280, height: 900 });
+  try {
+    const block = blockOf(gal, "Docked Register panel");
+    await block.locator('button[data-application-id="1"]').click();
+    const panel = block.getByRole("region", { name: "Application detail" });
+    await panel.waitFor();
+    const select = panel.getByLabel("Status", { exact: true });
+    const before = await select.inputValue();
+    const other = await select.evaluate((el, b) => [...el.options].map((o) => o.value).find((v) => v !== b), before);
+    await select.selectOption(other);
+    await panel.getByRole("button", { name: "Save" }).waitFor();
+    await page.setViewportSize({ width: 900, height: 900 });
+    await page.waitForTimeout(150);
+    const raw = block.locator('section[aria-label="Application detail"]');
+    const mounted = await raw.count();
+    const shown = mounted === 1 ? await raw.isVisible() : null;
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(150);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.waitForTimeout(150);
+    const back = await raw.count();
+    const visible = back === 1 ? await raw.isVisible() : false;
+    const chosen = back === 1 ? await select.inputValue() : null;
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(150);
+    const afterTwo = (await raw.count()) === 1;
+    return [mounted === 1 && shown === false && back === 1 && visible && chosen === other && !afterTwo, `at 900px panels mounted ${mounted} (want 1), visible ${shown} (want false); after Escape and widening: panels ${back} (want 1), visible ${visible} (want true), select "${chosen}" (want "${other}", saved "${before}"); after second Escape panel ${afterTwo ? "open" : "closed"} (want closed)`];
+  } finally {
+    await ctx.close();
+  }
+});
+
 const lookOf = (select) =>
   select.evaluate((el) => {
     const s = getComputedStyle(el);
