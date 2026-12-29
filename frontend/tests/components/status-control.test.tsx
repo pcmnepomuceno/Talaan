@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import { StatusControl } from "../../src/components/status-control";
@@ -128,4 +128,49 @@ it("the select is disabled while the save runs, and gets focus back once it is o
   done();
   await waitFor(() => expect(document.activeElement).toBe(select()));
   expect(select().disabled).toBe(false);
+});
+
+// Finding 7: Cancel removes the focused button.
+it("Cancel moves focus to the select", async () => {
+  setup("offered");
+  await userEvent.click(back());
+  await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(document.activeElement).toBe(select());
+});
+
+// Finding 11: a refresh that makes `value` equal the draft left Save showing for a change that was already made.
+it("drops a draft the saved status has caught up with, and does not bring it back", async () => {
+  const onSave = vi.fn().mockResolvedValue(undefined);
+  const { rerender } = render(<StatusControl value="applied" onSave={onSave} />);
+  await userEvent.selectOptions(select(), "screening");
+  rerender(<StatusControl value="screening" onSave={onSave} />);
+  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+  expect(onSave).not.toHaveBeenCalled();
+  rerender(<StatusControl value="interviewing" onSave={onSave} />);
+  expect(select().value).toBe("interviewing");
+  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+});
+
+it("keeps the draft while saving even if onSave already updated the value", async () => {
+  let done!: () => void;
+  const onSave = vi.fn(() => new Promise<void>((r) => (done = r)));
+  const { rerender } = render(<StatusControl value="applied" onSave={onSave} />);
+  await userEvent.selectOptions(select(), "screening");
+  await userEvent.click(screen.getByRole("button", { name: "Save" }));
+  rerender(<StatusControl value="screening" onSave={onSave} />); // the caller updated the value before it resolved
+  expect(screen.getByRole("button", { name: "Save" })).toBeTruthy();
+  await act(async () => done());
+  expect(select().value).toBe("screening");
+  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+});
+
+it("keeps the draft after a failed save", async () => {
+  const fail = vi.fn().mockRejectedValue(new Error("x"));
+  render(<StatusControl value="applied" onSave={fail} />);
+  await userEvent.selectOptions(select(), "offered");
+  await userEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(fail).toHaveBeenCalled());
+  expect(select().value).toBe("offered");
+  expect(screen.getByRole("button", { name: "Save" })).toBeTruthy();
 });

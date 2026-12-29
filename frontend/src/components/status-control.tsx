@@ -58,6 +58,9 @@ export function StatusControl({ value, onSave, disabled = false }: { value: Stat
   const [busy, setBusy] = useState(false);
   const swipeFrom = useRef<number | null>(null);
   const refocus = useRef(false);
+  // The saved status caught up with the draft (a refresh): nothing is left to save. Not while saving, because
+  // onSave may update `value` before it resolves, and a failed save must keep the draft.
+  if (!busy && draft !== null && draft === value) setDraft(null);
   const shown = draft ?? value;
   const locked = busy || disabled;
 
@@ -125,7 +128,11 @@ export function StatusControl({ value, onSave, disabled = false }: { value: Stat
               <button
                 type="button"
                 aria-disabled={locked || undefined}
-                onClick={() => !locked && setDraft(null)}
+                onClick={() => {
+                  if (locked) return;
+                  setDraft(null);
+                  select.current?.focus(); // Cancel is about to leave the page
+                }}
                 className="min-h-11 min-w-11 rounded-sm px-2 text-caption-bold underline"
               >
                 Cancel
