@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { STATUSES, type Status } from "../lib/types";
 import { Button } from "./button";
 import { Icon } from "./icon";
@@ -12,7 +12,7 @@ import { stampLabel } from "./status-stamp";
 // and rejects on failure (the draft stays, the caller shows the error toast). `onSave` must update `value`
 // before it resolves: the draft is dropped on success, so the select would otherwise fall back to the old status. Closing a sheet or panel,
 // or picking another row, drops the draft because the caller remounts this with another `key`.
-// Arrows use aria-disabled, not disabled: an arrow that just reached its end keeps keyboard focus.
+// The select and the arrows use aria-disabled, not disabled: a control that locks or just reached its end keeps keyboard focus.
 const LINE = ["saved", "applied", "screening", "interviewing", "offered", "accepted"] as const;
 const FADE = [0.25, 0.4, 0.55, 0.7, 0.85]; // opacity of the filled segments before the current one
 const SWIPE_PX = 50;
@@ -57,7 +57,6 @@ export function StatusControl({ value, onSave, disabled = false }: { value: Stat
   const [draft, setDraft] = useState<Status | null>(null);
   const [busy, setBusy] = useState(false);
   const swipeFrom = useRef<number | null>(null);
-  const refocus = useRef(false);
   // The saved status caught up with the draft (a refresh): nothing is left to save. Not while saving, because
   // onSave may update `value` before it resolves, and a failed save must keep the draft.
   if (!busy && draft !== null && draft === value) setDraft(null);
@@ -75,20 +74,13 @@ export function StatusControl({ value, onSave, disabled = false }: { value: Stat
     try {
       await onSave(draft);
       setDraft(null);
-      refocus.current = true; // the select is disabled until busy ends, so focus it in the effect below
+      select.current?.focus(); // the Save button is about to leave the page
     } catch {
       // The unsaved choice stays; the caller has shown the error.
     } finally {
       setBusy(false);
     }
   }
-
-  useEffect(() => {
-    if (!busy && refocus.current) {
-      refocus.current = false;
-      select.current?.focus();
-    }
-  }, [busy]);
 
   const step = (target: Status | null, word: string) => (
     <button
@@ -150,9 +142,9 @@ export function StatusControl({ value, onSave, disabled = false }: { value: Stat
             ref={select}
             id={id}
             value={shown}
-            disabled={locked}
+            aria-disabled={locked || undefined}
             onChange={(e) => pick(e.target.value as Status)}
-            className="h-11 w-full appearance-none truncate rounded-sm border border-border-input bg-surface-card pr-12 pl-3 text-body font-semibold text-text-primary hover:border-border-strong disabled:cursor-not-allowed disabled:border-border-subtle disabled:bg-surface-subtle disabled:text-text-muted [&_option]:font-normal"
+            className="h-11 w-full appearance-none truncate rounded-sm border border-border-input bg-surface-card pr-12 pl-3 text-body font-semibold text-text-primary hover:border-border-strong aria-disabled:cursor-not-allowed aria-disabled:border-border-subtle aria-disabled:bg-surface-subtle aria-disabled:text-text-muted [&_option]:font-normal"
           >
             {STATUSES.map((s) => (
               <option key={s} value={s}>

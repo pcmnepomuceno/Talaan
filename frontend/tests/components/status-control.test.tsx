@@ -124,10 +124,10 @@ it("the select is disabled while the save runs, and gets focus back once it is o
   setup("applied", onSave);
   await userEvent.click(forward());
   await userEvent.click(screen.getByRole("button", { name: "Save" }));
-  expect(select().disabled).toBe(true);
+  expect(select().getAttribute("aria-disabled")).toBe("true");
   done();
   await waitFor(() => expect(document.activeElement).toBe(select()));
-  expect(select().disabled).toBe(false);
+  expect(select().getAttribute("aria-disabled")).toBeNull();
 });
 
 // Finding 7: Cancel removes the focused button.
@@ -171,6 +171,24 @@ it("keeps the draft after a failed save", async () => {
   await userEvent.selectOptions(select(), "offered");
   await userEvent.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(fail).toHaveBeenCalled());
+  expect(select().value).toBe("offered");
+  expect(screen.getByRole("button", { name: "Save" })).toBeTruthy();
+});
+
+it("a locked select stays focusable: aria-disabled, not natively disabled, focus kept, changes ignored", () => {
+  const onSave = vi.fn().mockResolvedValue(undefined);
+  const { rerender } = render(<StatusControl value="applied" onSave={onSave} />);
+  select().focus();
+  rerender(<StatusControl value="applied" onSave={onSave} disabled />);
+  expect(select().getAttribute("aria-disabled")).toBe("true");
+  expect(select().disabled).toBe(false);
+  expect(document.activeElement).toBe(select());
+  fireEvent.change(select(), { target: { value: "offered" } });
+  expect(select().value).toBe("applied");
+  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+  rerender(<StatusControl value="applied" onSave={onSave} />);
+  expect(select().getAttribute("aria-disabled")).toBeNull();
+  fireEvent.change(select(), { target: { value: "offered" } });
   expect(select().value).toBe("offered");
   expect(screen.getByRole("button", { name: "Save" })).toBeTruthy();
 });

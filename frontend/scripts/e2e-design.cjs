@@ -314,6 +314,38 @@ check("R2 Escape in the header search clears it and leaves the panel and an unsa
   }
 });
 
+const lookOf = (select) =>
+  select.evaluate((el) => {
+    const s = getComputedStyle(el);
+    return `border ${s.borderTopColor}, background ${s.backgroundColor}, text ${s.color}`;
+  });
+
+check("R3 A locked status select keeps focus through the save and keeps its muted look on hover", async (browser) => {
+  const { ctx, page, gal } = await open(browser, { width: 1280, height: 900 });
+  try {
+    const spec = specimenOf(gal, "Applied: change it, then Save");
+    const select = spec.getByLabel("Status", { exact: true });
+    await select.selectOption("screening");
+    const save = spec.getByRole("button", { name: "Save" });
+    await save.waitFor();
+    await select.focus();
+    await save.evaluate((b) => b.click());
+    await page.waitForTimeout(200);
+    const during = await page.evaluate(() => document.activeElement?.tagName);
+    await page.waitForTimeout(700);
+    const after = await page.evaluate(() => document.activeElement?.tagName);
+    const locked = specimenOf(gal, "Disabled (detail still loading)").getByLabel("Status", { exact: true });
+    await locked.scrollIntoViewIfNeeded();
+    const rest = await lookOf(locked);
+    await locked.hover();
+    await page.waitForTimeout(200);
+    const hover = await lookOf(locked);
+    return [during === "SELECT" && after === "SELECT" && rest === hover, `active element during the save ${during} (want SELECT), after ${after} (want SELECT); locked select at rest: ${rest}; hovered: ${hover} (must be equal)`];
+  } finally {
+    await ctx.close();
+  }
+});
+
 // ---- run ----------------------------------------------------------------------------------------------------------
 (async () => {
   if (listening(PORT)) {
