@@ -185,6 +185,7 @@ Talaan must be usable on desktop and mobile. The later Vercel frontend is respon
 - Applications redesign, stage 5 (2026-12-29): `/restore` (Restore from a backup) is a screen to redesign. It was built in the current look with existing components only.
 - Restore (2026-12-29): a backup over 3.5 MiB can be downloaded but not restored through the site, because Vercel refuses larger bodies. An account near the 2000 application cap with long remarks can get there. Chunked upload was left out because it breaks all or nothing. Send a file just under the limit through the live site once after deploy: the 4 MB figure is from Vercel's docs.
 - Bug (2026-12-29): a login that races a password reset can answer 500. `app/auth/router.py` refreshes the new session row after its commit, and the reset can delete that row in between. It shows as a rare failure of `test_reset_and_login_race_repeatedly` (once in several runs, on a busy machine). Found while building restore.
+- Signup `account_name` (2026-12-29) has no length limit of its own (`UserCreate`, app/users/schemas.py); only the 64 KiB body limit bounds it. Add a maximum in the schema and the same check in the sign-up form, after checking the longest name already stored.
 
 ## Maintenance
 

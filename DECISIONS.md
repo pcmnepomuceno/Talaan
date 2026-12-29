@@ -1076,3 +1076,42 @@
 - **Problem:** an interview's year is checked in the offset the client sent, but the export writes UTC. One saved as `1900-01-01T00:00+08:00` is exported as 1899, and because a restore is all or nothing, that one date refused the whole backup.
 - **Decision:** the restore accepts 1899-12-31 to 2201-01-01 in UTC, the widest an offset can move an accepted date. The interview routes are unchanged.
 - **Rejected:** checking the UTC year when an interview is created. Backups and rows that already exist would still fail.
+
+---
+
+# Decision: Every route has a 64 KiB body limit
+- **Date:** 2026-12-29
+- **Problem:** FastAPI reads and parses a JSON body before auth and the rate limits run. Only suggestions, import and restore had a limit, so anyone could send `/signup` or any other JSON route a body of any size, to one worker with 512 MB.
+- **Decision:** a small ASGI middleware (`app/body_limit.py`) limits every route to 64 KiB, on `Content-Length` and again while streaming. A route that needs more calls `read_body(request, max_bytes)`, which raises the limit for that request only. The suggestions, import and restore limits did not change. A new route gets 64 KiB without doing anything, and a test sends an oversized body to every route that declares one.
+- **The number:** the largest valid body the web app or the extension can send is an application with every field full, 42.8 KB in UTF-8. An interview is 31.3 KB, a lookup 8 KB, everything else under 8 KB.
+- **When it is checked:** when the route reads the body, not when the request arrives. So import, restore and suggestions still answer 401 first and still count a 413 against their rate limit. On other routes the 413 comes before auth and is not counted, like a 422 for bad JSON.
+- **Accepted:** a hand-written client that writes every emoji as `\uXXXX` can turn a valid application into 91 KB and gets a 413. `account_name` and unknown signup fields still have no length rule of their own; this limit is their only bound.
+- **Rejected: Starlette's `RequestBodyLimitMiddleware`.** When `Content-Length` is over the limit it replaces any answer with a plain-text 413, so an import without a session would answer 413 instead of 401 and the JSON `detail` would be lost. FastAPI does not expose its per-route setting either.
+- **Rejected: an app-wide dependency** (FastAPI parses the body before dependencies run) and a list of paths in the middleware (it can drift from the routes).
+
+---
+
+# Decision: A raised body limit is read into one buffer
+- **Date:** 2026-12-29
+- **Problem:** `read_body` used Starlette's `request.body()`, which keeps every received chunk as its own object until the end. The limit counts body bytes, not that overhead, so a signed-in user could send a 3.5 MiB restore in 2-byte chunks and use 230 MB of the API's 512 MB.
+- **Decision:** `read_body` adds each chunk to one `bytearray`. `BodyLimit` still does the size check.
+- **Measured** (traced Python memory, ASGI messages fed straight to `BodyLimit` and a route; uvicorn can join chunks that arrive together, so a real client may do less):
+
+| Body | Before | After |
+|---|---|---|
+| 3.5 MiB in 2-byte chunks | 229.9 MB | 3.9 MB |
+| 3.5 MiB in 16-byte chunks | 35.3 MB | 3.8 MB |
+| 3.5 MiB in 64 KiB chunks | 7.4 MB | 3.8 MB |
+
+- **Accepted:** the 64 KiB routes still go through `request.body()`, because FastAPI reads a declared body itself. In 2-byte chunks one such request holds 1.5 MB and peaks at 4.1 MB. Through the whole app it peaks at 21.8 MB, and at 20.4 MB with 16-byte chunks: nearly all of that is garbage the two `http` middlewares leave for each message until Python collects it, not chunks being held.
+- **Rejected:** joining chunks inside `BodyLimit` for every route. It would make the middleware read the whole body ahead of the route, for a gain of about 1.5 MB held per request.
+
+---
+
+# Decision: At most 50 validation errors in a response
+- **Date:** 2026-12-29
+- **Problem:** each unknown key in a body is an error of its own. Anyone could post 58 KB of short keys to `/invite-requests` and get a 657 KB answer, without a login and without being counted, because validation fails before the rate limit runs.
+- **Decision:** the 422 handler in `app/main.py` returns the first 50 errors, so every route is covered, new ones too. The per-item `errors` that `POST /suggestions` and `POST /import/preview` return inside a 200 have the same limit for each item. One constant, `MAX_ERRORS`, which the restore already used. The request above now gets 5 KB.
+- **What clients see:** a model reports its own fields before unknown keys, so junk cannot push out a real field's error. The forms show one error per field and have far fewer than 50 fields, the extension shows only the first, and the Gmail script logs field names. Only an import commit can really have more than 50, with many bad rows: the browser checks the rows first, and if the server still refuses more than 50, the rest are marked on the next try. Nothing is written until all rows pass.
+- **Accepted:** Pydantic still builds every error before the list is cut; the body limit bounds that. The limit is per item, not per response, because a preview row with its errors left out would look valid.
+- **Rejected:** counting these requests against the rate limit. FastAPI validates the body before the route runs, so it would need the limiter moved on every route.

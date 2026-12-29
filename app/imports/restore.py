@@ -35,20 +35,20 @@ from app.applications import job_url
 from app.applications.models import ApplicationStatus, JobApplication, ModeOfWork
 from app.applications.router import _to_columns
 from app.applications.schemas import INT4_MAX, JobUrl, Name, Remarks, Website
+from app.body_limit import read_body
 from app.database import get_db
 from app.export.router import APPLICATION_CAP, INTERVIEW_CAP
 from app.imports.router import import_user, lock_user, preview_user
 from app.interviews.models import Interview, InterviewMode, InterviewOutcome
 from app.interviews.schemas import Interviewer
 from app.suggestions.matching import name_key
-from app.suggestions.router import read_body
+from app.suggestions.router import MAX_ERRORS
 
 router = APIRouter(tags=["restore"])
 
 # 3.5 MiB: Vercel refuses a body over 4 MB on its way through frontend/src/proxy.ts.
 # frontend/src/lib/restore.ts mirrors this.
 MAX_BODY = 3_670_016
-MAX_ERRORS = 50
 VERSION = 1
 # A small body can still cost gigabytes once parsed, and the API has 512 MB for everyone. The largest
 # file an export can write has about 9000 objects and lists, and 13 keys in one object.

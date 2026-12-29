@@ -15,11 +15,13 @@ from app import config, health, security
 from app.applications import router as applications
 from app.auth import admin_invites, api_tokens, invite_requests, password_resets
 from app.auth import router as auth
+from app.body_limit import BodyLimit
 from app.export import router as export
 from app.imports import restore
 from app.imports import router as imports
 from app.interviews import router as interviews
 from app.suggestions import router as suggestions
+from app.suggestions.router import MAX_ERRORS
 from app.users import router as users
 
 if config.PRODUCTION and (problems := config.production_problems()):
@@ -30,6 +32,9 @@ if config.PRODUCTION and (problems := config.production_problems()):
 # at /docs on the API's own origin could call every write route.
 _docs_off = {"docs_url": None, "redoc_url": None, "openapi_url": None} if config.PRODUCTION else {}
 app = FastAPI(title="Talaan", description="Job application tracker", **_docs_off)
+
+# Registered first, so it is the innermost: the 403 below comes before its 413, which gets no-store.
+app.add_middleware(BodyLimit)
 
 # Registered before no_store so it sits inside it: its 403s still get Cache-Control: no-store.
 app.middleware("http")(security.origin_check)
@@ -47,8 +52,10 @@ async def no_store(request: Request, call_next):
 @app.exception_handler(RequestValidationError)
 async def validation_error(request: Request, exc: RequestValidationError):
     """FastAPI's 422 body with `input` always null: a submitted value (password, invite code,
-    whole body) is never echoed."""
-    content = {"detail": jsonable_encoder([{**e, "input": None} for e in exc.errors()])}
+    whole body) is never echoed. At most MAX_ERRORS: each unknown key is an error of its own, so a
+    small body could ask for a response many times its size."""
+    errors = [{**e, "input": None} for e in exc.errors()[:MAX_ERRORS]]
+    content = {"detail": jsonable_encoder(errors)}
     try:
         return JSONResponse(content, status_code=422)
     # a lone surrogate left in loc or msg: write it as a \\udxxx escape
