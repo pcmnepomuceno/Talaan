@@ -21,6 +21,7 @@ from app.imports import restore
 from app.imports import router as imports
 from app.interviews import router as interviews
 from app.suggestions import router as suggestions
+from app.suggestions.router import MAX_ERRORS
 from app.users import router as users
 
 if config.PRODUCTION and (problems := config.production_problems()):
@@ -51,8 +52,10 @@ async def no_store(request: Request, call_next):
 @app.exception_handler(RequestValidationError)
 async def validation_error(request: Request, exc: RequestValidationError):
     """FastAPI's 422 body with `input` always null: a submitted value (password, invite code,
-    whole body) is never echoed."""
-    content = {"detail": jsonable_encoder([{**e, "input": None} for e in exc.errors()])}
+    whole body) is never echoed. At most MAX_ERRORS: each unknown key is an error of its own, so a
+    small body could ask for a response many times its size."""
+    errors = [{**e, "input": None} for e in exc.errors()[:MAX_ERRORS]]
+    content = {"detail": jsonable_encoder(errors)}
     try:
         return JSONResponse(content, status_code=422)
     # a lone surrogate left in loc or msg: write it as a \\udxxx escape

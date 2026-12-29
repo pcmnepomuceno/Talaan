@@ -1105,3 +1105,13 @@
 
 - **Accepted:** the 64 KiB routes still go through `request.body()`, because FastAPI reads a declared body itself. In 2-byte chunks one such request holds 1.5 MB and peaks at 4.1 MB. Through the whole app it peaks at 21.8 MB, and at 20.4 MB with 16-byte chunks: nearly all of that is garbage the two `http` middlewares leave for each message until Python collects it, not chunks being held.
 - **Rejected:** joining chunks inside `BodyLimit` for every route. It would make the middleware read the whole body ahead of the route, for a gain of about 1.5 MB held per request.
+
+---
+
+# Decision: At most 50 validation errors in a response
+- **Date:** 2026-12-29
+- **Problem:** each unknown key in a body is an error of its own. Anyone could post 58 KB of short keys to `/invite-requests` and get a 657 KB answer, without a login and without being counted, because validation fails before the rate limit runs.
+- **Decision:** the 422 handler in `app/main.py` returns the first 50 errors, so every route is covered, new ones too. The per-item `errors` that `POST /suggestions` and `POST /import/preview` return inside a 200 have the same limit for each item. One constant, `MAX_ERRORS`, which the restore already used. The request above now gets 5 KB.
+- **What clients see:** a model reports its own fields before unknown keys, so junk cannot push out a real field's error. The forms show one error per field and have far fewer than 50 fields, the extension shows only the first, and the Gmail script logs field names. Only an import commit can really have more than 50, with many bad rows: the browser checks the rows first, and if the server still refuses more than 50, the rest are marked on the next try. Nothing is written until all rows pass.
+- **Accepted:** Pydantic still builds every error before the list is cut; the body limit bounds that. The limit is per item, not per response, because a preview row with its errors left out would look valid.
+- **Rejected:** counting these requests against the rate limit. FastAPI validates the body before the route runs, so it would need the limiter moved on every route.

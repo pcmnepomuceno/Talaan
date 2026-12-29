@@ -304,3 +304,13 @@ def test_a_413_and_a_422_count_against_the_limit(client, db, me):
     )
     assert client.post(PREVIEW, json=[pre()]).status_code == 422
     assert events(db) == 2
+
+
+def test_a_row_lists_at_most_50_errors(client, me):
+    junk = {f"k{i}": 0 for i in range(500)}
+    r = client.post(PREVIEW, json={"items": [pre(company="", **junk), pre(1)]})
+    assert r.status_code == 200, r.text[:200]
+    bad, good = r.json()["results"]
+    assert len(bad["errors"]) == 50
+    assert bad["errors"][0]["field"] == "company"
+    assert good["errors"] == []

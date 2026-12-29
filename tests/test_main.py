@@ -232,3 +232,13 @@ def test_422_escapes_a_surrogate_left_in_loc_or_msg():
     assert json.loads(r.body) == {
         "detail": [{**error, "loc": ["body", "\ud800"], "input": None}]
     }
+
+
+def test_422_lists_at_most_50_errors(client):
+    # The field's own error comes first, so junk keys cannot push it out.
+    body = {"contact": "", "note": "Hi", **{f"k{i}": 0 for i in range(5000)}}
+    r = client.post("/api/v1/invite-requests", json=body)
+    assert r.status_code == 422
+    assert len(r.json()["detail"]) == 50
+    assert r.json()["detail"][0]["loc"] == ["body", "contact"]
+    assert len(r.content) < 10_000

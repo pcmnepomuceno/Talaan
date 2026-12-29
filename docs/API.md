@@ -61,7 +61,7 @@ Every route reads at most 64 KiB (65,536 bytes) of body. Over that, or with a `C
 Larger limits: 256 KiB on `POST /suggestions`, `POST /import/preview` and `POST /import`, 3.5 MiB on `POST /restore/preview` and `POST /restore`. Those five check the session or token and the rate limit first. The code is `app/body_limit.py`.
 
 ## Errors
-FastAPI default: `{"detail": "message"}`. Validation errors (422) use FastAPI's `detail` list. Clients branch on status code, not on message text.
+FastAPI default: `{"detail": "message"}`. Validation errors (422) use FastAPI's `detail` list. Clients branch on status code, not on message text. The list holds at most 50 errors on every route, a route's own fields before unknown ones; the `errors` of one item in `POST /suggestions` or `POST /import/preview` has the same limit.
 Every 422 error has `"input": null`: the submitted value is never returned in `input`. `msg` and `ctx` come from the validator and can quote part of the value (an `EmailStr` error names the invalid characters in both). A NUL or a lone surrogate in a stored text field is a 422 (rejected, never stripped). The login, account-delete, invite-create, request-approve and reset-link-create passwords are only checked, never stored, and are capped at 1024 characters: a lone surrogate there is a 422 and NUL is accepted. A surrogate left in `loc` or `msg` is written as a `\udxxx` escape.
 
 ## Cookie

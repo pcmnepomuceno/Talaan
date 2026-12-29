@@ -57,6 +57,7 @@ MAX_BODY = 256 * 1024  # 50 items at the maximum field lengths are about 120 KiB
 MAX_ITEMS = 50
 MAX_PENDING = 200
 LIST_LIMIT = 200
+MAX_ERRORS = 50  # in any one list of validation errors: every 422, and each item or row here
 # frontend/src/lib/suggestions.ts mirrors these; tests/suggestions/test_contract.py keeps them equal.
 SUGGESTION_GONE = "Suggestion not found."
 APPLICATION_GONE = "Application not found."
@@ -92,7 +93,8 @@ async def capped_json(request: Request) -> list:
 
 def rejected_fields(e: ValidationError, model: type[BaseModel] = SuggestionIn) -> dict:
     errors = []
-    for err in e.errors(include_url=False, include_input=False, include_context=False):
+    found = e.errors(include_url=False, include_input=False, include_context=False)
+    for err in found[:MAX_ERRORS]:
         last = err["loc"][-1] if err["loc"] else None
         # Only our own field names are echoed; an unknown key is the client's text.
         field = last if last in model.model_fields else None

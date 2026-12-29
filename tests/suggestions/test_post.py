@@ -809,3 +809,12 @@ def test_dates_and_fields_are_stored(client, db, user, token):
         "Acme",
         SuggestionStatus.PENDING,
     )
+
+
+def test_a_rejected_item_lists_at_most_50_errors(client, token):
+    junk = {f"k{i}": 0 for i in range(500)}
+    r = client.post(URL, json={"items": [junk]}, headers=bearer(token))
+    assert r.status_code == 200, r.text[:200]
+    [result] = r.json()["results"]
+    assert result["status"] == "rejected"
+    assert len(result["errors"]) == 50
