@@ -94,6 +94,6 @@ Session summary and the stage 4 plan: `docs/design/handoff-2026-12-26.md`.
 - Stage 5 code change (recorded 2026-12-29): in `status-control.tsx` a two-finger touch can be read as a swipe and draft another status. Track the `pointerId`, ignore other pointers, and clear it on `pointercancel`.
 - Stage 5 code change (recorded 2026-12-29): in `list-filters.tsx` a filter opener left open when the view becomes Follow-up without a click (browser Back) is invisible but takes the first Escape. Close it when `followUp` turns on.
 - Stage 5 code change (recorded 2026-12-29): in `stage-list.tsx` the stage sheet says "Show 0 applications" while counts load. Make `shown` optional and leave the number out until it is known.
-- Stage 5 condition (recorded 2026-12-29): do not ship the status control before the toast bug in the ROADMAP.md Backlog (toasts raised while a modal dialog is open are drawn behind it) is fixed.
+- Done 2026-12-29 (PR #61: toasts show inside the open dialog, which includes the phone sheets because they use the same `Dialog`). Stage 5 condition (recorded 2026-12-29): do not ship the status control before the toast bug in the ROADMAP.md Backlog (toasts raised while a modal dialog is open are drawn behind it) is fixed.
 - Not redesigned: login and signup, add and edit forms, Interviews, Inbox, Account, import, admin.
 

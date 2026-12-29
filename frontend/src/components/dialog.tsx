@@ -4,6 +4,7 @@ import { type ReactNode, type Ref, useEffect, useId, useRef, useState } from "re
 import { Button } from "./button";
 import { Icon } from "./icon";
 import { STATUSES, type Status, StatusStamp } from "./status-stamp";
+import { ToastSlot } from "./toast";
 
 // DESIGN.md 6.8 on the native <dialog>: showModal() gives the focus trap, inert page, top layer
 // and Escape. `open` is the source of truth; the parent must clear it in onClose.
@@ -13,6 +14,7 @@ import { STATUSES, type Status, StatusStamp } from "./status-stamp";
 // Clicking the scrim does nothing: native modal dialogs do not close on backdrop clicks.
 // Focus goes to the first [data-autofocus] element if any, else the browser's default, and returns
 // to the element that was focused before opening.
+// While open, toasts show inside the dialog (<ToastSlot>, see toast.tsx): the rest of the page is inert.
 export function Dialog({
   open,
   onClose,
@@ -109,6 +111,7 @@ export function Dialog({
         </p>
       )}
       {children}
+      <ToastSlot open={open} />
     </dialog>
   );
 }
