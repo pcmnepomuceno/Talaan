@@ -15,6 +15,7 @@ from app import config, health, security
 from app.applications import router as applications
 from app.auth import admin_invites, api_tokens, invite_requests, password_resets
 from app.auth import router as auth
+from app.body_limit import BodyLimit
 from app.export import router as export
 from app.imports import restore
 from app.imports import router as imports
@@ -30,6 +31,9 @@ if config.PRODUCTION and (problems := config.production_problems()):
 # at /docs on the API's own origin could call every write route.
 _docs_off = {"docs_url": None, "redoc_url": None, "openapi_url": None} if config.PRODUCTION else {}
 app = FastAPI(title="Talaan", description="Job application tracker", **_docs_off)
+
+# Registered first, so it is the innermost: the 403 below comes before its 413, which gets no-store.
+app.add_middleware(BodyLimit)
 
 # Registered before no_store so it sits inside it: its 403s still get Cache-Control: no-store.
 app.middleware("http")(security.origin_check)

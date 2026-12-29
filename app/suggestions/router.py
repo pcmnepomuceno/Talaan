@@ -12,7 +12,6 @@ FOR UPDATE on the same row and simply queue."""
 
 import hashlib
 import json
-import re
 from datetime import datetime, timezone
 from typing import Annotated
 
@@ -30,6 +29,7 @@ from app.applications.schemas import INT4_MAX, ApplicationCreate, ApplicationUpd
 from app.auth import rate_limit
 from app.auth.api_tokens import suggestion_writer, unauthorized
 from app.auth.dependencies import get_current_user
+from app.body_limit import read_body
 from app.database import get_db
 from app.suggestions.matching import (
     exact_match,
@@ -60,34 +60,12 @@ LIST_LIMIT = 200
 # frontend/src/lib/suggestions.ts mirrors these; tests/suggestions/test_contract.py keeps them equal.
 SUGGESTION_GONE = "Suggestion not found."
 APPLICATION_GONE = "Application not found."
-_DIGITS = re.compile(r"[0-9]+")
-
-
-def _too_large() -> HTTPException:
-    return HTTPException(status_code=413, detail="Request body is too large.")
 
 
 def _invalid(msg: str) -> RequestValidationError:
     return RequestValidationError(
         [{"type": "value_error", "loc": ("body",), "msg": msg, "input": None}]
     )
-
-
-async def read_body(request: Request, max_bytes: int) -> bytearray:
-    """The raw body, at most `max_bytes`: refused on a large Content-Length before reading, and
-    again while streaming (the header can lie or be absent). Async is fine here: every call inside
-    is non-blocking."""
-    length = request.headers.get("content-length")
-    if length is not None and not (
-        _DIGITS.fullmatch(length) and int(length) <= max_bytes
-    ):
-        raise _too_large()
-    raw = bytearray()
-    async for chunk in request.stream():
-        raw += chunk
-        if len(raw) > max_bytes:
-            raise _too_large()
-    return raw
 
 
 async def read_items(request: Request, max_items: int) -> list:

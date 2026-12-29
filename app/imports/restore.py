@@ -35,13 +35,13 @@ from app.applications import job_url
 from app.applications.models import ApplicationStatus, JobApplication, ModeOfWork
 from app.applications.router import _to_columns
 from app.applications.schemas import INT4_MAX, JobUrl, Name, Remarks, Website
+from app.body_limit import read_body
 from app.database import get_db
 from app.export.router import APPLICATION_CAP, INTERVIEW_CAP
 from app.imports.router import import_user, lock_user, preview_user
 from app.interviews.models import Interview, InterviewMode, InterviewOutcome
 from app.interviews.schemas import Interviewer
 from app.suggestions.matching import name_key
-from app.suggestions.router import read_body
 
 router = APIRouter(tags=["restore"])
 
@@ -157,7 +157,7 @@ def _object(pairs: list[tuple]) -> dict:
     return dict(pairs)
 
 
-def _load(raw: bytearray):
+def _load(raw: bytes):
     """json.loads, refusing first what no backup has: the parsed tree is what takes the memory."""
     try:
         text = raw.decode("utf-8-sig")
@@ -187,7 +187,7 @@ def _validate(model: type[BaseModel], data, *loc) -> tuple:
         return None, [((*loc, *at), msg) for at, msg in map(_error, errors)]
 
 
-def _parse(raw: bytearray) -> Backup:
+def _parse(raw: bytes) -> Backup:
     with _parsing:
         return _checked(_load(raw))
 
@@ -333,7 +333,7 @@ def _plan(db: Session, user_id: int, backup: Backup) -> tuple[dict, list]:
     }, new
 
 
-async def backup_body(request: Request) -> bytearray:
+async def backup_body(request: Request) -> bytes:
     return await read_body(request, MAX_BODY)
 
 
@@ -342,7 +342,7 @@ def preview(
     # Auth, then the limit, then the body: declared in that order. The JSON is parsed here, in the
     # worker thread, so a large file does not hold up the event loop.
     user_id: int = Depends(preview_user),
-    raw: bytearray = Depends(backup_body),
+    raw: bytes = Depends(backup_body),
     db: Session = Depends(get_db),
 ) -> dict:
     return _plan(db, user_id, _parse(raw))[0]
@@ -351,7 +351,7 @@ def preview(
 @router.post("/restore")
 def restore(
     user_id: int = Depends(import_user),
-    raw: bytearray = Depends(backup_body),
+    raw: bytes = Depends(backup_body),
     db: Session = Depends(get_db),
 ) -> dict:
     backup = _parse(raw)
