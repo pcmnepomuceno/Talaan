@@ -1045,3 +1045,26 @@
 - **Format:** still `schema_version` 1. The git history of `app/export/` has three commits (#50, #51, #60) and the JSON keys are the same in all of them; since 2026-12-26 `mode_of_work` can be `null`, which files from before never hold. So one reader covers every file made so far. `tests/imports/fixtures/backup_v1.json` keeps it that way, and a test fails when a column is added to a model but not to the backup. Bump the version only when keys or their meaning change, and keep reading the old one.
 - **Accepted:** an application renamed after the backup, with no matching URL, comes back as a new one. Pairing is greedy inside a pass, so in an odd mix of partial matches a record can be created that a cleverer pairing would have placed; a file restored twice always gives 0 new.
 - **Limits:** 3.5 MiB (Vercel's documented limit for a request through `proxy.ts` is 4 MB), and the export's caps of 2000 applications and 5000 interviews. The import's rate limits are shared.
+
+---
+
+# Decision: Restore refuses an impossible file before it checks the records
+- **Date:** 2026-12-29
+- **Problem:** the 3.5 MiB body cap did not bound memory. Pydantic collects every error in a file before the list is cut to 50, and the parsed JSON itself can be 50 times the size of the text. One signed-in user could take the API down for everyone (one worker, 512 MB) with one preview of a file full of `{}`. Caps on records alone would not cover it: one record with 330,000 unknown keys, one interview with as many, or deeply nested lists in one field cost hundreds of MB too.
+- **Decision:** in this order: (1) count the opening brackets outside strings and refuse over 20,000 (the largest export has about 9,000); (2) parse, refusing any object with more than 50 keys (an application has 13); (3) refuse more than 2000 applications or 5000 interviews in the file, with the 409 the restore already gives; (4) validate record by record and stop once 50 errors are found. Inside a record only the first bad interview is reported (`FailFast`). One file is parsed at a time, behind a lock, so many requests at once do not add up.
+- **Measured** (`_parse` in a fresh process, peak of the whole process, 84 MB of it the idle API; bodies of 3.5 MiB):
+
+| Body | Before | After |
+|---|---|---|
+| applications: `{}` repeated | over 3500 MB, stopped at 18 s; aborts at a 6 GB limit | 88 MB, 0.01 s |
+| one record, interviews: `{}` repeated | over 3500 MB, stopped at 22 s; aborts at a 6 GB limit | 88 MB, 0.01 s |
+| one record, interviews: `0` repeated | 2357 MB, 27.4 s | 107 MB, 0.23 s |
+| one record, unknown keys | 441 MB, 3.3 s | 134 MB, 0.44 s |
+| one interview, unknown keys | 518 MB, 2.1 s | 134 MB, 0.39 s |
+| unknown keys at the top | 417 MB, 1.2 s | 134 MB, 0.43 s |
+| nested lists in `remarks` | 256 MB, 0.7 s | 88 MB, 0.01 s |
+| the largest valid backup (3.2 MiB) | 103 MB, 0.1 s | 102 MB, 0.3 s |
+
+  The worst body found after the fix (one empty key repeated) peaks at 142 MB. Thirty at once, the hourly limit of one user, peak at 323 MB. A test runs seven of these bodies in a child process and fails at 100 MB over the idle API.
+- **Accepted:** a file with more than 5000 interviews is refused even when they all belong to applications that would be skipped; no export can write one. While one file is parsed, other restores wait, and each holds a worker thread. JSON must be UTF-8 (the browser always sends that).
+- **Rejected:** only the record caps (see Problem), a smaller body cap (real backups need the room, and 150 KB was enough for 600 MB), and `FailFast` on the applications too (one error at a time would make a damaged file slow to repair).

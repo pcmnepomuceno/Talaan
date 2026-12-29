@@ -8,6 +8,8 @@ interview goes only under the application created from the same record.
 Lock order: as in the import (app/imports/router.py), whose limits this shares."""
 
 import json
+import re
+import threading
 from collections import defaultdict
 from datetime import date
 from typing import Annotated
@@ -18,6 +20,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     EmailStr,
+    FailFast,
     Field,
     StrictBool,
     StrictInt,
@@ -45,6 +48,16 @@ router = APIRouter(tags=["restore"])
 MAX_BODY = 3_670_016
 MAX_ERRORS = 50
 VERSION = 1
+# A small body can still cost gigabytes once parsed, and the API has 512 MB for everyone. The largest
+# file an export can write has about 9000 objects and lists, and 13 keys in one object.
+MAX_CONTAINERS = 20_000
+MAX_KEYS = 50
+_NOT_A_BACKUP = "This is not a Talaan backup."
+# A whole string, or an opening bracket outside one. The closing quote is optional, so an unfinished
+# string is one match and the scan stays linear.
+_TOKENS = re.compile(r'"(?:[^"\\]|\\.)*+"?|[\[{]', re.DOTALL)
+# One file is parsed at a time: 30 at once from one user would otherwise add up.
+_parsing = threading.Lock()
 
 Timestamp = ScheduledAt  # aware, years 1900 to 2200
 
@@ -79,7 +92,8 @@ class BackupApplication(BaseModel):
     date_applied: date | None
     created_at: Timestamp
     updated_at: Timestamp
-    interviews: list[BackupInterview]
+    # FailFast: only the first bad interview of a record is reported, not one error for each.
+    interviews: Annotated[list[BackupInterview], FailFast()]
 
 
 class BackupOptions(BaseModel):
@@ -123,21 +137,72 @@ def _error(err: dict) -> tuple[tuple, str]:
     return loc, "Enter a valid email address." if email else err["msg"]
 
 
-def _parse(raw: bytearray) -> Backup:
+def _object(pairs: list[tuple]) -> dict:
+    if len(pairs) > MAX_KEYS:  # each unknown key would be an error of its own
+        raise _refuse(((), _NOT_A_BACKUP))
+    return dict(pairs)
+
+
+def _load(raw: bytearray):
+    """json.loads, refusing first what no backup has: the parsed tree is what takes the memory."""
     try:
-        data = json.loads(raw)
-    except (ValueError, RecursionError):
+        text = raw.decode("utf-8-sig")
+        containers = 0
+        for token in _TOKENS.finditer(text):
+            containers += text[token.start()] != '"'
+            if containers > MAX_CONTAINERS:
+                raise _refuse(((), _NOT_A_BACKUP))
+        return json.loads(text, object_pairs_hook=_object)
+    except (ValueError, RecursionError):  # bad UTF-8, bad JSON, a huge number, too deep
         raise _refuse(((), "This file is not valid JSON. It may be cut off.")) from None
+
+
+def _over(cap: int, what: str) -> HTTPException:
+    return HTTPException(
+        status_code=409,
+        detail=f"You can have at most {cap} {what}. This backup would go over that.",
+    )
+
+
+def _validate(model: type[BaseModel], data, *loc) -> tuple:
+    """(the model, no errors) or (None, its errors)."""
+    try:
+        return model.model_validate(data), []
+    except ValidationError as e:
+        errors = e.errors(include_url=False, include_input=False, include_context=False)
+        return None, [((*loc, *at), msg) for at, msg in map(_error, errors)]
+
+
+def _parse(raw: bytearray) -> Backup:
+    with _parsing:
+        return _checked(_load(raw))
+
+
+def _checked(data) -> Backup:
     version = data.get("schema_version") if isinstance(data, dict) else None
     if type(version) is int and version > VERSION:
         raise _refuse(((), "This backup was made by a newer version of Talaan."))
     if type(version) is not int or version != VERSION:
-        raise _refuse(((), "This is not a Talaan backup."))
-    try:
-        backup = Backup.model_validate(data)
-    except ValidationError as e:
-        errors = e.errors(include_url=False, include_input=False, include_context=False)
-        raise _refuse(*map(_error, errors)) from None
+        raise _refuse(((), _NOT_A_BACKUP))
+    # The caps first, then record by record, so the errors held are never many more than MAX_ERRORS.
+    records = data.get("applications")
+    if isinstance(records, list):
+        if len(records) > APPLICATION_CAP:
+            raise _over(APPLICATION_CAP, "applications")
+        lists = (a.get("interviews") for a in records if isinstance(a, dict))
+        if sum(len(x) for x in lists if isinstance(x, list)) > INTERVIEW_CAP:
+            raise _over(INTERVIEW_CAP, "interviews")
+        data["applications"] = []
+    backup, errors = _validate(Backup, data)
+    for i, item in enumerate(records if isinstance(records, list) else ()):
+        if len(errors) >= MAX_ERRORS:
+            break
+        application, bad = _validate(BackupApplication, item, "applications", i)
+        errors += bad
+        if backup and application:
+            backup.applications.append(application)
+    if errors:
+        raise _refuse(*errors)
     required = [
         key
         for key, kept in (
@@ -229,10 +294,7 @@ def _plan(db: Session, user_id: int, backup: Backup) -> tuple[dict, list]:
         (new_interviews, interviews, INTERVIEW_CAP, "interviews"),
     ):
         if adding and have + adding > cap:
-            raise HTTPException(
-                status_code=409,
-                detail=f"You can have at most {cap} {what}. This backup would go over that.",
-            )
+            raise _over(cap, what)
     return {
         "exported_at": backup.exported_at,
         "options": backup.options,

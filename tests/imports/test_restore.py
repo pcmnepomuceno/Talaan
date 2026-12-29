@@ -4,6 +4,8 @@ deleted afterwards. Synthetic data only."""
 
 import copy
 import json
+import subprocess
+import sys
 import threading
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -383,7 +385,7 @@ def test_a_database_error_after_the_applications_rolls_everything_back(db, clien
 @BOTH
 @pytest.mark.parametrize(
     "raw",
-    [b"", json.dumps(backup(record())).encode()[:-40], b"\xff\xfe", b"[" * 200_000],
+    [b"", json.dumps(backup(record())).encode()[:-40], b"\xff\xfe", b"[" * 15_000, b"9" * 5000],
 )
 def test_not_json(client, db, me, url, raw):
     r = client.post(url, content=raw)
@@ -530,6 +532,112 @@ def test_interview_cap(client, db, me, monkeypatch, url):
     assert r.status_code == 409 and "2 interviews" in r.json()["detail"]
     assert total(db) == 1
     ok(client, backup(record(2, interviews=[interview()])), url)
+
+
+# ---- a hostile file must stay cheap (the API has 512 MB for everyone) -----------------------------
+
+
+def filled(unit, size=restore.MAX_BODY - 2000):
+    return ",".join([unit] * (size // (len(unit) + 1)))
+
+
+def wide(size=restore.MAX_BODY - 2000):
+    return "".join(f',"{n:06x}":0' for n in range(size // 11))
+
+
+def raw_backup(applications="", tail=""):
+    return json.dumps(backup())[:-2] + applications + "]" + tail + "}"
+
+
+def raw_record(interviews="", tail="", remarks="null"):
+    text = json.dumps(record(remarks=SENTINEL))
+    assert text.endswith('"interviews": []}')
+    return text[:-2].replace(f'"{SENTINEL}"', remarks) + interviews + "]" + tail + "}"
+
+
+HOSTILE = {
+    "empty records": lambda: raw_backup(filled("{}")),
+    "unknown keys in a record": lambda: raw_backup(raw_record(tail=wide())),
+    "unknown keys in an interview": lambda: raw_backup(
+        raw_record(json.dumps(interview())[:-1] + wide() + "}")
+    ),
+    "unknown keys at the top": lambda: raw_backup(tail=wide()),
+    "empty interviews in one record": lambda: raw_backup(raw_record(filled("{}"))),
+    "numbers as interviews": lambda: raw_backup(raw_record(filled("0"))),
+    "nested lists": lambda: raw_backup(
+        raw_record(remarks="[" + filled("[" * 400 + "]" * 400) + "]")
+    ),
+}
+# VmHWM is this process's own peak. RLIMIT_AS keeps a regression from taking the machine down.
+MEASURE = """
+import resource, sys
+resource.setrlimit(resource.RLIMIT_AS, (3 << 30, 3 << 30))
+import app.main
+from fastapi import HTTPException
+from fastapi.exceptions import RequestValidationError
+from app.imports import restore
+
+def kib(key):
+    return next(int(l.split()[1]) for l in open("/proc/self/status") if l.startswith(key))
+
+raw = bytearray(sys.stdin.buffer.read())
+before = kib("VmRSS")
+try:
+    restore._parse(raw)
+except (HTTPException, RequestValidationError):
+    print((kib("VmHWM") - before) // 1024)
+"""
+
+
+@pytest.mark.parametrize("name", HOSTILE)
+def test_a_hostile_file_is_refused_in_little_memory(name):
+    raw = HOSTILE[name]().encode()
+    assert 3_000_000 < len(raw) <= restore.MAX_BODY
+    r = subprocess.run(
+        [sys.executable, "-c", MEASURE],
+        input=raw,
+        capture_output=True,
+        timeout=60,
+        check=False,
+    )
+    assert r.returncode == 0, r.stderr[-300:]
+    assert int(r.stdout) < 100, "MB over the idle API"
+
+
+@BOTH
+def test_a_file_over_the_caps_is_refused_before_its_records_are_checked(
+    client, db, me, monkeypatch, url
+):
+    monkeypatch.setattr(restore, "APPLICATION_CAP", 2)
+    monkeypatch.setattr(restore, "INTERVIEW_CAP", 2)
+    r = client.post(url, json=backup({}, {}, {}))
+    assert r.status_code == 409 and "2 applications" in r.json()["detail"]
+    r = client.post(url, json=backup({"interviews": [{}]}, {"interviews": [{}, {}]}))
+    assert r.status_code == 409 and "2 interviews" in r.json()["detail"]
+    assert total(db) == 0
+
+
+def test_brackets_and_quotes_inside_text_do_not_count(client, db, me):
+    text = '[{"\\' * 1000
+    many = [record(n, remarks=text) for n in range(20)]
+    assert ok(client, backup(*many))["new_applications"] == 20
+    assert {a.remarks for a in apps(db, me)} == {text}
+
+
+def test_checking_stops_after_fifty_errors(client, me, monkeypatch):
+    checked = []
+    real = restore._error
+    monkeypatch.setattr(restore, "_error", lambda e: checked.append(1) or real(e))
+    r = client.post(PREVIEW, json=backup(*(record(i, status="x") for i in range(500))))
+    assert r.status_code == 422 and len(r.json()["detail"]) == 50
+    assert len(checked) == 50
+
+
+def test_a_file_as_large_as_an_export_can_be_is_accepted():
+    many = [record(n, interviews=[interview()] * (3 if n < 1000 else 2)) for n in range(2000)]
+    raw = json.dumps(backup(*many), separators=(",", ":")).encode()
+    assert len(raw) <= restore.MAX_BODY
+    assert len(restore._parse(bytearray(raw)).applications) == 2000
 
 
 def test_rate_limits_are_shared_with_import(client, me, monkeypatch):
