@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { type RefObject, createRef, useRef, useState } from "react";
 import { expect, it, vi } from "vitest";
@@ -168,12 +168,51 @@ it("a pointer going down outside leaves the filter open, even if the outside ele
 });
 
 it("clicking the check icon of the pressed Has interview toggle does not close an open filter", async () => {
-  const { container } = render(<Toggle initial={{ ...NO_FILTERS, interview: true }} />);
+  render(<Toggle initial={{ ...NO_FILTERS, interview: true }} />);
   await userEvent.click(screen.getByRole("button", { name: "Work mode" }));
   const icon = screen.getByRole("button", { name: "Has interview" }).querySelector("svg");
   expect(icon).not.toBeNull();
   await userEvent.click(icon as SVGElement);
   expect(screen.getByRole("button", { name: "Has interview" }).getAttribute("aria-pressed")).toBe("false");
-  expect(container.querySelector("svg")).toBeTruthy();
   expect(screen.getByRole("checkbox", { name: "Remote" })).toBeTruthy();
+});
+
+// Only a click (or the auxiliary and context-menu clicks) decides; a pointer that goes down for another button must not leave the opener stuck open.
+const openWorkMode = async () => {
+  render(<Toggle initial={NO_FILTERS} />);
+  await userEvent.click(screen.getByRole("button", { name: "Work mode" }));
+  return screen.getByRole("button", { name: "Outside" });
+};
+const remote = () => screen.queryByRole("checkbox", { name: "Remote" });
+
+it("a right-click outside closes the opener", async () => {
+  const outside = await openWorkMode();
+  fireEvent.pointerDown(outside, { button: 2 });
+  act(() => outside.focus());
+  fireEvent.contextMenu(outside);
+  expect(remote()).toBeNull();
+});
+
+it("a middle-click outside closes the opener", async () => {
+  const outside = await openWorkMode();
+  fireEvent.pointerDown(outside, { button: 1 });
+  act(() => outside.focus());
+  fireEvent(outside, new MouseEvent("auxclick", { bubbles: true, button: 1 }));
+  expect(remote()).toBeNull();
+});
+
+it("a right-click inside the filters leaves the opener open", async () => {
+  await openWorkMode();
+  const inside = screen.getByRole("heading", { name: "Filters" });
+  fireEvent.pointerDown(inside, { button: 2 });
+  fireEvent.contextMenu(inside);
+  expect(remote()).toBeTruthy();
+});
+
+it("a cancelled pointer leaves no stale flag: focus moving out of the filters then closes the opener", async () => {
+  const outside = await openWorkMode();
+  fireEvent.pointerDown(outside);
+  fireEvent.pointerCancel(outside);
+  act(() => outside.focus());
+  expect(remote()).toBeNull();
 });

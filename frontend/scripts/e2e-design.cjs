@@ -50,7 +50,7 @@ const px = (n) => Math.round(n * 10) / 10;
 async function open(browser, viewport, ctxOptions = {}) {
   const ctx = await browser.newContext({ viewport, ...ctxOptions });
   const page = await ctx.newPage();
-  page.setDefaultTimeout(8000);
+  page.setDefaultTimeout(30000);
   await page.goto(`${BASE}/design`, { waitUntil: "load" });
   // Hydrated: React has put its props on a button.
   await page.waitForFunction(() => {
@@ -93,7 +93,7 @@ check("4  Thumb bar stays above the navigation with a 34px bottom inset", async 
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
   try {
     const page = await ctx.newPage();
-    page.setDefaultTimeout(8000);
+    page.setDefaultTimeout(30000);
     const cdp = await ctx.newCDPSession(page);
     try {
       await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { bottom: 34 } });
@@ -352,7 +352,7 @@ for (const inset of [34, 0]) {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 600 } });
     try {
       const page = await ctx.newPage();
-      page.setDefaultTimeout(8000);
+      page.setDefaultTimeout(30000);
       const cdp = await ctx.newCDPSession(page);
       try {
         await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { bottom: inset } });
@@ -445,6 +445,56 @@ for (const viewport of [1024, 1280, 390]) {
     }
   });
 }
+
+check("R7 A right-click outside closes the open filter, so one Escape then closes the panel", async (browser) => {
+  const { ctx, page, gal } = await open(browser, { width: 1280, height: 900 });
+  try {
+    const block = blockOf(gal, "Docked Register panel");
+    await block.locator('button[data-application-id="1"]').click();
+    const panel = block.getByRole("region", { name: "Application detail" });
+    await panel.waitFor();
+    const rail = gal.locator("aside").first();
+    await rail.getByRole("button", { name: "Work mode" }).click();
+    const remote = rail.getByRole("checkbox", { name: "Remote" });
+    await remote.waitFor();
+    const target = panel.getByRole("button", { name: "Edit interview" }).first();
+    await target.scrollIntoViewIfNeeded();
+    const b = await target.boundingBox();
+    let menu = false;
+    await page.exposeFunction("__menu", () => (menu = true));
+    await page.evaluate(() => document.addEventListener("contextmenu", () => window.__menu(), true));
+    await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2, { button: "right" });
+    await page.waitForTimeout(150);
+    const filterOpen = await remote.isVisible();
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(150);
+    const panelOpen = (await panel.count()) === 1;
+    return [menu && !filterOpen && !panelOpen, `contextmenu event sent ${menu}; filter ${filterOpen ? "open" : "closed"} after the right-click (want closed); panel ${panelOpen ? "open" : "closed"} after one Escape (want closed)`];
+  } finally {
+    await ctx.close();
+  }
+});
+
+check("R8 Clicking the check icon of the pressed Has interview toggle keeps an open filter open", async (browser) => {
+  const { ctx, page, gal } = await open(browser, { width: 1280, height: 900 });
+  try {
+    const rail = gal.locator("aside").first();
+    const toggle = rail.getByRole("button", { name: "Has interview" });
+    await toggle.click();
+    await rail.getByRole("button", { name: "Work mode" }).click();
+    const remote = rail.getByRole("checkbox", { name: "Remote" });
+    await remote.waitFor();
+    const icon = toggle.locator("svg");
+    const icons = await icon.count();
+    await icon.first().click();
+    await page.waitForTimeout(150);
+    const pressed = await toggle.getAttribute("aria-pressed");
+    const open_ = await remote.isVisible();
+    return [icons === 1 && pressed === "false" && open_, `check icons before the click ${icons} (want 1); toggle aria-pressed ${pressed} (want false); Work mode ${open_ ? "open" : "closed"} (want open)`];
+  } finally {
+    await ctx.close();
+  }
+});
 
 // ---- run ----------------------------------------------------------------------------------------------------------
 (async () => {

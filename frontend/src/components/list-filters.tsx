@@ -156,8 +156,9 @@ export function ListFilters({
   const root = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState<Opener | null>(defaultOpen);
   const openers = useRef<Record<Opener, HTMLButtonElement | null>>({ date: null, mode: null });
-  // A pointer is in use: set when it goes down, cleared by the click or a key (not by pointerup: on touch, focus
-  // moves after it). While set, focus leaving the filters does not close the opener; the click decides.
+  // A pointer is in use: set when it goes down, cleared by the click (or the auxiliary and context-menu click of
+  // another button), a cancelled pointer or a key (not by pointerup: on touch, focus moves after it). While set,
+  // focus leaving the filters does not close the opener; the click decides.
   const pointerInUse = useRef(false);
 
   useEffect(() => {
@@ -166,6 +167,9 @@ export function ListFilters({
     pointerInUse.current = false;
     function down() {
       pointerInUse.current = true;
+    }
+    function cancel() {
+      pointerInUse.current = false;
     }
     // Capture phase: the target is judged before any handler re-renders (a click on the check icon of the pressed
     // toggle removes the icon, and a detached target is no longer inside the filters).
@@ -184,12 +188,18 @@ export function ListFilters({
       setOpen(null);
     }
     document.addEventListener("pointerdown", down, true);
+    document.addEventListener("pointercancel", cancel, true);
     document.addEventListener("click", away, true);
+    document.addEventListener("auxclick", away, true);
+    document.addEventListener("contextmenu", away, true);
     document.addEventListener("keydown", onKey, true);
     return () => {
       pointerInUse.current = false;
       document.removeEventListener("pointerdown", down, true);
+      document.removeEventListener("pointercancel", cancel, true);
       document.removeEventListener("click", away, true);
+      document.removeEventListener("auxclick", away, true);
+      document.removeEventListener("contextmenu", away, true);
       document.removeEventListener("keydown", onKey, true);
     };
   }, [open]);
