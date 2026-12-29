@@ -83,5 +83,6 @@ Session summary and the stage 4 plan: `docs/design/handoff-2026-12-26.md`.
 - Not checked: keyboard use, swipe on a real phone, loading and error states of the final design.
 - Stage 5 question: what the next-interview box heading says when the interview is today or tomorrow (the mockup only shows "In 5 days").
 - Stage 5 question: whether `/applications/[id]` stays as its own page.
+- Stage 5 code change: after a slow save the status control moves focus to its select even if the user has moved on, for example to the search field (`status-control.tsx`, `save()`). Take focus only when it is still on Save, on the select or on the page itself.
 - Not redesigned: login and signup, add and edit forms, Interviews, Inbox, Account, import, admin.
 
