@@ -14,6 +14,7 @@ import { useToast } from "@/components/toast";
 import { deleteAccount, getMe, logout, type User } from "@/lib/auth";
 import { downloadJson, exportJson, exportMarkdown, type ExportOptions } from "@/lib/export";
 import { ApiError, errorMessage } from "@/lib/http";
+import { MAX_BYTES } from "@/lib/restore";
 import { TokensSection } from "./tokens-section";
 
 const FEEDBACK_URL = "https://forms.gle/3hZLT139qzu4rYpw9";
@@ -207,6 +208,7 @@ function ExportSection() {
   const [busy, setBusy] = useState<"copy" | "download" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [fallback, setFallback] = useState<string | null>(null);
+  const [tooLarge, setTooLarge] = useState(false);
   const running = useRef(false);
   const area = useRef<HTMLTextAreaElement>(null);
 
@@ -225,6 +227,7 @@ function ExportSection() {
   const clear = () => {
     setError(null);
     setFallback(null);
+    setTooLarge(false);
   };
 
   async function run(action: "copy" | "download") {
@@ -233,8 +236,11 @@ function ExportSection() {
     setBusy(action);
     clear();
     try {
-      if (action === "download") downloadJson(await exportJson(opts));
-      else {
+      if (action === "download") {
+        const text = await exportJson(opts);
+        downloadJson(text);
+        setTooLarge(new TextEncoder().encode(text).length > MAX_BYTES);
+      } else {
         const pending = exportMarkdown(opts);
         const copied = copyWhenReady(pending); // calls clipboard.write synchronously, inside the click
         const text = await pending; // an export failure goes to the catch below (Banner), never the fallback box
@@ -286,6 +292,15 @@ function ExportSection() {
           {busy === "download" ? "Preparing…" : "Download JSON backup"}
         </Button>
       </div>
+      {tooLarge && (
+        <p role="status" className="text-body text-text-secondary">
+          Your backup is saved, but it is over 3.5 MB, too large to restore here. Keep the file, and email me if you need it back.
+        </p>
+      )}
+      <p className="text-body text-text-secondary">Have a backup? Restore adds what is missing and never changes what is here.</p>
+      <Button variant="secondary" href="/restore">
+        Restore from a backup
+      </Button>
       {fallback !== null && (
         <div className="flex flex-col items-start gap-3 self-stretch">
           <Textarea
