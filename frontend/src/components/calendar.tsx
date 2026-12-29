@@ -15,7 +15,8 @@ import { useToast } from "./toast";
 // cannot be read.
 const REVOKE_MS = 1000;
 
-// `button` (the next-interview box, 6.19): a small Primary button instead of the text action.
+// `button` (the next-interview box, 6.19): a small Primary button instead of the text action. It never
+// shrinks or wraps, so a long note beside it cannot squash its label.
 export function AddToCalendar({ interview, disabled = false, button = false }: { interview: AgendaInterview; disabled?: boolean; button?: boolean }) {
   const toast = useToast();
   const when = formatDateTimePHT(interview.scheduled_at);
@@ -38,7 +39,7 @@ export function AddToCalendar({ interview, disabled = false, button = false }: {
   const name = `Add to calendar, ${interview.company}, ${when}`;
   if (button)
     return (
-      <Button aria-label={name} aria-disabled={disabled || undefined} onClick={() => !disabled && download()} className="h-11! px-3.5! text-caption-bold!">
+      <Button aria-label={name} aria-disabled={disabled || undefined} onClick={() => !disabled && download()} className="h-11! shrink-0 px-3.5! text-caption-bold! whitespace-nowrap">
         Add to calendar
       </Button>
     );

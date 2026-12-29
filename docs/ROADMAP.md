@@ -181,6 +181,7 @@ Talaan must be usable on desktop and mobile. The later Vercel frontend is respon
 - PR #53 review, finding 6 (2026-12-05): accept checks the suggestion's type and application (422) before the locked status check, so a suggestion already decided can answer 422 instead of 409 (for example a stale tab on an accepted status_change whose application was deleted). Move the status check ahead of the application 422s.
 - Bottom navigation (2026-12-26): at 320px the "Applications" label fills its tab and touches the left screen edge.
 - Application detail app bar (2026-12-29): at 320px the title "Application detail" is cut to "Application d…" (the h1 needs 148px and has 127px beside Edit and Delete); it fits at 390px. It was already like this before the Add to calendar button change.
+- `scripts/e2e-design.cjs` (2026-12-29): check R2 (Escape in the header search) may be flaky. It failed once, with the search still showing "kape" after the first Escape, in a full run where the filters' click listener had been changed on purpose; it passed in the full runs after that. The cause is not proven; the check waits a fixed 150ms, so a slow machine is the first suspect. If it happens again, wait for the field to be empty instead of a fixed time.
 
 ## Maintenance
 

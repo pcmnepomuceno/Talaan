@@ -4,8 +4,8 @@
 //
 // Uses NO database and no API: it starts only `next dev` (port 3100, E2E_WEB_PORT to change) with BACKEND_URL
 // pointing at a closed port, and stops only that process group on success, failure and signals. It refuses to
-// start when the port is busy, so it never touches :3000 or :8000. /design is public; the one signed-in check
-// (finding 4) fakes the API answers in the browser. Every check runs, prints one PASS/FAIL line with the
+// start when the port is busy, so it never touches :3000 or :8000. /design is public; the signed-in checks
+// (finding 4 and R5 live) fake the API answers in the browser. Every check runs, prints one PASS/FAIL line with the
 // measured numbers, and the exit code is 1 when any failed.
 const { execFileSync, spawn } = require("node:child_process");
 const fs = require("node:fs");
@@ -50,7 +50,7 @@ const px = (n) => Math.round(n * 10) / 10;
 async function open(browser, viewport, ctxOptions = {}) {
   const ctx = await browser.newContext({ viewport, ...ctxOptions });
   const page = await ctx.newPage();
-  page.setDefaultTimeout(30000);
+  page.setDefaultTimeout(30000); // many checks run at once, so a page can be slow to compile and render
   await page.goto(`${BASE}/design`, { waitUntil: "load" });
   // Hydrated: React has put its props on a button.
   await page.waitForFunction(() => {
@@ -496,6 +496,222 @@ check("R8 Clicking the check icon of the pressed Has interview toggle keeps an o
   }
 });
 
+// ---- R5: Add to calendar next to a long note ---------------------------------------------------------------------
+const NOTE_WORDS = "Bring a printed copy of your resume and a valid ID, arrive ten minutes early, and ask for the recruiter at the front desk of the building before going up to the fourth floor where the technical panel will meet you for the first round of questions about your recent projects and how you work with a team";
+const NOTE_UNBROKEN = "A".repeat(204);
+
+for (const width of [1024, 1280]) {
+  check(`R5 Add to calendar stays one line inside the next-interview box beside a long note, at ${width}px`, async (browser) => {
+    const { ctx, page, gal } = await open(browser, { width, height: 900 });
+    try {
+      const block = blockOf(gal, "Docked Register panel");
+      await block.locator('button[data-application-id="1"]').click();
+      const panel = block.getByRole("region", { name: "Application detail" });
+      await panel.waitFor();
+      const box = panel.getByRole("region", { name: "Next interview" });
+      if ((await box.count()) !== 1) return [false, "the panel has no Next interview box for application 1"];
+      await box.scrollIntoViewIfNeeded();
+      const out = [];
+      let ok = true;
+      for (const [kind, note] of [["ordinary words", NOTE_WORDS.slice(0, 204)], ["one unbroken string", NOTE_UNBROKEN]]) {
+        const m = await box.evaluate((el, note) => {
+          const p = el.querySelector("p.whitespace-pre-line");
+          if (!p) return null;
+          p.textContent = note;
+          const btn = [...el.querySelectorAll("button")].find((b) => b.textContent.trim() === "Add to calendar");
+          const b = btn.getBoundingClientRect();
+          const e = el.getBoundingClientRect();
+          const n = p.getBoundingClientRect();
+          const range = document.createRange();
+          range.selectNodeContents(btn);
+          const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+          const label = range.getBoundingClientRect();
+          return {
+            lines,
+            labelInside: label.left >= b.left - 0.5 && label.right <= b.right + 0.5 && label.top >= b.top - 0.5 && label.bottom <= b.bottom + 0.5,
+            h: b.height,
+            w: b.width,
+            inBox: b.left >= e.left - 0.5 && b.right <= e.right + 0.5 && b.top >= e.top - 0.5 && b.bottom <= e.bottom + 0.5,
+            noteCut: p.scrollWidth > p.clientWidth,
+            noteInBox: n.left >= e.left - 0.5 && n.right <= e.right + 0.5,
+            overlap: n.left < b.right - 0.5 && n.right > b.left + 0.5 && n.top < b.bottom - 0.5 && n.bottom > b.top + 0.5,
+          };
+        }, note);
+        if (!m) return [false, "the Next interview box has no note paragraph"];
+        const good = m.lines === 1 && m.labelInside && m.h >= 44 && m.inBox && !m.noteCut && m.noteInBox && !m.overlap;
+        ok = ok && good;
+        out.push(`${kind}: button ${px(m.w)}x${px(m.h)}, label lines ${m.lines} (want 1), label inside button ${m.labelInside}, button inside box ${m.inBox}, note cut off ${m.noteCut}, note inside box ${m.noteInBox}, note overlaps button ${m.overlap}`);
+      }
+      return [ok, out.join(" | ")];
+    } finally {
+      await ctx.close();
+    }
+  });
+}
+
+// ---- R5 live: the text form of Add to calendar on the three live screens, with the API faked in the browser -----
+const phtDay = new Date(Date.now() + 3 * 86_400_000 + 8 * 3_600_000).toISOString().slice(0, 10);
+const AT = `${phtDay}T10:00:00+08:00`;
+const LONG_CO = "Pinagsama-samang Kumpanya ng Teknolohiya at Pagpapaunlad ng Kakayahan Incorporated Philippines";
+const LONG_JOB = "Senior Principal Staff Frontend Platform Reliability and Accessibility Engineering Lead for Mobile Web";
+const LONG_NOTES = `${NOTE_WORDS}.\nSecond paragraph: ${NOTE_WORDS.slice(0, 150)}.\n\nThird paragraph after a blank line.`;
+const stamp = "2026-12-01T00:00:00Z";
+const iv = (id, interviewer, remarks, extra = {}) => ({ id, job_application_id: 1, interviewer, scheduled_at: AT, mode: "on_site", outcome: "pending", remarks, created_at: stamp, updated_at: stamp, ...extra });
+const IV = [iv(11, "Maria Clara de los Santos-Villanueva y Fernandez, Head of Engineering Talent", LONG_NOTES), iv(12, "B".repeat(70), NOTE_UNBROKEN)];
+const APP = { id: 1, company: LONG_CO, job_name: LONG_JOB, contact_website: null, job_url: null, contact_email: null, status: "interviewing", salary: null, mode_of_work: null, remarks: null, date_applied: "2026-12-01", created_at: stamp, updated_at: stamp };
+const AG = [
+  { ...IV[0], company: LONG_CO, job_name: LONG_JOB },
+  { ...IV[1], company: "C".repeat(70), job_name: "D".repeat(80) },
+];
+
+// Two known backlog items on the DETAIL screen at 320px, each excused as narrowly as possible (that element, that screen, that
+// width), and each makes the check FAIL once it is gone, so neither exception can outlive its fix:
+//  - the app bar title (the h1 in the header) is cut off with an ellipsis (docs/ROADMAP.md backlog, 2026-12-29);
+//  - the bottom navigation's "Applications" label sticks out of the left screen edge by at most 1.5px, and only that
+//    one finding is excused (docs/ROADMAP.md backlog, "Bottom navigation", 2026-12-26).
+const SCREENS = {
+  detail: { url: "/applications/1" },
+  agenda: { url: "/interviews" },
+  month: { url: `/interviews?view=month&month=${phtDay.slice(0, 7)}&day=${phtDay}` },
+};
+for (const [name, { url }] of Object.entries(SCREENS)) {
+  for (const width of [320, 390]) {
+    check(`R5 live ${name} ${width}px: Add to calendar and long notes fit, nothing cut off`, async (browser) => {
+      const ctx = await browser.newContext({ viewport: { width, height: 800 } });
+      try {
+        const page = await ctx.newPage();
+        page.setDefaultTimeout(60000);
+        await ctx.addCookies([{ name: "session_token", value: "fake", url: BASE }]);
+        const unmatched = [];
+        await page.route("**/api/**", (route) => {
+          const u = new URL(route.request().url());
+          const p = u.pathname;
+          const json = (body) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+          if (p === "/api/v1/health") return json({ status: "ok" });
+          if (p === "/api/v1/me") return json({ id: 1, email: "e2e@example.ph", is_admin: false });
+          if (p === "/api/v1/suggestions/count") return json({ count: 0 });
+          if (p === "/api/v1/applications") return json({ items: [APP], total: 1 });
+          if (p === "/api/v1/applications/1") return json(APP);
+          if (p === "/api/v1/applications/1/interviews") return json({ items: IV, total: IV.length });
+          if (p === "/api/v1/interviews") return json({ items: AG, total: AG.length, as_of: new Date().toISOString() });
+          if (p === "/api/v1/interviews/calendar") return json({ items: AG, total: AG.length, truncated: false, from: u.searchParams.get("from"), to: u.searchParams.get("to") });
+          unmatched.push(`${route.request().method()} ${p}${u.search}`);
+          return route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ detail: "unmatched" }) });
+        });
+        await page.goto(`${BASE}${url}`, { waitUntil: "load" });
+        const adds = page.getByRole("button", { name: /^Add to calendar/ });
+        try {
+          await adds.first().waitFor();
+        } catch {
+          return [false, `Add to calendar never appeared; unmatched requests: ${unmatched.join(", ") || "none"}; page text: ${(await page.locator("body").innerText()).slice(0, 160).replace(/\s+/g, " ")}`];
+        }
+        await page.waitForTimeout(500);
+        await page.screenshot({ path: path.join(FRONTEND, `.screenshots/r5-${name}-${width}.png`), fullPage: true });
+        const count = await adds.count();
+        const m = await page.evaluate(({ vw, known }) => {
+          const rows = [...document.querySelectorAll("li")].filter((li) => [...li.querySelectorAll("button")].some((b) => /^Add to calendar/.test(b.getAttribute("aria-label") ?? "")));
+          const bad = [];
+          const rowInfo = rows.map((li, n) => {
+            const r = li.getBoundingClientRect();
+            const btn = [...li.querySelectorAll("button")].find((b) => /^Add to calendar/.test(b.getAttribute("aria-label") ?? ""));
+            btn.scrollIntoView({ block: "center" });
+            const b = btn.getBoundingClientRect();
+            const mid = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+            const range = document.createRange();
+            range.selectNodeContents(btn);
+            const lines = new Set([...range.getClientRects()].map((x) => Math.round(x.top))).size;
+            if (!(b.width > 0 && b.height >= 44 && !!mid && btn.contains(mid))) bad.push(`row ${n}: Add to calendar not really on the page (${Math.round(b.width)}x${Math.round(b.height)}, hit ${mid?.tagName})`);
+            if (lines !== 1) bad.push(`row ${n}: Add to calendar on ${lines} lines`);
+            for (const el of li.querySelectorAll("*")) {
+              const cs = getComputedStyle(el);
+              if (cs.display === "none") continue;
+              const rect = el.getBoundingClientRect();
+              const own = [...el.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim());
+              const tag = `${el.tagName.toLowerCase()} "${(el.textContent || el.getAttribute("aria-label") || "").trim().slice(0, 24)}"`;
+              if (rect.width > 0 && (rect.left < r.left - 0.5 || rect.right > r.right + 0.5 || rect.left < -0.5 || rect.right > vw + 0.5)) bad.push(`row ${n}: ${tag} outside the row or viewport (${Math.round(rect.left)}..${Math.round(rect.right)} in ${Math.round(r.left)}..${Math.round(r.right)}, viewport ${vw})`);
+              if (own && cs.display !== "inline" && el.scrollWidth > el.clientWidth + 0.5) bad.push(`row ${n}: ${tag} scrollWidth ${el.scrollWidth} > clientWidth ${el.clientWidth}`);
+              if (own && cs.getPropertyValue("-webkit-line-clamp") !== "none" && cs.getPropertyValue("-webkit-line-clamp") !== "") bad.push(`row ${n}: ${tag} has a line clamp`);
+              if (own && cs.textOverflow === "ellipsis") bad.push(`row ${n}: ${tag} truncates with an ellipsis`);
+              for (let a = el.parentElement; a && a !== li.parentElement; a = a.parentElement) {
+                const ac = getComputedStyle(a);
+                if (/hidden|clip/.test(ac.overflowX + ac.overflowY) && own) {
+                  const ar = a.getBoundingClientRect();
+                  if (rect.width > 0 && (rect.left < ar.left - 0.5 || rect.right > ar.right + 0.5 || rect.bottom > ar.bottom + 0.5 || rect.top < ar.top - 0.5)) bad.push(`row ${n}: ${tag} is clipped by an ancestor with hidden overflow`);
+                }
+              }
+            }
+            return `row ${n}: ${Math.round(b.width)}x${Math.round(b.height)} button, ${lines} line`;
+          });
+          // The whole screen: the app bar, main and the bottom navigation, not only the rows.
+          const screenFindings = [];
+          const knownFindings = [];
+          const knownTitle = [];
+          const knownLabel = [];
+          const hiddenText = (el) => {
+            // Visually hidden text (sr-only, the skip link) is a general rule: a box of at most 1px, or clipped to nothing.
+            for (let a = el; a && a !== document.body; a = a.parentElement) {
+              const c = getComputedStyle(a);
+              const r = a.getBoundingClientRect();
+              if (c.display === "none" || c.visibility === "hidden") return true;
+              if ((r.width <= 1 && r.height <= 1) || c.clipPath.startsWith("inset(50%") || /rect\(0(px)?,? ?0(px)?,? ?0(px)?,? ?0(px)?\)/.test(c.clip)) return true;
+            }
+            return false;
+          };
+          for (const root of document.querySelectorAll("header, main, nav")) {
+            for (const el of root.querySelectorAll("*")) {
+              const own = [...el.childNodes].find((c) => c.nodeType === 3 && c.textContent.trim());
+              if (!own || hiddenText(el)) continue;
+              const cs = getComputedStyle(el);
+              const rect = el.getBoundingClientRect();
+              const tag = `${el.tagName.toLowerCase()} "${el.textContent.trim().slice(0, 28)}"`;
+              const found = [];
+              const cutX = el.scrollWidth > el.clientWidth + 0.5 && cs.display !== "inline";
+              if (cutX) found.push(`${tag} scrollWidth ${el.scrollWidth} > clientWidth ${el.clientWidth}`);
+              if (cs.textOverflow === "ellipsis" && cutX) found.push(`${tag} is cut with an ellipsis`);
+              const clamp = cs.getPropertyValue("-webkit-line-clamp");
+              if (clamp && clamp !== "none" && el.scrollHeight > el.clientHeight + 0.5) found.push(`${tag} is cut by a line clamp (${clamp})`);
+              if (rect.left < -0.5 || rect.right > vw + 0.5) found.push(`${tag} is outside the viewport (${Math.round(rect.left)}..${Math.round(rect.right)}, viewport ${vw})`);
+              const range = document.createRange();
+              range.selectNodeContents(el);
+              const tr = range.getBoundingClientRect();
+              if (cs.display !== "inline" && (tr.right > rect.right + 0.5 || tr.left < rect.left - 0.5)) found.push(`${tag} text spills out of its box (text ${Math.round(tr.left)}..${Math.round(tr.right)}, box ${Math.round(rect.left)}..${Math.round(rect.right)})`);
+              for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+                const ac = getComputedStyle(a);
+                const ar = a.getBoundingClientRect();
+                const hx = /hidden|clip/.test(ac.overflowX);
+                const hy = /hidden|clip/.test(ac.overflowY);
+                if ((hx && (rect.left < ar.left - 0.5 || rect.right > ar.right + 0.5)) || (hy && (rect.top < ar.top - 0.5 || rect.bottom > ar.bottom + 0.5)))
+                  found.push(`${tag} is clipped by a <${a.tagName.toLowerCase()}> with hidden overflow`);
+              }
+              const isTitle = known && el.matches("header h1");
+              const isLabel = known && el.tagName === "SPAN" && el.textContent.trim() === "Applications" && !!el.closest('nav[aria-label="Main"]');
+              const slight = rect.left >= -1.5 && rect.right <= vw + 0.5;
+              for (const f of found) {
+                if (isTitle || (isLabel && slight && f.startsWith(`${tag} is outside the viewport`))) {
+                  (isTitle ? knownTitle : knownLabel).push(f);
+                  knownFindings.push(`[known ${isTitle ? "title" : "label"}] ${f}`);
+                } else screenFindings.push(f);
+              }
+            }
+          }
+          const h1 = document.querySelector("header h1");
+          const h1Info = h1 ? `app bar h1 "${h1.textContent}" scrollWidth ${h1.scrollWidth}, clientWidth ${h1.clientWidth}` : "no app bar h1";
+          if (known && knownTitle.length === 0) screenFindings.push("the known cut-off title at 320px is no longer cut off: remove the exception");
+          if (known && knownLabel.length === 0) screenFindings.push('the "Applications" navigation label at 320px is no longer outside the viewport: remove the exception');
+          bad.push(...screenFindings);
+          const doc = document.documentElement;
+          if (doc.scrollWidth > window.innerWidth) bad.push(`the page scrolls sideways (scrollWidth ${doc.scrollWidth} > innerWidth ${window.innerWidth})`);
+          return { rows: rows.length, rowInfo, bad, sw: doc.scrollWidth, h1Info, knownFindings };
+        }, { vw: width, known: name === "detail" && width === 320 });
+        const good = m.rows >= 1 && m.rows === count && m.bad.length === 0 && unmatched.length === 0;
+        return [good, `${m.rows} rows with Add to calendar (${count} buttons), page scrollWidth ${m.sw}/${width}; ${m.rowInfo.join("; ")}; ${m.h1Info}; known exception: ${m.knownFindings.join(" | ") || "none"}; problems: ${m.bad.join(" | ") || "none"}; unmatched requests: ${unmatched.join(", ") || "none"}`];
+      } finally {
+        await ctx.close();
+      }
+    });
+  }
+}
+
 // ---- run ----------------------------------------------------------------------------------------------------------
 (async () => {
   if (listening(PORT)) {
@@ -514,7 +730,7 @@ check("R8 Clicking the check icon of the pressed Has interview toggle keeps an o
   let browser;
   try {
     await waitFor(`${BASE}/design`, "next dev");
-    await fetch(`${BASE}/interviews`, { headers: { cookie: "session_token=fake" } }).catch(() => {}); // compile it before the parallel run
+    for (const u of ["/interviews", "/applications/1"]) await fetch(`${BASE}${u}`, { headers: { cookie: "session_token=fake" } }).catch(() => {}); // compile them before the parallel run
     browser = await chromium.launch(chromiumOptions());
     const results = await Promise.all(
       checks.map(async ([label, fn]) => {
