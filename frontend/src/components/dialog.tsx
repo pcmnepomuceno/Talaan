@@ -92,8 +92,9 @@ export function Dialog({
       }`}
     >
       {badge}
-      {headerAction ? (
-        <div className="flex min-h-11 items-center justify-between gap-3">
+      {headerAction !== undefined ? (
+        // Branches on undefined, not truthiness: a `false` action keeps the title mounted (and focused).
+        <div className={headerAction ? "flex min-h-11 items-center justify-between gap-3" : undefined}>
           {heading}
           {headerAction}
         </div>

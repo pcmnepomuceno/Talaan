@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { type ListFilter, STATUSES, type Status } from "../lib/types";
 import { Button, TextAction } from "./button";
 import { Dialog } from "./dialog";
@@ -103,8 +103,14 @@ export function StageSheet({
   onClearAll: () => void;
   children?: ReactNode;
 }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  // Clear all leaves the page once nothing is set, so focus goes to the title first.
+  const clear = () => {
+    heading.current?.focus();
+    onClearAll();
+  };
   return (
-    <Dialog sheet focusTitle open={open} onClose={onClose} title="Show" headerAction={canClear && <TextAction onClick={onClearAll}>Clear all</TextAction>}>
+    <Dialog sheet focusTitle open={open} onClose={onClose} title="Show" headingRef={heading} headerAction={canClear && <TextAction onClick={clear}>Clear all</TextAction>}>
       <div role="group" aria-label="Stage" className="mt-2 mb-3 grid grid-cols-2 gap-1.5">
         {[...OPEN, ...CLOSED].map((s) => (
           <StageButton key={s} stage={s} value={value} counts={counts} onChange={onChange} ruled />

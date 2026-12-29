@@ -1,6 +1,6 @@
 "use client";
 
-import { type FocusEvent, type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type FocusEvent, type ReactNode, type Ref, type RefObject, useEffect, useId, useRef, useState } from "react";
 import { WORK_MODES, type WorkMode } from "../lib/types";
 import { TextAction } from "./button";
 import { Icon } from "./icon";
@@ -17,7 +17,11 @@ export const MODE_CHOICES: readonly { value: ModeKey; label: string }[] = [...WO
 export const filtersSet = (f: Filters) => !!(f.from || f.to || f.modes.length || f.interview);
 
 const SHORT = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" });
-const short = (ymd: string) => SHORT.format(new Date(`${ymd}T00:00:00Z`));
+// A date input can hold a year with more than four digits, which Intl rejects: show the text as typed.
+const short = (ymd: string) => {
+  const d = new Date(`${ymd}T00:00:00Z`);
+  return Number.isNaN(d.getTime()) ? ymd : SHORT.format(d);
+};
 
 export type ChipKey = "stage" | "search" | "date" | "mode" | "interview";
 export type Chip = { key: ChipKey; label: string };
@@ -43,32 +47,54 @@ export function FilterChips({
   filters,
   onRemove,
   onClearAll,
+  focusWhenEmpty,
 }: {
   stage: Stage;
   search: string;
   filters: Filters;
   onRemove: (key: ChipKey) => void;
   onClearAll: () => void;
+  // Where focus goes when the last chip is removed or Clear all is chosen (the chips are gone then): the screen
+  // passes an element that stays, e.g. the "Filters" heading of the rail.
+  focusWhenEmpty: RefObject<HTMLElement | null>;
 }) {
+  const chipButtons = useRef<(HTMLButtonElement | null)[]>([]);
   const chips = activeChips({ stage, search, filters });
   if (!chips.length) return null;
+  // The removed chip takes focus with it, so focus moves first: to the next chip, or the previous one for the
+  // last chip (never Clear all, so a second Enter cannot clear everything), or `focusWhenEmpty` for the only chip.
+  function remove(i: number, key: ChipKey) {
+    const neighbour = chipButtons.current[i + 1] ?? chipButtons.current[i - 1];
+    (neighbour ?? focusWhenEmpty.current)?.focus();
+    onRemove(key);
+  }
   return (
     <div role="group" aria-label="Active filters" className="flex flex-wrap items-center gap-2">
-      {chips.map((c) => (
+      {chips.map((c, i) => (
         <button
           key={c.key}
+          ref={(el) => {
+            chipButtons.current[i] = el;
+          }}
           type="button"
           aria-label={`Remove filter, ${c.label}`}
-          onClick={() => onRemove(c.key)}
-          className="flex min-h-11 items-center gap-2 rounded-sm bg-primary-tint px-3 text-left text-caption-bold text-primary"
+          onClick={() => remove(i, c.key)}
+          className="flex min-h-11 max-w-full items-center gap-2 rounded-sm bg-primary-tint px-3 text-left text-caption-bold text-primary"
         >
-          {c.label}
-          <span aria-hidden className="text-section-title">
+          <span className="min-w-0 [overflow-wrap:anywhere]">{c.label}</span>
+          <span aria-hidden className="shrink-0 text-section-title">
             ×
           </span>
         </button>
       ))}
-      <TextAction onClick={onClearAll}>Clear all</TextAction>
+      <TextAction
+        onClick={() => {
+          focusWhenEmpty.current?.focus();
+          onClearAll();
+        }}
+      >
+        Clear all
+      </TextAction>
     </div>
   );
 }
@@ -93,6 +119,8 @@ function DateInput({ label, value, onChange }: { label: string; value: string; o
       {label}
       <input
         type="date"
+        min="0001-01-01"
+        max="9999-12-31"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         className="h-11 w-full min-w-0 rounded-sm border border-border-input bg-surface-card px-2 text-body-medium text-text-primary"
@@ -113,8 +141,10 @@ export function ListFilters({
   followUp = false,
   sheet = false,
   defaultOpen = null,
+  headingRef,
 }: {
   defaultOpen?: Opener | null; // for a gallery specimen
+  headingRef?: Ref<HTMLHeadingElement>; // the rail's "Filters" heading, where focus goes when the chips are gone
   value: Filters;
   onChange: (next: Filters) => void;
   followUp?: boolean;
@@ -127,21 +157,28 @@ export function ListFilters({
 
   useEffect(() => {
     if (!open) return;
+    const current = open;
     function away(e: PointerEvent) {
       if (!root.current?.contains(e.target as Node)) setOpen(null);
     }
+    // Escape is heard on the document, not on the group: after a click on the heading or the rail's padding
+    // focus is on <body>, and the key must still close the opener and not the docked panel (6.22).
+    // A dialog on top is left alone. defaultPrevented is for a second open ListFilters on the page: one key closes one filter.
+    function onKey(e: globalThis.KeyboardEvent) {
+      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector("dialog[open]")) return;
+      e.preventDefault(); // the docked panel ignores a key an opener already took
+      openers.current[current]?.focus();
+      setOpen(null);
+    }
     document.addEventListener("pointerdown", away);
-    return () => document.removeEventListener("pointerdown", away);
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", onKey, true);
+    };
   }, [open]);
 
   if (followUp) return <FollowUpNote filters={value} />;
-
-  function onKeyDown(e: KeyboardEvent) {
-    if (e.key !== "Escape" || !open) return;
-    e.preventDefault(); // the docked panel (6.22) ignores a key an opener already took
-    openers.current[open]?.focus();
-    setOpen(null);
-  }
 
   // Focus moving out of the filters closes the opener, so it never stays open while Escape is meant for the docked panel (6.22).
   function onBlur(e: FocusEvent) {
@@ -202,8 +239,8 @@ export function ListFilters({
   );
 
   return (
-    <div ref={root} role="group" aria-labelledby={heading} onKeyDown={onKeyDown} onBlur={onBlur} className="mt-2 flex flex-col gap-1.5 border-t border-border-subtle pt-2">
-      <h2 id={heading} className="px-0.5 text-caption-bold text-text-secondary">
+    <div ref={root} role="group" aria-labelledby={heading} onBlur={onBlur} className="mt-2 flex flex-col gap-1.5 border-t border-border-subtle pt-2">
+      <h2 ref={headingRef} id={heading} tabIndex={-1} className="px-0.5 text-caption-bold text-text-secondary outline-none">
         Filters
       </h2>
       {opener("date", "Date applied", !!(value.from || value.to), dates)}

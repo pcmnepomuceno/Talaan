@@ -1,0 +1,156 @@
+// Local browser check of the v3.0 Applications components on /design. NOT part of package.json or CI.
+//
+//   NODE_PATH=<dir containing playwright> PW_CHROMIUM=<matching chrome> node scripts/e2e-design.cjs
+//
+// Uses NO database and no API: it starts only `next dev` (port 3100, E2E_WEB_PORT to change) with BACKEND_URL
+// pointing at a closed port, and stops only that process group on success, failure and signals. It refuses to
+// start when the port is busy, so it never touches :3000 or :8000. /design is public; the one signed-in check
+// (finding 4) fakes the API answers in the browser. Every check runs, prints one PASS/FAIL line with the
+// measured numbers, and the exit code is 1 when any failed.
+const { execFileSync, spawn } = require("node:child_process");
+const fs = require("node:fs");
+const path = require("node:path");
+const { chromium } = require("playwright");
+const { FRONTEND, chromiumOptions, waitFor } = require("./local-env.cjs");
+
+const PORT = Number(process.env.E2E_WEB_PORT) || 3100;
+const BASE = `http://localhost:${PORT}`;
+const LOGS = path.join(FRONTEND, ".screenshots/logs");
+
+function listening(port) {
+  try {
+    return execFileSync("ss", ["-ltnH", `sport = :${port}`], { encoding: "utf8" }).trim() !== "";
+  } catch {
+    return true; // cannot check the port: refuse to start
+  }
+}
+
+let web = null;
+const stopWeb = () => {
+  if (!web || web.exitCode !== null) return;
+  try {
+    process.kill(-web.pid, "SIGTERM");
+  } catch {}
+};
+async function cleanup() {
+  stopWeb();
+  await new Promise((r) => setTimeout(r, 1000));
+  if (web && web.exitCode === null) try { process.kill(-web.pid, "SIGKILL"); } catch {}
+}
+for (const sig of ["SIGINT", "SIGTERM"]) process.once(sig, () => cleanup().finally(() => process.exit(130)));
+
+// ---- helpers -------------------------------------------------------------------------------------------------
+/** The Applications gallery in its light copy (/design renders each gallery twice). */
+const galleryOf = (page) =>
+  page.locator("section").filter({ has: page.getByRole("heading", { level: 2, name: "Applications components (v3.0)" }) }).locator('section[data-theme="light"]').first();
+const blockOf = (gal, title) => gal.locator("h4", { hasText: title }).locator("xpath=..");
+const specimenOf = (gal, title) => gal.locator("h5", { hasText: title }).locator("xpath=..");
+const px = (n) => Math.round(n * 10) / 10;
+
+async function open(browser, viewport, ctxOptions = {}) {
+  const ctx = await browser.newContext({ viewport, ...ctxOptions });
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(8000);
+  await page.goto(`${BASE}/design`, { waitUntil: "load" });
+  // Hydrated: React has put its props on a button.
+  await page.waitForFunction(() => {
+    const b = document.querySelector("main button");
+    return !!b && Object.keys(b).some((k) => k.startsWith("__reactProps"));
+  });
+  return { ctx, page, gal: galleryOf(page) };
+}
+const dialogsOpen = (page) => page.evaluate(() => document.querySelectorAll("dialog[open]").length);
+
+// ---- checks: each returns [ok, measured] -------------------------------------------------------------------------
+const checks = [];
+const check = (label, fn) => checks.push([label, fn]);
+
+check("9  A long search chip stays inside the stage rail", async (browser) => {
+  const { ctx, page, gal } = await open(browser, { width: 1280, height: 900 });
+  try {
+    await gal.getByRole("searchbox", { name: "Search by job or company" }).first().fill("https://jobs.example.ph/careers/senior-engineer");
+    const rail = gal.locator("aside").first();
+    const chip = rail.getByRole("button", { name: /^Remove filter, Search:/ });
+    await chip.scrollIntoViewIfNeeded();
+    const railBox = await rail.boundingBox();
+    const cs = await rail.evaluate((el) => {
+      const s = getComputedStyle(el);
+      return parseFloat(s.paddingRight) + parseFloat(s.borderRightWidth);
+    });
+    const c = await chip.boundingBox();
+    const limit = railBox.x + railBox.width - cs;
+    return [c.x + c.width <= limit + 0.5, `chip right edge ${px(c.x + c.width)}px, rail content right edge ${px(limit)}px, chip width ${px(c.width)}px`];
+  } finally {
+    await ctx.close();
+  }
+});
+
+check("5  (confirm) Escape after a click on the Filters heading closes the filter, not the panel", async (browser) => {
+  const { ctx, page, gal } = await open(browser, { width: 1280, height: 900 });
+  try {
+    const block = blockOf(gal, "Docked Register panel");
+    await block.locator('button[data-application-id="1"]').click();
+    const panel = block.getByRole("region", { name: "Application detail" });
+    await panel.waitFor();
+    const rail = gal.locator("aside").first();
+    await rail.getByRole("button", { name: "Work mode" }).click();
+    const remote = rail.getByRole("checkbox", { name: "Remote" });
+    await remote.waitFor();
+    await rail.getByRole("heading", { name: "Filters" }).click();
+    const stillOpen = await remote.isVisible();
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(150);
+    const filterOpen = await remote.isVisible();
+    const panelOpen = (await panel.count()) === 1;
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(150);
+    const panelAfterTwo = (await panel.count()) === 1;
+    return [stillOpen && !filterOpen && panelOpen && !panelAfterTwo, `after the first Escape: filter ${filterOpen ? "open" : "closed"} (want closed), panel ${panelOpen ? "open" : "closed"} (want open); after the second: panel ${panelAfterTwo ? "open" : "closed"} (want closed)`];
+  } finally {
+    await ctx.close();
+  }
+});
+
+// ---- run ----------------------------------------------------------------------------------------------------------
+(async () => {
+  if (listening(PORT)) {
+    console.error(`Port ${PORT} is busy; refusing to start (set E2E_WEB_PORT to another port).`);
+    process.exit(2);
+  }
+  fs.mkdirSync(LOGS, { recursive: true });
+  const log = path.join(LOGS, "design.log");
+  web = spawn("npx", ["next", "dev", "-p", String(PORT)], {
+    cwd: FRONTEND,
+    detached: true,
+    stdio: ["ignore", fs.openSync(log, "w"), fs.openSync(log, "a")],
+    env: { ...process.env, BACKEND_URL: "http://127.0.0.1:9", HIDE_DEV_INDICATOR: "1", NEXT_TELEMETRY_DISABLED: "1" },
+  });
+  let failed = 0;
+  let browser;
+  try {
+    await waitFor(`${BASE}/design`, "next dev");
+    await fetch(`${BASE}/interviews`, { headers: { cookie: "session_token=fake" } }).catch(() => {}); // compile it before the parallel run
+    browser = await chromium.launch(chromiumOptions());
+    const results = await Promise.all(
+      checks.map(async ([label, fn]) => {
+        try {
+          return [label, ...(await fn(browser))];
+        } catch (e) {
+          return [label, false, `error: ${String(e.message).split("\n")[0]}`];
+        }
+      }),
+    );
+    for (const [label, ok, extra] of results) {
+      console.log(`${ok ? "PASS" : "FAIL"}  ${label}  ${extra}`);
+      if (!ok) failed++;
+    }
+    console.log(`\n${results.length - failed} of ${results.length} checks passed; next dev :${PORT} stopped by this run (log: ${log})`);
+  } catch (e) {
+    console.error(`FAIL  setup: ${e.message}`);
+    failed++;
+  } finally {
+    await browser?.close().catch(() => {});
+    await cleanup();
+  }
+  process.exit(failed ? 1 : 0);
+})();

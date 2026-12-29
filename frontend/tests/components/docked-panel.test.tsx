@@ -2,8 +2,9 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
+import { useState } from "react";
 import { DetailHeader } from "../../src/components/detail-parts";
-import { DockedPanel } from "../../src/components/dialog";
+import { DockedPanel, Dialog } from "../../src/components/dialog";
 import { ListFilters, NO_FILTERS } from "../../src/components/list-filters";
 import type { Application } from "../../src/lib/types";
 
@@ -44,4 +45,38 @@ it("an opener closes when focus moves out of the filters, so Escape closes the p
   expect(screen.queryByRole("checkbox", { name: "Remote" })).toBeNull();
   await userEvent.keyboard("{Escape}");
   expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+// Finding 5: Escape after a click on the Filters heading (focus on <body>) must close the open filter, not the panel.
+it("Escape closes only the open filter even when focus is on the page, then the panel", async () => {
+  const onClose = vi.fn();
+  render(<><ListFilters value={NO_FILTERS} onChange={() => {}} />{panel(app(1, "First job"), onClose)}</>);
+  const opener = screen.getByRole("button", { name: "Work mode" });
+  await userEvent.click(opener);
+  await userEvent.click(screen.getByRole("heading", { name: "Filters" }));
+  await userEvent.keyboard("{Escape}");
+  expect(onClose).not.toHaveBeenCalled();
+  expect(screen.queryByRole("checkbox", { name: "Remote" })).toBeNull();
+  expect(document.activeElement).toBe(opener);
+  await userEvent.keyboard("{Escape}");
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+it("with a dialog open on top, Escape closes only the dialog, not the open filter", async () => {
+  function Page() {
+    const [open, setOpen] = useState(true);
+    return (
+      <>
+        <ListFilters value={NO_FILTERS} onChange={() => {}} />
+        <Dialog open={open} onClose={() => setOpen(false)} title="Sure?">
+          <button>Yes</button>
+        </Dialog>
+      </>
+    );
+  }
+  render(<Page />);
+  await userEvent.click(screen.getByRole("button", { name: "Work mode" }));
+  await userEvent.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog", { name: "Sure?" })).toBeNull();
+  expect(screen.getByRole("checkbox", { name: "Remote" })).toBeTruthy();
 });

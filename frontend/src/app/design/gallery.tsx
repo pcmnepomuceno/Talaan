@@ -408,6 +408,7 @@ export function ApplicationsGallery() {
   };
   const dockRow = rows.find((r) => r.id === dock);
   const dockDemo = useRef<HTMLDivElement>(null);
+  const filtersHeading = useRef<HTMLHeadingElement>(null);
   const closeDock = () => {
     dockDemo.current?.querySelector<HTMLElement>(`[data-application-id="${dock}"]`)?.focus();
     setDock(null);
@@ -419,6 +420,7 @@ export function ApplicationsGallery() {
       filters={filters}
       onRemove={(k) => (k === "stage" ? setStage("all") : k === "search" ? setSearch("") : setFilters({ ...filters, ...(k === "date" ? { from: "", to: "" } : k === "mode" ? { modes: [] } : { interview: false }) }))}
       onClearAll={clearAll}
+      focusWhenEmpty={filtersHeading}
     />
   );
   return (
@@ -427,7 +429,7 @@ export function ApplicationsGallery() {
         <div className="flex flex-wrap items-start gap-4">
           <Specimen title="Interactive, with filters and chips" className="w-[200px]">
             <StageRail value={stage} counts={counts} onChange={setStage} onAdd={soon}>
-              <ListFilters value={filters} onChange={setFilters} followUp={stage === "follow_up"} />
+              <ListFilters headingRef={filtersHeading} value={filters} onChange={setFilters} followUp={stage === "follow_up"} />
               <div className="mt-2">{chips}</div>
             </StageRail>
           </Specimen>
@@ -461,7 +463,7 @@ export function ApplicationsGallery() {
             <ListFilters defaultOpen="mode" value={SET} onChange={() => {}} />
           </Specimen>
           <Specimen title="Chips for every setting, then Clear all">
-            <FilterChips stage="applied" search="kape" filters={SET} onRemove={() => {}} onClearAll={() => {}} />
+            <FilterChips stage="applied" search="kape" filters={SET} onRemove={() => {}} onClearAll={() => {}} focusWhenEmpty={{ current: null }} />
           </Specimen>
           <Specimen title="Follow-up view with a filter set: the note replaces the controls">
             <ListFilters followUp value={SET} onChange={() => {}} />

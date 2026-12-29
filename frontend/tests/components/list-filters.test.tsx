@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { type RefObject, createRef, useRef, useState } from "react";
 import { expect, it, vi } from "vitest";
+import type { Stage } from "../../src/components/stage-list";
 import { activeChips, FilterChips, FollowUpNote, type Filters, ListFilters, NO_FILTERS } from "../../src/components/list-filters";
 
 const all: Filters = { from: "2026-09-01", to: "2026-10-28", modes: ["remote", "hybrid"], interview: true };
@@ -26,7 +28,7 @@ it("has no chips in the Follow-up view", () => {
 it("each chip is a button named Remove filter, and Clear all clears everything", async () => {
   const onRemove = vi.fn();
   const onClearAll = vi.fn();
-  render(<FilterChips stage="applied" search="" filters={all} onRemove={onRemove} onClearAll={onClearAll} />);
+  render(<FilterChips stage="applied" search="" filters={all} onRemove={onRemove} onClearAll={onClearAll} focusWhenEmpty={createRef()} />);
   const group = screen.getByRole("group", { name: "Active filters" });
   await userEvent.click(within(group).getByRole("button", { name: "Remove filter, Work mode: Hybrid, Remote" }));
   expect(onRemove).toHaveBeenCalledWith("mode");
@@ -35,7 +37,7 @@ it("each chip is a button named Remove filter, and Clear all clears everything",
 });
 
 it("draws nothing when no filter is set", () => {
-  const { container } = render(<FilterChips stage="all" search="" filters={NO_FILTERS} onRemove={() => {}} onClearAll={() => {}} />);
+  const { container } = render(<FilterChips stage="all" search="" filters={NO_FILTERS} onRemove={() => {}} onClearAll={() => {}} focusWhenEmpty={createRef()} />);
   expect(container.firstChild).toBeNull();
 });
 
@@ -66,4 +68,79 @@ it("Has interview is a toggle; Work mode opens inline and Escape closes it, retu
   await userEvent.keyboard("{Escape}");
   expect(screen.queryByRole("checkbox", { name: "Remote" })).toBeNull();
   expect(document.activeElement).toBe(opener);
+});
+
+// Finding 1: a year with more than four digits is a valid value for <input type="date">, but Intl throws on it.
+it("a date with a five-digit year does not crash: the chip shows the raw text", () => {
+  const f = { ...NO_FILTERS, from: "20261-01-01" };
+  expect(activeChips({ stage: "all", search: "", filters: f }).map((c) => c.label)).toEqual(["Applied: From 20261-01-01"]);
+  render(<FilterChips stage="all" search="" filters={{ ...NO_FILTERS, to: "20261-01-01" }} onRemove={() => {}} onClearAll={() => {}} focusWhenEmpty={createRef()} />);
+  expect(screen.getByRole("button", { name: "Remove filter, Applied: Until 20261-01-01" })).toBeTruthy();
+});
+
+it("the date inputs take only four-digit years", () => {
+  render(<ListFilters sheet value={NO_FILTERS} onChange={() => {}} />);
+  for (const name of ["From", "To"]) {
+    const input = screen.getByLabelText(name);
+    expect(input.getAttribute("min")).toBe("0001-01-01");
+    expect(input.getAttribute("max")).toBe("9999-12-31");
+  }
+});
+
+// Finding 7: removing a chip removes the focused element, so focus must be moved first.
+type ChipState = { stage: Stage; search: string; filters: Filters };
+function Chips({ initial, focusWhenEmpty }: { initial: ChipState; focusWhenEmpty: RefObject<HTMLElement | null> }) {
+  const [s, setS] = useState(initial);
+  return (
+    <FilterChips
+      {...s}
+      focusWhenEmpty={focusWhenEmpty}
+      onRemove={(k) => setS(k === "stage" ? { ...s, stage: "all" } : k === "search" ? { ...s, search: "" } : { ...s, filters: { ...s.filters, interview: false } })}
+      onClearAll={() => setS({ stage: "all", search: "", filters: NO_FILTERS })}
+    />
+  );
+}
+function ChipsPage({ initial }: { initial: ChipState }) {
+  const ref = useRef<HTMLHeadingElement>(null);
+  return (
+    <>
+      <h2 ref={ref} tabIndex={-1}>
+        Filters
+      </h2>
+      <Chips initial={initial} focusWhenEmpty={ref} />
+    </>
+  );
+}
+const three: ChipState = { stage: "applied", search: "kape", filters: { ...NO_FILTERS, interview: true } };
+const chip = (label: string) => screen.getByRole("button", { name: `Remove filter, ${label}` });
+
+it("removing a chip moves focus to the next chip", async () => {
+  render(<ChipsPage initial={three} />);
+  await userEvent.click(chip("Search: kape"));
+  expect(screen.queryByRole("button", { name: "Remove filter, Search: kape" })).toBeNull();
+  expect(document.activeElement).toBe(chip("Has interview"));
+});
+
+it("removing the last chip moves focus to the previous chip, never to Clear all", async () => {
+  render(<ChipsPage initial={three} />);
+  await userEvent.click(chip("Has interview"));
+  expect(document.activeElement).toBe(chip("Search: kape"));
+});
+
+it("removing the only chip, or Clear all, moves focus to the element the screen passes in", async () => {
+  const { unmount } = render(<ChipsPage initial={{ ...three, search: "", filters: NO_FILTERS }} />);
+  await userEvent.click(chip("Status: Applied"));
+  expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Filters" }));
+  unmount();
+  render(<ChipsPage initial={three} />);
+  await userEvent.click(screen.getByRole("button", { name: "Clear all" }));
+  expect(screen.queryByRole("group", { name: "Active filters" })).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Filters" }));
+});
+
+it("the Filters heading is exposed through headingRef and takes programmatic focus only", () => {
+  const ref = createRef<HTMLHeadingElement>();
+  render(<ListFilters headingRef={ref} value={NO_FILTERS} onChange={() => {}} />);
+  expect(ref.current).toBe(screen.getByRole("heading", { name: "Filters" }));
+  expect(ref.current?.getAttribute("tabindex")).toBe("-1");
 });
