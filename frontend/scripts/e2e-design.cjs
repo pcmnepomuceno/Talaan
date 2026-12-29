@@ -85,6 +85,28 @@ check("3  Add interview is not covered by the row below it", async (browser) => 
   }
 });
 
+for (const width of [1024, 1280]) {
+  check(`8  Follow-up register date cells show their text, at ${width}px`, async (browser) => {
+    const { ctx, page, gal } = await open(browser, { width, height: 900 });
+    try {
+      const spec = specimenOf(gal, "Follow-up: the idle text replaces the date");
+      await spec.scrollIntoViewIfNeeded();
+      const cells = await spec.locator("button[data-application-id]").evaluateAll((bs) =>
+        bs.map((b) => {
+          const c = b.lastElementChild;
+          return { text: c.textContent, sw: c.scrollWidth, cw: c.clientWidth, h: c.getBoundingClientRect().height, rowH: b.getBoundingClientRect().height, cellBottom: c.getBoundingClientRect().bottom, rowBottom: b.getBoundingClientRect().bottom };
+        }),
+      );
+      const clipped = cells.filter((c) => c.sw > c.cw || c.cellBottom > c.rowBottom + 0.5);
+      const last = cells.find((c) => /^Last interview 12 days ago$/.test(c.text));
+      const detail = cells.map((c) => `"${c.text}" ${c.sw}/${c.cw}`).join("; ");
+      return [clipped.length === 0 && !!last, `scrollWidth/clientWidth: ${detail}${last ? "" : "; the Last interview 12 days ago row is missing"}`];
+    } finally {
+      await ctx.close();
+    }
+  });
+}
+
 check("9  A long search chip stays inside the stage rail", async (browser) => {
   const { ctx, page, gal } = await open(browser, { width: 1280, height: 900 });
   try {

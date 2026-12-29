@@ -30,6 +30,17 @@ export function monthGroups<T extends { date_applied: string | null }>(rows: T[]
   return undated.length ? [...groups, { heading: NOT_APPLIED_YET, rows: undated }] : groups;
 }
 
+/** React keys for the groups: the heading plus how many earlier groups share it (a month can head two groups), so a key
+ *  stays the same when rows are added elsewhere and the section keeps its keyboard focus. */
+function groupKeys(groups: Group<unknown>[]): string[] {
+  const seen = new Map<string | null, number>();
+  return groups.map((g) => {
+    const n = seen.get(g.heading) ?? 0;
+    seen.set(g.heading, n + 1);
+    return `${g.heading ?? "all"}#${n}`;
+  });
+}
+
 type ListProps = {
   rows: ListRow[];
   sort: ListSort | null; // null in the Follow-up view
@@ -70,11 +81,13 @@ function CardRow({ row: r, selected, onSelect, today }: { row: ListRow; selected
 
 /** The Cards view. `followUpTotal` (Follow-up only) is the server's total for the count line of 6.5d. */
 export function CardList({ rows, sort, today, selectedId, onSelect, followUpTotal }: ListProps & { followUpTotal?: number }) {
+  const groups = monthGroups(rows, sort);
+  const keys = groupKeys(groups);
   return (
     <div className={panel}>
       {followUpTotal !== undefined && rows.length > 0 && <p className="px-4 pt-3 text-caption text-text-secondary">{followUpCount(followUpTotal)}</p>}
-      {monthGroups(rows, sort).map((g, n) => (
-        <section key={g.heading ?? "all"} className={n > 0 ? "border-t border-border-subtle" : undefined}>
+      {groups.map((g, n) => (
+        <section key={keys[n]} className={n > 0 ? "border-t border-border-subtle" : undefined}>
           {g.heading && <h3 className={`px-3.5 pt-3 pb-1 ${heading}`}>{g.heading}</h3>}
           <ul className="divide-y divide-border-subtle">
             {g.rows.map((r) => (
@@ -125,13 +138,16 @@ function RegisterRow({ row: r, selected, onSelect, docked }: { row: ListRow; sel
         <StatusStamp value={r.status} compact className="w-[104px]" />
         <span className={`${x("mode")} truncate text-caption text-text-primary`}>{mode}</span>
         <span className={`${x("salary")} truncate text-caption-bold tabular-nums text-text-primary`}>{salary}</span>
-        <span className={`${x("date")} truncate text-caption tabular-nums text-text-muted`}>{full ?? formatDate(r.date_applied) ?? NOT_APPLIED_YET}</span>
+        {/* The idle text is longer than a date and DESIGN.md 6.18 fixes the column, so it wraps instead of being cut. */}
+        <span className={`${x("date")} ${full ? "" : "truncate "}text-caption tabular-nums text-text-muted`}>{full ?? formatDate(r.date_applied) ?? NOT_APPLIED_YET}</span>
       </button>
     </li>
   );
 }
 
 export function RegisterTable({ rows, sort, selectedId, onSelect, docked = false }: Omit<ListProps, "today"> & { docked?: boolean }) {
+  const groups = monthGroups(rows, sort);
+  const keys = groupKeys(groups);
   const head = `hidden min-h-11 items-center border-b border-border-subtle px-4 text-caption-bold text-text-secondary lg:grid ${docked ? grid.docked : grid.free}`;
   return (
     <div className={`@container ${panel}`}>
@@ -142,8 +158,8 @@ export function RegisterTable({ rows, sort, selectedId, onSelect, docked = false
         <span className={`${docked ? dropped.salary : ""} text-right`}>Monthly salary</span>
         <span className={`${docked ? dropped.date : ""} text-right`}>Date applied</span>
       </div>
-      {monthGroups(rows, sort).map((g, n) => (
-        <section key={g.heading ?? "all"} className={n > 0 ? "border-t border-border-subtle" : undefined}>
+      {groups.map((g, n) => (
+        <section key={keys[n]} className={n > 0 ? "border-t border-border-subtle" : undefined}>
           {g.heading && <h3 className={`px-4 pt-3 pb-1 ${heading}`}>{g.heading}</h3>}
           <ul className="divide-y divide-border-subtle">
             {g.rows.map((r) => (

@@ -335,8 +335,11 @@ const rows: ListRow[] = [
   row(8, "Mobile Developer", "Kape Digital", "rejected", "remote", 70000, "2026-09-15"),
   row(7, "UI/UX Researcher", "Kalayaan Logistics", "saved", "remote", 50000, null),
 ];
-const followUps = rows.filter((r) => r.follow_up);
-const counts: Counts = { all: 8, saved: 1, applied: 3, screening: 1, interviewing: 1, offered: 1, follow_up: 2, accepted: 0, rejected: 1, withdrawn: 0, ghosted: 0 };
+const followUps = [
+  ...rows.filter((r) => r.follow_up),
+  row(9, "Customer Success Lead", "Lakbay Travel", "interviewing", "on_site", 72000, "2026-10-01", { idle_days: 12, last_activity: "interview" }),
+];
+const counts: Counts = { all: 8, saved: 1, applied: 3, screening: 1, interviewing: 1, offered: 1, follow_up: 3, accepted: 0, rejected: 1, withdrawn: 0, ghosted: 0 };
 const SET: Filters = { from: "2026-09-01", to: "2026-10-28", modes: ["remote", "hybrid"], interview: true };
 const nextIv: AgendaInterview = { id: 4, job_application_id: 1, interviewer: "Mark Rivera", scheduled_at: "2026-11-02T14:00:00+08:00", mode: "online", outcome: "pending", remarks: "Technical round.", created_at: "", updated_at: "", company: "Pinagsama Tech", job_name: "Senior Frontend Engineer" };
 const pastIvs: AgendaInterview[] = [
@@ -494,7 +497,7 @@ export function ApplicationsGallery() {
             <CardList rows={[...rows].sort((x, y) => x.company.localeCompare(y.company))} sort={{ sort: "company", order: "asc" }} today={TODAY} onSelect={() => {}} />
           </Specimen>
           <Specimen title="Follow-up: count line and idle text">
-            <CardList rows={followUps} sort={null} today={TODAY} followUpTotal={2} onSelect={() => {}} />
+            <CardList rows={followUps} sort={null} today={TODAY} followUpTotal={followUps.length} onSelect={() => {}} />
           </Specimen>
           <Specimen title="Loading">
             <LedgerSkeleton rows={3} />
