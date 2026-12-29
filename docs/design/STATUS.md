@@ -89,5 +89,11 @@ Session summary and the stage 4 plan: `docs/design/handoff-2026-12-26.md`.
 - Stage 5 question: what the next-interview box heading says when the interview is today or tomorrow (the mockup only shows "In 5 days").
 - Stage 5 question: whether `/applications/[id]` stays as its own page.
 - Stage 5 code change: after a slow save the status control moves focus to its select even if the user has moved on, for example to the search field (`status-control.tsx`, `save()`). Take focus only when it is still on Save, on the select or on the page itself.
+- Stage 5 code change (recorded 2026-12-29): the Applied chip in `list-filters.tsx` shows no year, so 2025-10-28 to 2026-10-28 reads "Oct 28 to Oct 28". Show the year when an end is not in the current year or the two ends differ in year, and update DESIGN.md 6.16.
+- Stage 5 code change (recorded 2026-12-29): Escape in a search field with text relies on the browser to clear it (`dialog.tsx`, `list-header.tsx`). Firefox may not clear it, and then nothing happens. This is not confirmed in Firefox: check it there first, then clear the field in `SearchField`.
+- Stage 5 code change (recorded 2026-12-29): in `status-control.tsx` a two-finger touch can be read as a swipe and draft another status. Track the `pointerId`, ignore other pointers, and clear it on `pointercancel`.
+- Stage 5 code change (recorded 2026-12-29): in `list-filters.tsx` a filter opener left open when the view becomes Follow-up without a click (browser Back) is invisible but takes the first Escape. Close it when `followUp` turns on.
+- Stage 5 code change (recorded 2026-12-29): in `stage-list.tsx` the stage sheet says "Show 0 applications" while counts load. Make `shown` optional and leave the number out until it is known.
+- Stage 5 condition (recorded 2026-12-29): do not ship the status control before the toast bug in the ROADMAP.md Backlog (toasts raised while a modal dialog is open are drawn behind it) is fixed.
 - Not redesigned: login and signup, add and edit forms, Interviews, Inbox, Account, import, admin.
 

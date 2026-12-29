@@ -83,6 +83,7 @@ Talaan must be usable on desktop and mobile. The later Vercel frontend is respon
 
 ## Backlog
 
+- Bug (recorded 2026-12-29): toasts raised while a modal dialog is open are drawn behind it and are inert, so they cannot be dismissed and may not be announced. It affects live dialogs today: a failed interview delete or status change in the application detail keeps the dialog open and reports the error only by toast (`frontend/src/app/(app)/applications/(ledger)/[id]/detail.tsx`); other dialogs that report failure by toast need checking. It also affects the stage 5 phone detail sheet (`StatusControl`, `AddToCalendar`). Blocks stage 5: do not ship the status control without this fix. The fix direction is the top layer or a toast inside the open dialog; the choice is open.
 - Signup clears code_plain when a requested code is used; today the status check and daily purge do it. Hardening PR (paused).
 - Hardening (paused): account delete vs login can deadlock (`app/users/router.py:60`: delete locks the user row then limiter rows; login deletes its limiter row then takes a share lock (FOR SHARE) on the user row). Fix by taking a common order. Found in PR #47 review.
 - Hardening: the Account export buttons work before `/me` has loaded (Delete is disabled until it loads).
