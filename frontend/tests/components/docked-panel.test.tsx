@@ -13,7 +13,7 @@ const app = (id: number, job_name: string): Application => ({
   contact_website: null, job_url: null, contact_email: null, remarks: null, created_at: "", updated_at: "",
 });
 const panel = (a: Application, onClose = () => {}) => (
-  <DockedPanel onClose={onClose}>
+  <DockedPanel onClose={onClose} applicationId={a.id}>
     <DetailHeader application={a} editHref="/x" onDelete={() => {}} />
   </DockedPanel>
 );
@@ -79,4 +79,16 @@ it("with a dialog open on top, Escape closes only the dialog, not the open filte
   await userEvent.keyboard("{Escape}");
   expect(screen.queryByRole("dialog", { name: "Sure?" })).toBeNull();
   expect(screen.getByRole("checkbox", { name: "Remote" })).toBeTruthy();
+});
+
+// Finding 10: the panel stays mounted while another row is chosen, so it must go back to the top itself.
+it("shows another application from the top of the panel, and keeps the position for the same one", () => {
+  const { rerender } = render(panel(app(1, "First job")));
+  const section = screen.getByRole("region", { name: "Application detail" });
+  section.scrollTop = 120;
+  rerender(panel(app(2, "Second job")));
+  expect(section.scrollTop).toBe(0);
+  section.scrollTop = 80;
+  rerender(panel(app(2, "Second job, renamed")));
+  expect(section.scrollTop).toBe(80);
 });

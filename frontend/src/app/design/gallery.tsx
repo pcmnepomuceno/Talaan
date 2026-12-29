@@ -526,7 +526,7 @@ export function ApplicationsGallery() {
         <div ref={dockDemo} className={`hidden items-start gap-3 lg:grid ${dock === null ? "grid-cols-1" : "grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_380px]"}`}>
           <RegisterTable rows={rows} sort={{ sort: "date_applied", order: "desc" }} selectedId={dock} onSelect={(r) => setDock(r.id)} docked={dock !== null} />
           {dockRow && (
-            <DockedPanel onClose={closeDock} className="sticky top-6">
+            <DockedPanel onClose={closeDock} applicationId={dockRow.id} className="sticky top-6">
               <DetailBody a={dockRow} />
             </DockedPanel>
           )}

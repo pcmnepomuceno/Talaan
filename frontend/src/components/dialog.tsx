@@ -74,6 +74,8 @@ export function Dialog({
       aria-describedby={description ? `${id}-desc` : undefined}
       aria-busy={busy || undefined}
       onCancel={(e) => {
+        // React sends a nested dialog's `cancel` up through this one, though the native event does not bubble.
+        if (e.target !== e.currentTarget) return;
         e.preventDefault();
         if (!busy) onClose();
       }}
@@ -236,7 +238,7 @@ export function StatusDialog({
 // ignored while a dialog is open or when a filter opener already took the key (it calls preventDefault).
 // The caller drops an unsaved status change, returns focus to the row that was open, and sets the
 // width (it is one grid pane). The detail goes inside as `children`.
-export function DockedPanel({ onClose, children, className = "" }: { onClose: () => void; children: ReactNode; className?: string }) {
+export function DockedPanel({ onClose, applicationId, children, className = "" }: { onClose: () => void; applicationId: number; children: ReactNode; className?: string }) {
   const close = useRef(onClose);
   useEffect(() => {
     close.current = onClose;
@@ -246,6 +248,10 @@ export function DockedPanel({ onClose, children, className = "" }: { onClose: ()
   useEffect(() => {
     panel.current?.querySelector<HTMLElement>("h1")?.focus();
   }, []);
+  // Choosing another row keeps the panel mounted, so it shows the new application from the top.
+  useEffect(() => {
+    if (panel.current) panel.current.scrollTop = 0;
+  }, [applicationId]);
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.key !== "Escape" || e.defaultPrevented || document.querySelector("dialog[open]")) return;

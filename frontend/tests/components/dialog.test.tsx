@@ -260,3 +260,28 @@ it("StatusDialog: when busy ends with the dialog still open (a failed save), the
   rerender(statusUi(false));
   expect(document.activeElement).toBe(screen.getByRole("radio", { name: "Applied" }));
 });
+
+// Finding 2: React sends `cancel` up the React tree although the native event does not bubble, so a
+// dialog inside a dialog (the calendar guide in the phone detail sheet) closed both on one Escape.
+it("Escape closes only the innermost dialog, a second Escape the outer one", async () => {
+  function Nested() {
+    const [outer, setOuter] = useState(true);
+    const [inner, setInner] = useState(false);
+    return (
+      <Dialog open={outer} onClose={() => setOuter(false)} title="Outer">
+        <button onClick={() => setInner(true)}>Guide</button>
+        <Dialog open={inner} onClose={() => setInner(false)} title="Inner">
+          <p>Steps</p>
+        </Dialog>
+      </Dialog>
+    );
+  }
+  render(<Nested />);
+  await userEvent.click(screen.getByRole("button", { name: "Guide" }));
+  expect(screen.getByRole("dialog", { name: "Inner" })).toBeTruthy();
+  await userEvent.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog", { name: "Inner" })).toBeNull();
+  expect(screen.getByRole("dialog", { name: "Outer" })).toBeTruthy();
+  await userEvent.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog", { name: "Outer" })).toBeNull();
+});

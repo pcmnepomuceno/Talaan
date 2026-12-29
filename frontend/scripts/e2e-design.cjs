@@ -85,6 +85,27 @@ check("9  A long search chip stays inside the stage rail", async (browser) => {
   }
 });
 
+check("2  (confirm) Escape closes only the calendar guide, then the phone detail sheet", async (browser) => {
+  const { ctx, page, gal } = await open(browser, { width: 1280, height: 900 });
+  try {
+    await gal.getByRole("button", { name: "Open the phone detail sheet" }).click();
+    const sheet = gal.getByRole("dialog", { name: "Senior Frontend Engineer" });
+    await sheet.getByRole("button", { name: "Interviews", exact: true }).click();
+    await sheet.getByRole("button", { name: "How to add this to your calendar" }).click();
+    await gal.getByRole("dialog", { name: "How to add this to your calendar" }).waitFor();
+    const both = await dialogsOpen(page);
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(150);
+    const afterOne = await dialogsOpen(page);
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(150);
+    const afterTwo = await dialogsOpen(page);
+    return [both === 2 && afterOne === 1 && afterTwo === 0, `open dialogs: ${both} with the guide, ${afterOne} after the first Escape (want 1), ${afterTwo} after the second (want 0)`];
+  } finally {
+    await ctx.close();
+  }
+});
+
 check("5  (confirm) Escape after a click on the Filters heading closes the filter, not the panel", async (browser) => {
   const { ctx, page, gal } = await open(browser, { width: 1280, height: 900 });
   try {
@@ -106,6 +127,30 @@ check("5  (confirm) Escape after a click on the Filters heading closes the filte
     await page.waitForTimeout(150);
     const panelAfterTwo = (await panel.count()) === 1;
     return [stillOpen && !filterOpen && panelOpen && !panelAfterTwo, `after the first Escape: filter ${filterOpen ? "open" : "closed"} (want closed), panel ${panelOpen ? "open" : "closed"} (want open); after the second: panel ${panelAfterTwo ? "open" : "closed"} (want closed)`];
+  } finally {
+    await ctx.close();
+  }
+});
+
+check("10 (confirm) Choosing another row shows the panel from the top", async (browser) => {
+  const { ctx, page, gal } = await open(browser, { width: 1280, height: 500 });
+  try {
+    const block = blockOf(gal, "Docked Register panel");
+    await block.locator('button[data-application-id="1"]').click();
+    const panel = block.getByRole("region", { name: "Application detail" });
+    await panel.waitFor();
+    await panel.scrollIntoViewIfNeeded();
+    const room = await panel.evaluate((el) => ({ sh: el.scrollHeight, ch: el.clientHeight }));
+    const box = await panel.boundingBox();
+    const top = Math.max(box.y, 0);
+    await page.mouse.move(box.x + box.width / 2, top + Math.min(box.height, 500 - top) / 2);
+    await page.mouse.wheel(0, 400);
+    await page.waitForFunction((sel) => document.querySelector(sel).scrollTop > 0, 'section[aria-label="Application detail"]:not([hidden])').catch(() => {});
+    const scrolled = await panel.evaluate((el) => el.scrollTop);
+    await block.locator('button[data-application-id="2"]').click();
+    await page.waitForFunction(() => document.querySelector("section[aria-label='Application detail'] h1")?.textContent === "Product Designer");
+    const after = await panel.evaluate((el) => el.scrollTop);
+    return [room.sh > room.ch && scrolled > 0 && after === 0, `panel scrollHeight ${room.sh}, clientHeight ${room.ch}; scrollTop ${px(scrolled)} before choosing another row (must be above 0), ${px(after)} after (want 0)`];
   } finally {
     await ctx.close();
   }
