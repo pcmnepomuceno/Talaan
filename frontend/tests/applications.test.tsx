@@ -193,10 +193,12 @@ it("failed delete: error toast, dialog stays open, Cancel and Escape still work"
   await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
   expect(dialog().hasAttribute("open")).toBe(false);
   // reopen: Escape closes it too
+  const first = screen.getByText("Couldn't delete the application. Try again.");
   fake.failNext("DELETE", /^\/applications\/1$/);
   await userEvent.click(screen.getAllByRole("button", { name: "Delete" })[0]);
   await userEvent.click(await screen.findByRole("button", { name: "Delete application" }));
-  await waitFor(() => expect(screen.getAllByText("Couldn't delete the application. Try again.")).toHaveLength(2));
+  // the same error again replaces the first (a new element), it does not stack
+  await waitFor(() => expect(screen.getByText("Couldn't delete the application. Try again.")).not.toBe(first));
   await userEvent.keyboard("{Escape}");
   expect(dialog().hasAttribute("open")).toBe(false);
 });
