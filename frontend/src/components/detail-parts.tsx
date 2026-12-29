@@ -16,15 +16,19 @@ const wrap = "[overflow-wrap:anywhere]";
 
 // A symbol: 44 x 44 hit area, the drawing smaller inside (24px on the application, 18px on interview rows
 // and the next-interview box). Edit is neutral; Delete is red only on the application and the box (`danger`).
-function Symbol({ label, icon, small = false, danger = false, href, onClick }: { label: string; icon: "edit" | "delete"; small?: boolean; danger?: boolean; href?: string; onClick?: () => void }) {
-  const cls = `flex size-11 shrink-0 items-center justify-center rounded-sm hover:bg-surface-subtle ${danger ? "text-error-text" : "text-text-secondary"} ${small ? "[&>svg]:size-[18px]" : ""}`;
+// `disabled` keeps the same element (aria-disabled, muted, click ignored), as TextAction does.
+function Symbol({ label, icon, small = false, danger = false, disabled = false, href, onClick }: { label: string; icon: "edit" | "delete"; small?: boolean; danger?: boolean; disabled?: boolean; href?: string; onClick?: () => void }) {
+  const tone = disabled ? "cursor-not-allowed text-text-muted" : `hover:bg-surface-subtle ${danger ? "text-error-text" : "text-text-secondary"}`;
+  const cls = `flex size-11 shrink-0 items-center justify-center rounded-sm ${tone} ${small ? "[&>svg]:size-[18px]" : ""}`;
   const body = <Icon name={icon} />;
+  const off = disabled || undefined;
   return href ? (
-    <Link href={href} aria-label={label} title={label} className={cls}>
+    // Next's Link skips navigation when the click's default is prevented.
+    <Link href={href} aria-label={label} title={label} aria-disabled={off} onClick={(e) => disabled && e.preventDefault()} className={cls}>
       {body}
     </Link>
   ) : (
-    <button type="button" aria-label={label} title={label} onClick={onClick} className={cls}>
+    <button type="button" aria-label={label} title={label} aria-disabled={off} onClick={() => !disabled && onClick?.()} className={cls}>
       {body}
     </button>
   );
@@ -39,8 +43,8 @@ export function DetailHeader({ application: a, editHref, onDelete, disabled = fa
         <p className={`text-body text-text-secondary ${wrap}`}>{a.company}</p>
       </div>
       <div className="-mt-1 -mr-2 flex shrink-0">
-        <Symbol label="Edit application" icon="edit" href={editHref} />
-        <Symbol label="Delete application" icon="delete" danger onClick={() => !disabled && onDelete()} />
+        <Symbol label="Edit application" icon="edit" href={editHref} disabled={disabled} />
+        <Symbol label="Delete application" icon="delete" danger disabled={disabled} onClick={onDelete} />
       </div>
     </div>
   );
@@ -128,7 +132,7 @@ export function InterviewsSection({
           {rows.map((i) => {
             const when = formatDateTimePHT(i.scheduled_at) ?? "Date unavailable";
             return (
-              <li key={i.id} className="flex flex-col gap-0.5 py-2.5 first:pt-0">
+              <li key={i.id} className="flex flex-col gap-0.5 py-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <p className={`min-w-0 font-semibold tabular-nums ${wrap}`}>{when}</p>
                   <div className="-my-2.5 -mr-3 flex">

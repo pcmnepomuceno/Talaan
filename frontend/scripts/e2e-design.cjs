@@ -65,6 +65,26 @@ const dialogsOpen = (page) => page.evaluate(() => document.querySelectorAll("dia
 const checks = [];
 const check = (label, fn) => checks.push([label, fn]);
 
+check("3  Add interview is not covered by the row below it", async (browser) => {
+  const { ctx, page, gal } = await open(browser, { width: 1280, height: 900 });
+  try {
+    const btn = gal.getByRole("region", { name: "Interviews", exact: true }).first().getByRole("button", { name: "Add interview" });
+    await btn.scrollIntoViewIfNeeded();
+    const b = await btn.boundingBox();
+    const pts = [];
+    // 12px in from the sides: the button has 8px rounded corners, and a probe in the corner would hit its parent.
+    for (const dx of [12, b.width / 2, b.width - 20, b.width - 12]) for (const dy of [b.height - 3, b.height - 2]) pts.push([b.x + dx, b.y + dy]);
+    const hits = await btn.evaluate((el, pts) => pts.map(([x, y]) => {
+      const t = document.elementFromPoint(x, y);
+      return el.contains(t) ? null : `<${t?.tagName.toLowerCase()} ${t?.getAttribute("aria-label") ?? ""}>`;
+    }), pts);
+    const misses = hits.filter(Boolean);
+    return [misses.length === 0, `${pts.length - misses.length} of ${pts.length} probes near the bottom edge hit the button${misses.length ? `; covered by ${misses[0]}` : ""}`];
+  } finally {
+    await ctx.close();
+  }
+});
+
 check("9  A long search chip stays inside the stage rail", async (browser) => {
   const { ctx, page, gal } = await open(browser, { width: 1280, height: 900 });
   try {
