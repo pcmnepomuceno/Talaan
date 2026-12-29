@@ -51,7 +51,12 @@ class BodyLimit:
         await self.app(scope, limited, send)
 
 
-async def read_body(request: Request, max_bytes: int) -> bytes:
-    """The raw body, at most `max_bytes` in place of the default. BodyLimit does the checking."""
+async def read_body(request: Request, max_bytes: int) -> bytearray:
+    """The raw body, at most `max_bytes` in place of the default. BodyLimit does the checking.
+    Not `request.body()`: it keeps every chunk as its own object, about 60 times the size of a body
+    sent in 2-byte chunks."""
     request.scope[_KEY] = max_bytes
-    return await request.body()
+    raw = bytearray()
+    async for chunk in request.stream():
+        raw += chunk
+    return raw

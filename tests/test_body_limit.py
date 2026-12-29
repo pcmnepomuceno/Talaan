@@ -2,12 +2,17 @@
 written out on purpose: changing a limit must change a test. The larger limits (256 KiB, 3.5 MiB)
 are tested with their routes in tests/suggestions and tests/imports."""
 
+import asyncio
 import json
 import re
+import tracemalloc
 
 import pytest
+from fastapi import Request
 from pydantic import BaseModel
 
+from app.body_limit import BodyLimit, read_body
+from app.imports.restore import MAX_BODY as RESTORE_LIMIT
 from app.main import app
 from tests.conftest import as_user
 from tests.imports.helpers import COMMIT, PREVIEW, pre, row
@@ -170,3 +175,29 @@ def test_the_larger_limits_still_apply(client, db, users):
         assert len(r.json()["results"]) == len(sent)
     # The import above already tracks these jobs: read and matched, not rejected.
     assert {x["status"] for x in r.json()["results"]} == {"already_tracked"}
+
+
+def test_a_body_in_tiny_chunks_takes_little_memory():
+    """Kept as separate objects, 2-byte chunks take about 60 times the size of the body."""
+    raw = b"ab" * (RESTORE_LIMIT // 2)
+    sent = 0
+    got = []
+
+    async def receive():
+        nonlocal sent
+        sent += 2
+        more = sent < len(raw)
+        return {"type": "http.request", "body": raw[sent - 2 : sent], "more_body": more}
+
+    async def route(scope, receive, send):
+        got.append(await read_body(Request(scope, receive), RESTORE_LIMIT))
+
+    scope = {"type": "http", "method": "POST", "path": "/", "headers": []}
+    tracemalloc.start()
+    try:
+        asyncio.run(BodyLimit(route)(scope, receive, None))
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert got == [raw]
+    assert peak < 2 * len(raw), f"peak {peak / 1e6:.1f} MB"

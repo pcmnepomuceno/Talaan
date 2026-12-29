@@ -1088,3 +1088,20 @@
 - **Accepted:** a hand-written client that writes every emoji as `\uXXXX` can turn a valid application into 91 KB and gets a 413. `account_name` and unknown signup fields still have no length rule of their own; this limit is their only bound.
 - **Rejected: Starlette's `RequestBodyLimitMiddleware`.** When `Content-Length` is over the limit it replaces any answer with a plain-text 413, so an import without a session would answer 413 instead of 401 and the JSON `detail` would be lost. FastAPI does not expose its per-route setting either.
 - **Rejected: an app-wide dependency** (FastAPI parses the body before dependencies run) and a list of paths in the middleware (it can drift from the routes).
+
+---
+
+# Decision: A raised body limit is read into one buffer
+- **Date:** 2026-12-29
+- **Problem:** `read_body` used Starlette's `request.body()`, which keeps every received chunk as its own object until the end. The limit counts body bytes, not that overhead, so a signed-in user could send a 3.5 MiB restore in 2-byte chunks and use 230 MB of the API's 512 MB.
+- **Decision:** `read_body` adds each chunk to one `bytearray`. `BodyLimit` still does the size check.
+- **Measured** (traced Python memory, ASGI messages fed straight to `BodyLimit` and a route; uvicorn can join chunks that arrive together, so a real client may do less):
+
+| Body | Before | After |
+|---|---|---|
+| 3.5 MiB in 2-byte chunks | 229.9 MB | 3.9 MB |
+| 3.5 MiB in 16-byte chunks | 35.3 MB | 3.8 MB |
+| 3.5 MiB in 64 KiB chunks | 7.4 MB | 3.8 MB |
+
+- **Accepted:** the 64 KiB routes still go through `request.body()`, because FastAPI reads a declared body itself. In 2-byte chunks one such request holds 1.5 MB and peaks at 4.1 MB. Through the whole app it peaks at 21.8 MB, and at 20.4 MB with 16-byte chunks: nearly all of that is garbage the two `http` middlewares leave for each message until Python collects it, not chunks being held.
+- **Rejected:** joining chunks inside `BodyLimit` for every route. It would make the middleware read the whole body ahead of the route, for a gain of about 1.5 MB held per request.
