@@ -73,10 +73,15 @@ Session summary and the stage 4 plan: `docs/design/handoff-2026-12-26.md`.
 - User's words: "Docked panel. Closing it or clicking another row drops an unsaved status change. Clicking outside doesn't close it."
 - After approval the mockup was fixed to match: clicking another row kept the unsaved change, and now drops it.
 
+## Approval: component preview (`/design`, stage 4, 2026-12-29)
+- Page: `/design`, "Applications components (v3.0)", at commit 6ee735c. It shows the components of DESIGN.md 6.15 to 6.23.
+- User's words: "I approve /design."
+- Not on the live screens yet: that is stage 5.
+
 ## Not done yet
 - Stage 5 code change: the active navigation highlight is still a pill in the code; it becomes 8px radius (DESIGN.md 6.7, 5.2).
 - Follow-up view: it hides the filter controls and chips (checked at 1440, 1024 and 390), but shows no note, and the other status counts stay filtered with nothing to say why (for example "All 3" of 10). Decide before building: add a short note such as "Filters don't apply to Follow-up" while filters are set, or show unfiltered counts there.
-- Stage 4: update `docs/DESIGN.md` (list filtering, search, surfaces and radius, progress line, inline status change, symbol Edit and Delete, phone top and thumb bars), then a component preview page for the user to check.
+- Done (DESIGN.md v3.0 on 2026-12-27, preview approved 2026-12-29). Stage 4: update `docs/DESIGN.md` (list filtering, search, surfaces and radius, progress line, inline status change, symbol Edit and Delete, phone top and thumb bars), then a component preview page for the user to check.
 - Decide where the Cards/Register choice lives: the mockup has it in the header; Account was discussed earlier.
 - Search by job title and company needs a backend change (plan first).
 - DECISIONS.md entries for the decisions above.
