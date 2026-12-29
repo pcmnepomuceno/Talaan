@@ -85,6 +85,48 @@ check("3  Add interview is not covered by the row below it", async (browser) => 
   }
 });
 
+check("4  Thumb bar stays above the navigation with a 34px bottom inset", async (browser) => {
+  const src = fs.readFileSync(path.join(FRONTEND, "src/components/thumb-bar.tsx"), "utf8");
+  const m = src.match(/className=\{`([^`]*)\$\{fixed \? "([^"]*)" : ""\}`\}/);
+  if (!m) return [false, "could not read the ThumbBar class names from thumb-bar.tsx"];
+  const cls = `${m[1]}${m[2]}`.trim();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  try {
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(8000);
+    const cdp = await ctx.newCDPSession(page);
+    try {
+      await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { bottom: 34 } });
+    } catch (e) {
+      return [false, `Emulation.setSafeAreaInsetsOverride is unavailable: ${String(e.message).split("\n")[0]}`];
+    }
+    await ctx.addCookies([{ name: "session_token", value: "fake", url: BASE }]);
+    await page.route("**/api/**", (route) => {
+      const p = new URL(route.request().url()).pathname;
+      const body = p.endsWith("/health") ? { status: "ok" } : p.endsWith("/me") ? { id: 1, email: "e2e@example.ph", is_admin: false } : p.includes("count") ? { count: 0 } : [];
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+    });
+    await page.goto(`${BASE}/interviews`, { waitUntil: "load" });
+    const nav = page.getByRole("navigation", { name: "Main" });
+    await nav.waitFor({ timeout: 30000 });
+    const inset = await nav.evaluate((el) => getComputedStyle(el).paddingBottom);
+    if (inset !== "34px") return [false, `env(safe-area-inset-bottom) did not become 34px (nav padding-bottom is ${inset})`];
+    await page.evaluate((cls) => {
+      const d = document.createElement("div");
+      d.id = "thumb-probe";
+      d.className = cls;
+      d.style.height = "65px";
+      document.body.append(d);
+    }, cls);
+    const bar = await page.locator("#thumb-probe").boundingBox();
+    const navBox = await nav.boundingBox();
+    const barBottom = bar.y + bar.height;
+    return [barBottom <= navBox.y + 0.5, `bar bottom ${px(barBottom)}px, navigation top ${px(navBox.y)}px, inset ${inset}, classes "${cls}"`];
+  } finally {
+    await ctx.close();
+  }
+});
+
 for (const width of [1024, 1280]) {
   check(`8  Follow-up register date cells show their text, at ${width}px`, async (browser) => {
     const { ctx, page, gal } = await open(browser, { width, height: 900 });
