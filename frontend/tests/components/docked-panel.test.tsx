@@ -6,6 +6,7 @@ import { useState } from "react";
 import { DetailHeader } from "../../src/components/detail-parts";
 import { DockedPanel, Dialog } from "../../src/components/dialog";
 import { ListFilters, NO_FILTERS } from "../../src/components/list-filters";
+import { SearchField } from "../../src/components/list-header";
 import type { Application } from "../../src/lib/types";
 
 const app = (id: number, job_name: string): Application => ({
@@ -91,4 +92,25 @@ it("shows another application from the top of the panel, and keeps the position 
   section.scrollTop = 80;
   rerender(panel(app(2, "Second job, renamed")));
   expect(section.scrollTop).toBe(80);
+});
+
+it("Escape in a search field that has text leaves the panel open; once the field is empty it closes the panel", async () => {
+  const onClose = vi.fn();
+  function Page() {
+    const [q, setQ] = useState("kape");
+    return (
+      <>
+        <SearchField value={q} onChange={setQ} />
+        {panel(app(1, "First job"), onClose)}
+      </>
+    );
+  }
+  render(<Page />);
+  const search = screen.getByRole("searchbox", { name: "Search by job or company" }) as HTMLInputElement;
+  search.focus();
+  await userEvent.keyboard("{Escape}");
+  expect(onClose).not.toHaveBeenCalled();
+  await userEvent.clear(search); // jsdom does not clear a search field on Escape
+  await userEvent.keyboard("{Escape}");
+  expect(onClose).toHaveBeenCalledTimes(1);
 });

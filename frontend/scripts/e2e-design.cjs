@@ -284,6 +284,36 @@ check("R1 One click on Clear all clears every chip while a filter is open", asyn
   }
 });
 
+check("R2 Escape in the header search clears it and leaves the panel and an unsaved status choice", async (browser) => {
+  const { ctx, page, gal } = await open(browser, { width: 1280, height: 900 });
+  try {
+    const block = blockOf(gal, "Docked Register panel");
+    await block.locator('button[data-application-id="1"]').click();
+    const panel = block.getByRole("region", { name: "Application detail" });
+    await panel.waitFor();
+    const select = panel.getByLabel("Status", { exact: true });
+    const before = await select.inputValue();
+    const other = await select.evaluate((el, b) => [...el.options].map((o) => o.value).find((v) => v !== b), before);
+    await select.selectOption(other);
+    const save = panel.getByRole("button", { name: "Save" });
+    await save.waitFor();
+    const search = gal.getByRole("searchbox", { name: "Search by job or company" }).first();
+    await search.focus();
+    await page.keyboard.type("kape");
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(150);
+    const text = await search.inputValue();
+    const panelOpen = (await panel.count()) === 1;
+    const chosen = panelOpen ? await select.inputValue() : null;
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(150);
+    const afterTwo = (await panel.count()) === 1;
+    return [text === "" && panelOpen && chosen === other && !afterTwo, `search after first Escape "${text}" (want empty); panel ${panelOpen ? "open" : "closed"} (want open); select "${chosen}" (want "${other}", saved "${before}"); after second Escape panel ${afterTwo ? "open" : "closed"} (want closed)`];
+  } finally {
+    await ctx.close();
+  }
+});
+
 // ---- run ----------------------------------------------------------------------------------------------------------
 (async () => {
   if (listening(PORT)) {
