@@ -104,7 +104,7 @@ export function TextField({
         <input
           {...props}
           {...aria(fid, { helper, error, required }, props)}
-          className="h-11 min-w-0 flex-1 bg-transparent outline-none placeholder:text-text-muted disabled:cursor-not-allowed"
+          className="h-11 min-w-0 flex-1 bg-transparent outline-none placeholder:text-text-muted disabled:cursor-not-allowed file:mr-3 file:h-11 file:cursor-pointer file:border-0 file:bg-transparent file:p-0 file:text-body-medium file:text-primary"
         />
         {suffix && (
           <span className="flex shrink-0 items-center whitespace-nowrap text-text-muted">{suffix}</span>

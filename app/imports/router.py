@@ -118,6 +118,19 @@ preview_user = _limited(
 import_user = _limited("import", "IMPORT_USER_LIMIT", "IMPORT_USER_WINDOW_SECONDS")
 
 
+def lock_user(db: Session, user_id: int) -> None:
+    """Lock the caller's row until the commit, so this user's imports and restores serialize.
+    enforce() committed, so this opens a fresh transaction."""
+    with rate_limit.fail_closed(db):
+        locked = db.execute(
+            text("SELECT id FROM users WHERE id = :id FOR NO KEY UPDATE"),
+            {"id": user_id},
+        ).first()
+    if locked is None:  # the account was deleted after the cookie check
+        db.rollback()
+        raise HTTPException(status_code=401, detail="Not authenticated")
+
+
 @router.post("/import/preview")
 def preview(
     # Auth, then the limit, then the body: declared in that order.
@@ -151,15 +164,7 @@ def commit(
     items: list = Depends(import_items),
     db: Session = Depends(get_db),
 ) -> dict:
-    # enforce committed, so this is a fresh transaction.
-    with rate_limit.fail_closed(db):
-        locked = db.execute(
-            text("SELECT id FROM users WHERE id = :id FOR NO KEY UPDATE"),
-            {"id": user_id},
-        ).first()
-    if locked is None:  # the account was deleted after the cookie check
-        db.rollback()
-        raise HTTPException(status_code=401, detail="Not authenticated")
+    lock_user(db, user_id)
 
     rows, errors = _validate(ImportRow, items)
     if any(errors):

@@ -10,6 +10,7 @@
 3b. Import with preview (merged, #54 and #55): paste a CSV from your own AI chat, check every row in a preview, and only the ticked rows become applications; cookie only, 2000-application cap on import (docs/API.md, DECISIONS.md 2026-12-06)
 3c. Sort the Applications list (merged, #56): by date applied, last updated, company or status, either direction, sorted by the server and kept in the URL
 3d. "Might be the same" flag (merged, #57): the import preview and the inbox name an application that might be the same job; a flag only, nothing blocked or merged (docs/API.md, DECISIONS.md 2026-12-07)
+3e. Backup and restore (branch feat/backup-restore): restore a JSON backup from Account with a preview; adds what is missing, one to one, all or nothing (docs/API.md, DECISIONS.md 2026-12-29)
 4. Gmail Apps Script (built, awaiting the dry run; docs/GMAIL_SCRIPT.md): runs in the user's own Google account, posts only extracted fields, Talaan never gets Gmail access
 5. Discord daily digest (channel webhook + GitHub Actions cron)
 6. Job-alert email parsing (same script)
@@ -181,6 +182,9 @@ Talaan must be usable on desktop and mobile. The later Vercel frontend is respon
 - Bottom navigation (2026-12-26): at 320px the "Applications" label fills its tab and touches the left screen edge.
 - Toasts in dialogs (2026-12-29): after a failed attempt and a successful retry, an undismissed error moves from the dialog to the page's alert region as the dialog closes, so a screen reader can announce the old failure alongside the success. Clear the dialog's earlier error on retry, or do not re-announce toasts already shown. Found in the review of the toasts-in-dialogs branch.
 - Toasts and focus (2026-12-29): dismissing a toast by keyboard while a retry is in flight can drop focus to `<body>`, because the remembered control (the last one focused before focus entered the toasts) is disabled or removed at that moment; try each candidate in order and stop at the first that takes focus. Replacing an identical error whose Dismiss button has focus drops focus the same way. Both were found in the review of the toasts-in-dialogs branch.
+- Applications redesign, stage 5 (2026-12-29): `/restore` (Restore from a backup) is a screen to redesign. It was built in the current look with existing components only.
+- Restore (2026-12-29): a backup over 3.5 MiB can be downloaded but not restored through the site, because Vercel refuses larger bodies. An account near the 2000 application cap with long remarks can get there. Chunked upload was left out because it breaks all or nothing. Send a file just under the limit through the live site once after deploy: the 4 MB figure is from Vercel's docs.
+- Bug (2026-12-29): a login that races a password reset can answer 500. `app/auth/router.py` refreshes the new session row after its commit, and the reset can delete that row in between. It shows as a rare failure of `test_reset_and_login_race_repeatedly` (once in several runs, on a busy machine). Found while building restore.
 
 ## Maintenance
 

@@ -126,6 +126,23 @@ describe("export section", () => {
     await act(async () => resolve(backup()));
   });
 
+  it("links to restore", () => {
+    open();
+    expect(screen.getByRole("link", { name: "Restore from a backup" }).getAttribute("href")).toBe("/restore");
+  });
+
+  it.each([
+    [3_670_016, false],
+    [3_670_017, true],
+  ])("a downloaded backup of %i bytes: too large to restore is %s", async (size, warned) => {
+    reply = () => new Response("x".repeat(size), { headers: { "Content-Type": "application/json" } });
+    open();
+    fireEvent.click(download());
+    await waitFor(() => expect(anchors).toHaveLength(1));
+    await waitFor(() => expect(download().textContent).toBe("Download JSON backup"));
+    expect(screen.queryByText(/too large to restore here/) !== null).toBe(warned);
+  });
+
   it("copy success writes the server text and toasts, with no fallback", async () => {
     open();
     fireEvent.click(copy());

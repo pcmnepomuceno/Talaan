@@ -36,7 +36,7 @@ export default function PrivacyPage() {
         className="mx-auto max-w-[640px] break-words px-4 pt-6 pb-12 text-body text-text-secondary outline-none"
       >
         <h1 className="text-page-title text-text-primary">Privacy</h1>
-        <p className="mt-2">Last updated 5 December 2026</p>
+        <p className="mt-2">Last updated 29 December 2026</p>
 
         <Section title="Who runs Talaan and how to reach me">
           <p>
@@ -80,7 +80,7 @@ export default function PrivacyPage() {
             </li>
             <li>
               Attempt limits: records of attempts to sign up, log in, delete an account, create an invite, create a
-              password reset link, reset a password, request an invite, check a request, export your data, import applications, create an access token or use
+              password reset link, reset a password, request an invite, check a request, export your data, import applications, preview or restore a backup, create an access token or use
               one. A record has a time and one of these: the IP address in plain text (an IPv6 address is cut to its /64
               network), a one-way hash of the email address, the account number, or the token number.
             </li>
@@ -207,7 +207,7 @@ export default function PrivacyPage() {
             <li>
               What stays: the invite code record, still marked as used, with my note but no longer linked to your
               account; and attempt limit records not removed above, such as those with an IP address, an account
-              number or a token number. These include records of exporting your data, importing applications, creating an access token and
+              number or a token number. These include records of exporting your data, importing applications, previewing or restoring a backup, creating an access token and
               using one. Failed token use and token creation are also recorded by IP address. Deleting your account
               does not remove them. The daily cleanup removes them after 7 days. Entries in server and host logs also
               remain until they are discarded.
@@ -246,7 +246,14 @@ export default function PrivacyPage() {
             you paste the export into one, that is your choice.
           </p>
           <p>
-            Preview sends only company, job title and link to check for duplicates. An import stores only the rows you tick.
+            When you import a CSV, the preview sends only company, job title and link to check for duplicates. An import
+            stores only the rows you tick.
+          </p>
+          <p>
+            When you choose a backup file to restore, the whole file is sent to my server at once to work out the
+            preview, including any salaries, contact emails, remarks and interview notes in it. The preview stores
+            nothing from the file. If you then press Restore, the file is sent again, and the applications you
+            don&apos;t have yet are stored with their interviews. The file itself is not kept.
           </p>
         </Section>
 
