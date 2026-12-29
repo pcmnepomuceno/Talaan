@@ -647,6 +647,37 @@ def test_brackets_and_quotes_inside_text_do_not_count(client, db, me):
     assert {a.remarks for a in apps(db, me)} == {text}
 
 
+@pytest.mark.parametrize(
+    "text",
+    ["[" * 5000, "{" * 5000, "[]{}:," * 800, '{"a":[1]},' * 500, '\\"[{:' * 1000]
+    + ["[\n{\t:\u2028\U0001f600" * 700, "[" * 4999 + "\\", '"' + "[" * 4999],
+    ids=["[", "{", "mixed", "json", "escapes", "unicode", "ends in \\", "one quote"],
+)
+def test_a_real_backup_full_of_brackets_in_text_restores(client, db, users, me, text):
+    """Far more brackets than MAX_CONTAINERS, all inside text, through the real export."""
+    db.add_all(
+        JobApplication(
+            created_by=me,
+            company="[{:" * 60,
+            job_name=f"{n} }}]:{{[",
+            status=ApplicationStatus.SAVED,
+            remarks=text,
+        )
+        for n in range(60)
+    )
+    db.commit()
+    r = client.post("/api/v1/export", params={"format": "json"})
+    # as the browser sends it (JSON.stringify), and as the file was downloaded
+    compact = json.dumps(r.json(), separators=(",", ":"), ensure_ascii=False).encode()
+    assert sum(r.text.count(c) for c in "[{:") > restore.MAX_CONTAINERS
+    as_user(client, "tok-b")
+    for url, body in ((PREVIEW, r.content), (RESTORE, compact)):
+        answer = client.post(url, content=body)
+        assert answer.status_code == 200, answer.text
+        assert answer.json()["new_applications"] == 60
+    assert {a.remarks for a in apps(db, users[1].id)} == {text}
+
+
 def test_checking_stops_after_fifty_errors(client, me, monkeypatch):
     checked = []
     real = restore._error
