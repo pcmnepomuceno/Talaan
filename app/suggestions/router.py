@@ -73,20 +73,26 @@ def _invalid(msg: str) -> RequestValidationError:
     )
 
 
-async def read_items(request: Request, max_items: int) -> list:
-    """The `items` list, read at most MAX_BODY bytes: refused on a large Content-Length before
-    reading, and again while streaming (the header can lie or be absent). Async is fine here: every
-    call inside is non-blocking."""
+async def read_body(request: Request, max_bytes: int) -> bytearray:
+    """The raw body, at most `max_bytes`: refused on a large Content-Length before reading, and
+    again while streaming (the header can lie or be absent). Async is fine here: every call inside
+    is non-blocking."""
     length = request.headers.get("content-length")
     if length is not None and not (
-        _DIGITS.fullmatch(length) and int(length) <= MAX_BODY
+        _DIGITS.fullmatch(length) and int(length) <= max_bytes
     ):
         raise _too_large()
     raw = bytearray()
     async for chunk in request.stream():
         raw += chunk
-        if len(raw) > MAX_BODY:
+        if len(raw) > max_bytes:
             raise _too_large()
+    return raw
+
+
+async def read_items(request: Request, max_items: int) -> list:
+    """The `items` list of a body of at most MAX_BODY bytes."""
+    raw = await read_body(request, MAX_BODY)
     try:
         data = json.loads(raw)
     except (ValueError, RecursionError):  # bad JSON, bad UTF-8, too deeply nested
