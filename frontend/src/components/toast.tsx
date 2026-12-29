@@ -9,9 +9,9 @@ import { Icon } from "./icon";
 // Success auto-dismisses after 4s; the timer pauses while hovered or focused. Errors stay.
 // Caps are per kind: at most 3 successes and 3 errors; a 4th drops the oldest of its own kind,
 // so a burst of errors can never hide a new success.
-// Dismissing the focused toast moves focus to the next toast's Dismiss button in its stack, else back to
-// the element focused before focus entered that stack, so it never falls to <body>. In a dialog, when
-// focus was already on <body> (a failed delete disables the focused button), it goes to the dialog's heading.
+// Dismissing the focused toast moves focus to the next toast's Dismiss button in its stack, else to the
+// last control focused before focus entered that stack, else (none, and in a dialog) to the dialog's heading.
+// If that control is disabled or gone by then, focus can fall to <body>.
 // A modal dialog makes the rest of the page inert, so a toast on the page would be behind it, unreachable
 // and not announced. While a Dialog is open (its <ToastSlot>), every error and the successes raised after it
 // opened show in a second pair of live regions inside the newest open dialog, and return to the page when it closes.
