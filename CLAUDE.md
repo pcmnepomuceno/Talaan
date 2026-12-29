@@ -28,6 +28,7 @@ Tables, columns and ENUMs: docs/ARCHITECTURE.md (Schema section). FKs live on th
 ## Security rules
 Auth decisions (sessions, cookies, invites, rate limits, origin check, account deletion): docs/AUTH.md. Rules that always apply:
 - Every application and interview route scopes to the caller through `get_current_user` (`created_by`; interviews via their parent application).
+- Every route reads at most 64 KiB of body (`app/body_limit.py`). A route that needs more calls `read_body` with its own limit in a dependency, after auth and the rate limit.
 - Never log or return a plaintext invite code (only the one-time CLI print, the `POST /admin/invites` response, and the invite-request approve response and status-link answer; DECISIONS.md 2026-11-27). Admin routes return 404 to non-admins (`ADMIN_EMAILS`, docs/AUTH.md). Never use `SameSite=None`.
 - API tokens are accepted only on `GET /token/self`, `POST /export` and `POST /suggestions`, never on `/admin` or any other route. A token is never logged or returned except once, in the `POST /tokens` response (docs/AUTH.md).
 - The session cookie's name and attributes live only in `app/auth/cookies.py`. Tokens never go in the response body or in web storage.
@@ -68,7 +69,7 @@ Decision changes get a new dated entry in DECISIONS.md (append; never rewrite ol
 ## Structure
 Domain packages (`app/`). Applications and interviews have CRUD. A middleware in `main.py` sets `Cache-Control: no-store` on every `/api/v1` response.
 
-    app/main.py, config.py, database.py, health.py, security.py (Origin check)
+    app/main.py, config.py, database.py, health.py, security.py (Origin check), body_limit.py
     app/auth/          router, schemas, models [Session, RateLimitEvent, InviteCode, PasswordResetToken, InviteRequest, ApiToken], dependencies, security, cookies, rate_limit, invites, admin_invites, password_resets, invite_requests, api_tokens
     app/admin.py       CLI: python -m app.admin {create-invite,list-invites,revoke-invite,create-reset-link,purge}
     app/users/         router (/me, /account/delete), schemas, models

@@ -1076,3 +1076,15 @@
 - **Problem:** an interview's year is checked in the offset the client sent, but the export writes UTC. One saved as `1900-01-01T00:00+08:00` is exported as 1899, and because a restore is all or nothing, that one date refused the whole backup.
 - **Decision:** the restore accepts 1899-12-31 to 2201-01-01 in UTC, the widest an offset can move an accepted date. The interview routes are unchanged.
 - **Rejected:** checking the UTC year when an interview is created. Backups and rows that already exist would still fail.
+
+---
+
+# Decision: Every route has a 64 KiB body limit
+- **Date:** 2026-12-29
+- **Problem:** FastAPI reads and parses a JSON body before auth and the rate limits run. Only suggestions, import and restore had a limit, so anyone could send `/signup` or any other JSON route a body of any size, to one worker with 512 MB.
+- **Decision:** a small ASGI middleware (`app/body_limit.py`) limits every route to 64 KiB, on `Content-Length` and again while streaming. A route that needs more calls `read_body(request, max_bytes)`, which raises the limit for that request only. The suggestions, import and restore limits did not change. A new route gets 64 KiB without doing anything, and a test sends an oversized body to every route that declares one.
+- **The number:** the largest valid body the web app or the extension can send is an application with every field full, 42.8 KB in UTF-8. An interview is 31.3 KB, a lookup 8 KB, everything else under 8 KB.
+- **When it is checked:** when the route reads the body, not when the request arrives. So import, restore and suggestions still answer 401 first and still count a 413 against their rate limit. On other routes the 413 comes before auth and is not counted, like a 422 for bad JSON.
+- **Accepted:** a hand-written client that writes every emoji as `\uXXXX` can turn a valid application into 91 KB and gets a 413. `account_name` and unknown signup fields still have no length rule of their own; this limit is their only bound.
+- **Rejected: Starlette's `RequestBodyLimitMiddleware`.** When `Content-Length` is over the limit it replaces any answer with a plain-text 413, so an import without a session would answer 413 instead of 401 and the JSON `detail` would be lost. FastAPI does not expose its per-route setting either.
+- **Rejected: an app-wide dependency** (FastAPI parses the body before dependencies run) and a list of paths in the middleware (it can drift from the routes).
