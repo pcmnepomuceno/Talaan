@@ -104,6 +104,7 @@ export function CardList({ rows, sort, today, selectedId, onSelect, followUpTota
 // Screen widths: 1024-1279 flexible, 104, 84, 124, 132 with an 8 gap; 1280 and up 120, 80, 150, 132 with 16.
 // `docked` (the Register panel is open, 6.22): the columns follow the width of the register itself, so it
 // drops Work mode at 760px and under, Monthly salary at 640, Date applied at 460, at every screen width.
+// Only there the Follow-up idle text, which would go with the date, shows under the company instead (6.22).
 const grid = {
   free: "grid-cols-[minmax(0,1fr)_auto] gap-x-3 lg:grid-cols-[minmax(0,1fr)_104px_84px_124px_132px] lg:gap-x-2 xl:grid-cols-[minmax(0,1fr)_120px_80px_150px_132px] xl:gap-x-4",
   docked:
@@ -133,7 +134,7 @@ function RegisterRow({ row: r, selected, onSelect, docked }: { row: ListRow; sel
         <span className="flex min-w-0 flex-col">
           <span className="truncate text-row-title text-text-primary">{r.job_name}</span>
           <span className="truncate text-caption text-text-secondary">{r.company}</span>
-          {full && <span className="truncate text-caption tabular-nums text-text-muted lg:hidden">{full}</span>}
+          {full && <span className={`truncate text-caption tabular-nums text-text-muted lg:hidden ${docked ? "lg:@max-[461px]:block" : ""}`}>{full}</span>}
         </span>
         <StatusStamp value={r.status} compact className="w-[104px]" />
         <span className={`${x("mode")} truncate text-caption text-text-primary`}>{mode}</span>

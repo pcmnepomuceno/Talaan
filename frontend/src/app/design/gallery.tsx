@@ -522,6 +522,9 @@ export function ApplicationsGallery() {
         <Specimen title="Follow-up: the idle text replaces the date">
           <RegisterTable rows={followUps} sort={null} onSelect={() => {}} />
         </Specimen>
+        <Specimen title="Follow-up with the panel open, narrow: the idle text sits under the company" className="max-w-[390px]">
+          <RegisterTable rows={followUps} sort={null} docked onSelect={() => {}} />
+        </Specimen>
       </Block>
 
       <Block title="Docked Register panel (1024 and up): pick a row, Close or Escape closes it, focus returns to the row">

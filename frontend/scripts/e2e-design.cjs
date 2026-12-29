@@ -404,6 +404,48 @@ for (const inset of [34, 0]) {
   });
 }
 
+// R6: with the panel open the date column drops at 460px and under; the idle text must then show under the company, never be hidden.
+const R6_TITLE = "Follow-up with the panel open, narrow";
+for (const viewport of [1024, 1280, 390]) {
+  check(`R6 Follow-up idle text is visible exactly once per row at every register width, viewport ${viewport}px`, async (browser) => {
+    const { ctx, page, gal } = await open(browser, { width: viewport, height: 900 });
+    try {
+      const spec = specimenOf(gal, R6_TITLE);
+      await spec.scrollIntoViewIfNeeded();
+      const widths = viewport < 1024 ? [390] : [390, 460, 461, 600];
+      const out = [];
+      let ok = true;
+      for (const w of widths) {
+        const rows = await spec.evaluate((el, w) => {
+          el.style.maxWidth = "none";
+          el.style.width = `${w}px`;
+          const container = el.querySelector("ul").closest("div");
+          return [...el.querySelectorAll("button[data-application-id]")].map((b) => {
+            const text = b.lastElementChild.textContent;
+            const row = b.getBoundingClientRect();
+            const seen = [...b.querySelectorAll("span")]
+              .filter((s) => s.children.length === 0 && s.textContent === text && s.getClientRects().length > 0)
+              .map((s) => {
+                const r = s.getBoundingClientRect();
+                return { place: s === b.lastElementChild ? "date cell" : "under company", cut: s.scrollWidth > s.clientWidth, inside: r.left >= row.left - 0.5 && r.right <= row.right + 0.5 && r.bottom <= row.bottom + 0.5 };
+              });
+            return { text, seen, reg: Math.round(container.clientWidth) };
+          });
+        }, w);
+        const hiddenWanted = viewport >= 1024 && w <= 460 ? "under company" : viewport >= 1024 ? "date cell" : "under company";
+        for (const r of rows) {
+          const good = r.seen.length === 1 && r.seen[0].place === hiddenWanted && !r.seen[0].cut && r.seen[0].inside;
+          ok = ok && good;
+        }
+        out.push(`wrapper ${w}px, register ${rows[0].reg}px: ${rows.map((r) => `"${r.text}" ${r.seen.length} visible${r.seen.map((s) => ` (${s.place}${s.cut ? ", cut off" : ""}${s.inside ? "" : ", outside the row"})`).join("")}`).join("; ")}`);
+      }
+      return [ok, out.join(" | ")];
+    } finally {
+      await ctx.close();
+    }
+  });
+}
+
 // ---- run ----------------------------------------------------------------------------------------------------------
 (async () => {
   if (listening(PORT)) {
