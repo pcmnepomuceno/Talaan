@@ -346,6 +346,64 @@ check("R3 A locked status select keeps focus through the save and keeps its mute
   }
 });
 
+// R4: the sheet's bottom padding is 1.5rem plus the safe-area inset, so the sticky Show footer must reach past all of it.
+for (const inset of [34, 0]) {
+  check(`R4 The stage sheet's Show footer meets the bottom edge at every scroll position, safe-area inset ${inset}px`, async (browser) => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 600 } });
+    try {
+      const page = await ctx.newPage();
+      page.setDefaultTimeout(8000);
+      const cdp = await ctx.newCDPSession(page);
+      try {
+        await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { bottom: inset } });
+      } catch (e) {
+        return [false, `Emulation.setSafeAreaInsetsOverride is unavailable: ${String(e.message).split("\n")[0]}`];
+      }
+      await page.goto(`${BASE}/design`, { waitUntil: "load" });
+      await page.waitForFunction(() => {
+        const b = document.querySelector("main button");
+        return !!b && Object.keys(b).some((k) => k.startsWith("__reactProps"));
+      });
+      await galleryOf(page).getByRole("button", { name: /open the stage sheet/ }).click();
+      const dialog = page.getByRole("dialog", { name: "Show" });
+      await dialog.waitFor();
+      const pad = await dialog.evaluate((el) => getComputedStyle(el).paddingBottom);
+      if (pad !== `${24 + inset}px`) return [false, `the safe-area override did not take effect: the dialog's padding-bottom is ${pad}, want ${24 + inset}px`];
+      const room = await dialog.evaluate((el) => ({ sh: el.scrollHeight, ch: el.clientHeight }));
+      if (room.sh <= room.ch) return [false, `the sheet does not scroll (scrollHeight ${room.sh}, clientHeight ${room.ch})`];
+      const measure = (scrollTop) =>
+        dialog.evaluate(
+          (el, [top, pad]) => {
+            el.scrollTop = top === "end" ? el.scrollHeight : top === "half" ? (el.scrollHeight - el.clientHeight) / 2 : 0;
+            const d = el.getBoundingClientRect();
+            const footer = [...el.querySelectorAll("button")].find((b) => b.textContent.startsWith("Show "));
+            const f = footer.parentElement.getBoundingClientRect();
+            const above = footer.parentElement.previousElementSibling.getBoundingClientRect();
+            const btn = footer.getBoundingClientRect();
+            const probes = [];
+            for (const x of [0.2, 0.5, 0.8]) for (const up of [4, 17, 30]) {
+              const hit = document.elementFromPoint(d.left + d.width * x, d.bottom - up);
+              probes.push(!!hit && footer.parentElement.contains(hit));
+            }
+            return { gap: d.bottom - f.bottom, probes: probes.filter(Boolean).length, probeCount: probes.length, btnGap: d.bottom - btn.bottom, covered: above.bottom - f.top };
+          },
+          [scrollTop, inset],
+        );
+      const out = [];
+      let ok = true;
+      for (const at of ["start", "half", "end"]) {
+        const m = await measure(at);
+        const good = Math.abs(m.gap) <= 0.5 && m.probes === m.probeCount && (at !== "end" || (m.btnGap >= 24 + inset - 0.5 && m.covered <= 0.5));
+        ok = ok && good;
+        out.push(`${at}: footer bottom ${px(m.gap)}px from the dialog edge (want 0), probes on the footer ${m.probes}/${m.probeCount}, Show button ${px(m.btnGap)}px above the edge (want at least ${24 + inset} at the end), content overlapped by the footer ${px(m.covered)}px (want at most 0 at the end)`);
+      }
+      return [ok, `padding-bottom ${pad}, scrollHeight ${room.sh}, clientHeight ${room.ch}; ${out.join("; ")}`];
+    } finally {
+      await ctx.close();
+    }
+  });
+}
+
 // ---- run ----------------------------------------------------------------------------------------------------------
 (async () => {
   if (listening(PORT)) {

@@ -117,7 +117,8 @@ export function StageSheet({
         ))}
       </div>
       {children}
-      <div className="sticky -bottom-6 -mb-6 bg-surface-card pt-2 pb-6">
+      {/* The sheet pads its bottom by 1.5rem plus the safe-area inset; the footer reaches past all of it. */}
+      <div className="sticky -bottom-[calc(1.5rem+env(safe-area-inset-bottom))] -mb-[calc(1.5rem+env(safe-area-inset-bottom))] bg-surface-card pt-2 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
         <Button onClick={onClose} className="w-full">
           Show {shown} {shown === 1 ? "application" : "applications"}
         </Button>
