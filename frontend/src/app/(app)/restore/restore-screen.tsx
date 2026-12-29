@@ -71,8 +71,8 @@ export function RestoreScreen() {
 
   const onRestore = (body: Backup) =>
     run("restore", async () => {
-      const done = await restoreBackup(body);
-      clearCaches(); // every list may now be stale
+      // On failure too: with no answer the restore may still have been saved, so no list is trusted.
+      const done = await restoreBackup(body).finally(clearCaches);
       setAnswer(done);
       setBackup(null);
       setStage("result");

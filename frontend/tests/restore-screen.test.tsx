@@ -164,4 +164,20 @@ describe("restore", () => {
     expect(await screen.findByText(/It is safe to try again/)).toBeTruthy();
     await waitFor(() => expect(b.disabled).toBe(false));
   });
+
+  it.each([
+    ["the connection drops", () => Promise.reject(new TypeError("network"))],
+    ["the proxy answers 504", () => json(504, {})],
+    ["the server answers 500", () => json(500, {})],
+    ["the answer is cut off", () => new Response('{"new_app', { status: 200 })],
+  ])("clears the caches when %s, because the restore may have been saved", async (_, answers) => {
+    render(<RestoreScreen />);
+    choose(JSON.stringify(file));
+    const b = await restoreButton();
+    const version = cacheVersion();
+    reply = answers;
+    fireEvent.click(b);
+    expect(await screen.findByText(/may have gone through/)).toBeTruthy();
+    expect(cacheVersion()).not.toBe(version);
+  });
 });
