@@ -61,6 +61,26 @@ describe("proxy", () => {
 
 });
 
+describe("/wake", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("redirects to the backend health page without a cookie, ignoring any query, never cached", () => {
+    vi.stubEnv("BACKEND_URL", "https://api.example.com/");
+    for (const path of ["/wake", "/wake?next=https://evil.example"]) {
+      const res = call(path);
+      expect(res.status).toBe(307);
+      expect(getRedirectUrl(res)).toBe("https://api.example.com/api/v1/health");
+      expect(res.headers.get("cache-control")).toBe("no-store");
+    }
+  });
+
+  it("defaults to localhost:8000 and does not need a cookie or care about one", () => {
+    vi.stubEnv("BACKEND_URL", "");
+    expect(redirect("/wake")).toBe("http://localhost:8000/api/v1/health");
+    expect(redirect("/wake", "session_token=abc")).toBe("http://localhost:8000/api/v1/health");
+  });
+});
+
 describe("matcher", () => {
   const runs = (url: string) => unstable_doesMiddlewareMatch({ config, url });
   it("runs on pages", () => {
