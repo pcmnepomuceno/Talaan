@@ -69,8 +69,7 @@ export function ServerGate({ children }: { children: React.ReactNode }) {
     let failed = 0;
     const first = setTimeout(() => setWaking(true), FIRST_MS);
     const giveUp = setTimeout(() => {
-      polling = false;
-      ctrl?.abort();
+      polling = false; // no abort: a check already running keeps its own TIMEOUT_MS, and a 200 still opens the app
       clearTimeout(first);
       clearTimeout(wait);
       setSlow(true);
@@ -96,12 +95,13 @@ export function ServerGate({ children }: { children: React.ReactNode }) {
     };
     const poll = async () => {
       const r = await attemptOnce();
-      if (!polling) return;
+      if (gone) return;
       if (r.ok) {
         stop();
         markReady();
         return;
       }
+      if (!polling) return; // gave up while this check ran, and it failed: the stopped screen stays
       clearTimeout(first); // a fast failure shows the screen now, not at FIRST_MS
       setWaking(true);
       setOffline(navigator.onLine === false);

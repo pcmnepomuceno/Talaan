@@ -520,6 +520,46 @@ describe("coming back to the tab", () => {
     expect(fetchMock).toHaveBeenCalledTimes(calls + 1);
   });
 
+  // A return check that begins at 89 s runs across the 90 s give-up. Its fetch honours the abort signal
+  // as a real one does, so aborting it at the give-up would show as a rejection.
+  const slowAbortable = (ms: number, make: () => Response) => (_url: string, init?: RequestInit) =>
+    new Promise<Response>((res, rej) => {
+      const t = setTimeout(() => res(make()), ms);
+      init?.signal?.addEventListener("abort", () => {
+        clearTimeout(t);
+        rej(new DOMException("Aborted", "AbortError"));
+      });
+    });
+
+  it("a return check in flight at the 90 s give-up still finishes, and a 200 at 94 s opens the app", async () => {
+    fetchMock.mockImplementation(failFast);
+    mount();
+    await tick(89_000);
+    fetchMock.mockImplementation(slowAbortable(5000, ok));
+    await act(async () => visibility("visible")); // starts at 89 s, answers at 94 s
+    await tick(1000); // 90 s: the give-up fires while the check runs
+    await tick(5000); // 95 s: the 200 has arrived
+    expect(screen.getByText(APP)).toBeTruthy();
+    expect(heading()).toBeNull();
+  });
+
+  it("a return check in flight at the 90 s give-up that fails at 94 s leaves the stopped screen and no more requests", async () => {
+    fetchMock.mockImplementation(failFast);
+    mount();
+    await tick(89_000);
+    fetchMock.mockImplementation(slowAbortable(5000, () => json(500, { detail: "down" })));
+    await act(async () => visibility("visible"));
+    await tick(1000); // 90 s: give-up
+    await tick(5000); // 95 s: the check failed at 94 s
+    const calls = fetchMock.mock.calls.length;
+    expect(screen.getByText(GAVE_UP)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Continue anyway" })).toBeTruthy();
+    expect(screen.queryByText(APP)).toBeNull();
+    await tick(120_000);
+    expect(fetchMock).toHaveBeenCalledTimes(calls);
+  });
+
   it("an unmount removes the listener and aborts a check it started", async () => {
     fetchMock.mockImplementation(failFast);
     const { unmount } = mount();
