@@ -40,9 +40,11 @@ function secureBackend(url: URL) {
   return url.protocol === "https:" || host === "localhost" || host === "[::1]" || /^127(\.\d{1,3}){3}$/.test(host);
 }
 
+const backendUrl = () => (process.env.BACKEND_URL || "http://localhost:8000").replace(/\/+$/, "");
+
 function forwardToApi(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
-  const backend = (process.env.BACKEND_URL || "http://localhost:8000").replace(/\/+$/, "");
+  const backend = backendUrl();
   const headers = new Headers(request.headers);
   headers.delete(CLIENT_IP_HEADER);
   headers.delete(PROXY_SECRET_HEADER);
@@ -76,6 +78,13 @@ function forwardToApi(request: NextRequest) {
 export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   if (pathname === "/api" || pathname.startsWith("/api/")) return forwardToApi(request);
+  if (pathname === "/wake") {
+    // The "Wake the server" link: the visitor's browser opens the backend's health page, which wakes
+    // a sleeping Render service. A fixed target (no query is read), so it is not an open redirect.
+    const res = NextResponse.redirect(`${backendUrl()}/api/v1/health`, 307);
+    res.headers.set("Cache-Control", "no-store");
+    return res;
+  }
   if (PUBLIC.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
     const res = NextResponse.next();
     if (pathname === "/reset" || pathname === "/request") {

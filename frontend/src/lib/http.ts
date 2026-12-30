@@ -14,6 +14,10 @@ export class ApiError extends Error {
     readonly httpOk = false,
     // The error body's `detail` as sent (a 422 list keeps its `loc` paths, which fieldErrors flattens).
     readonly detailRaw: unknown = undefined,
+    // Who answered: our API (a JSON body with a `detail`, which every error it raises has), Render
+    // for a sleeping service (x-render-routing: hibernate-*, any status), or something else (an HTML
+    // page, Vercel's own errors). Render's 429 and 503 must never read as "awake" or "rate limited".
+    readonly origin: "api" | "asleep" | "other" = "api",
   ) {
     super(detail);
     this.name = "ApiError";
@@ -28,6 +32,21 @@ type Options = {
   redirectOn401?: boolean;
   signal?: AbortSignal; // an abort (a timeout included) is a network error: ApiError(0)
   text?: string; // expected media type: a 2xx of that type resolves to the raw body string (the export)
+};
+
+// True from a hibernate answer until our API answers again. Memory only; Banner reads it to offer the
+// wake link while the page stays mounted.
+let asleep = false;
+const asleepListeners = new Set<() => void>();
+function setAsleep(v: boolean) {
+  if (asleep === v) return;
+  asleep = v;
+  for (const l of asleepListeners) l();
+}
+export const isAsleep = () => asleep;
+export const subscribeAsleep = (l: () => void) => {
+  asleepListeners.add(l);
+  return () => void asleepListeners.delete(l);
 };
 
 export const FALLBACK_NEXT = "/applications";
@@ -80,29 +99,41 @@ export async function request<T = void>(path: string, opts: Options = {}): Promi
       signal,
     });
   } catch {
-    throw new ApiError(0, "Network error");
+    throw new ApiError(0, "Network error", {}, null, false, undefined, "other");
   }
 
   if (res.ok) {
-    if (res.status === 204 && !text) return undefined as T;
+    if (res.status === 204 && !text) {
+      setAsleep(false);
+      return undefined as T;
+    }
     // A 2xx that is not JSON (with `text`: not that media type) is not our API (wrong BACKEND_URL, a
     // proxy page): never hand callers `undefined` or that page as data. Status 0 gives the retryable
     // "isn't responding" message.
     // Media type only: parameters (charset) and case do not matter.
     if (text && res.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== text) {
-      throw new ApiError(0, "Unexpected response");
+      throw new ApiError(0, "Unexpected response", {}, null, false, undefined, "other");
     }
     try {
-      return (await (text ? res.text() : res.json())) as T;
+      const out = (await (text ? res.text() : res.json())) as T;
+      setAsleep(false); // only a body that parsed (or matched `text`) proves our API answered
+      return out;
     } catch (e) {
       const name = (e as { name?: unknown } | null)?.name; // a DOMException is not always an Error (jsdom)
       const aborted = name === "AbortError" || name === "TimeoutError";
-      throw new ApiError(0, "Unexpected response", {}, null, aborted);
+      throw new ApiError(0, "Unexpected response", {}, null, aborted, undefined, "other");
     }
   }
 
   const data: unknown = await res.json().catch(() => null);
   const detailRaw = (data as { detail?: unknown } | null)?.detail;
+  const origin = res.headers.get("x-render-routing")?.toLowerCase().startsWith("hibernate-")
+    ? "asleep"
+    : detailRaw !== undefined
+      ? "api"
+      : "other";
+  if (origin === "asleep") setAsleep(true);
+  else if (origin === "api") setAsleep(false);
   const retry = Number.parseInt(res.headers.get("Retry-After") ?? "", 10);
   const error = new ApiError(
     res.status,
@@ -111,6 +142,7 @@ export async function request<T = void>(path: string, opts: Options = {}): Promi
     Number.isFinite(retry) && retry >= 0 ? retry : null,
     false,
     detailRaw,
+    origin,
   );
 
   if (res.status === 401 && redirectOn401 && !window.location.pathname.startsWith("/login")) {
@@ -125,18 +157,21 @@ export async function request<T = void>(path: string, opts: Options = {}): Promi
   throw error;
 }
 
+export const ASLEEP_MESSAGE = "The server went to sleep. Try again in about a minute.";
+
 // User-facing text for the errors every form handles the same way. Returns null for statuses the
 // caller maps itself (400/401/422).
 export function errorMessage(e: unknown): string | null {
   if (!(e instanceof ApiError)) return "Something went wrong. Try again.";
+  if (e.origin === "asleep") return ASLEEP_MESSAGE;
   // The Origin/Sec-Fetch-Site check (app/security.py) answers 403 on any write. Account deletion
   // checks for its own "Incorrect password." 403 before calling this.
   if (e.status === 403) return "This request was blocked. Reload the page and try again.";
-  if (e.status === 429) {
+  if (e.status === 429 && e.origin === "api") {
     if (e.retryAfterSeconds === null) return "Too many attempts. Try again later.";
     const minutes = Math.max(1, Math.ceil(e.retryAfterSeconds / 60));
     return `Too many attempts. Try again in about ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`;
   }
-  if (e.status === 0 || e.status >= 500) return "Talaan isn't responding right now. Try again in a moment.";
+  if (e.status === 0 || e.status >= 500 || e.status === 429) return "Talaan isn't responding right now. Try again in a moment.";
   return null;
 }

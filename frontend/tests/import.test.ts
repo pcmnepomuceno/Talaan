@@ -344,6 +344,16 @@ describe("errors", () => {
     return commitImport(commitBody(rows, [false, true, true])).catch((e) => e as ApiError);
   };
 
+  it.each([
+    [429, "hibernate-rate-limited"],
+    [503, "hibernate-pending-wake"],
+  ])("a %i from a sleeping server says asleep, try again, in both phases", async (status, routing) => {
+    const e = await fail(status, "asleep", { "x-render-routing": routing });
+    for (const phase of ["commit", "preview"] as const) {
+      expect(importErrorMessage(e, [0], phase).message).toBe("The server went to sleep. Try again in about a minute.");
+    }
+  });
+
   it("maps a 422 loc back to the row and field, through the row map", async () => {
     const e = await fail(422, {
       detail: [

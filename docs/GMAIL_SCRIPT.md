@@ -177,7 +177,7 @@ The log of each run is under **Executions** in Apps Script.
 
 **"Stopping: no response" or "Stopping: HTTP 503".** Talaan did not answer, even after a second try. The server can be slow to wake up. The next hourly run tries again. If `talaanSetup` stops with a message like this, run it again after a minute.
 
-**"Stopping: HTTP 429".** Too many requests in an hour. The next run tries again.
+**"Stopping: HTTP 429".** Either Talaan's hourly limit on requests was reached, or the free host answered for a sleeping server: Render itself can answer a hibernating service with its own "too many requests". The script calls Render directly (the host in `TALAAN_API` in `config.js`, not the website), and that answer was only seen through the website, so a sleeping server is a possible cause, not a certain one. The log shows only the number, so it cannot tell the two apart. The next hourly run tries again by itself. If it repeats, open `/api/v1/health` on the `TALAAN_API` host once in a browser to wake the server. Run `talaanSetup` again only if setup is what failed.
 
 **"Stopping: too many unreadable messages."** Either none of the emails this run tried could be opened, or it tried at least 8 and more than a quarter could not be opened. That is often a temporary Gmail problem. The script sends what it did read, saves nothing about its position, and tries again next hour.
 
