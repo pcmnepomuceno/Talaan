@@ -43,6 +43,7 @@ function issueText(loc: unknown[], msg: string): string {
 
 export function restoreError(e: unknown, phase: "preview" | "restore"): { message: string; issues: string[] } {
   if (e instanceof ApiError) {
+    if (e.origin === "asleep") return { message: errorMessage(e)!, issues: [] };
     // A restore skips what exists, so sending it again never makes copies.
     if (phase === "restore" && (e.status === 0 || e.status >= 500))
       return { message: "No answer from the server. The restore may have gone through. It is safe to try again: nothing is added twice.", issues: [] };

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError, errorMessage, isLeavingForLogin, request, safeNext } from "../src/lib/http";
+import { ApiError, errorMessage, isAsleep, isLeavingForLogin, request, safeNext } from "../src/lib/http";
 
 function reply(status: number, body?: unknown, headers: Record<string, string> = {}) {
   const init = { status, headers };
@@ -158,6 +158,109 @@ describe("request", () => {
     const e = await request("/api/v1/me").catch((err) => err);
     expect(e.status).toBe(401);
     expect(replaceMock).not.toHaveBeenCalled();
+  });
+});
+
+const ASLEEP_TEXT = "The server went to sleep. Try again in about a minute.";
+const RESPONDING = "Talaan isn't responding right now. Try again in a moment.";
+const caught = (path = "/api/v1/me") => request<unknown>(path, { redirectOn401: false }).then(() => null as never, (err) => err as ApiError);
+
+describe("who answered", () => {
+  it("429 text/plain with hibernate-rate-limited is asleep, with the asleep message", async () => {
+    reply(429, "Too many requests", { "Content-Type": "text/plain", "x-render-routing": "hibernate-rate-limited" });
+    const e = await caught();
+    expect([e.status, e.origin]).toEqual([429, "asleep"]);
+    expect(errorMessage(e)).toBe(ASLEEP_TEXT);
+    expect(isAsleep()).toBe(true);
+  });
+
+  it("503 hibernate-pending-wake is asleep and its Retry-After is read", async () => {
+    reply(503, "Service waking up", { "x-render-routing": "hibernate-pending-wake", "Retry-After": "5" });
+    const e = await caught();
+    expect([e.status, e.origin, e.retryAfterSeconds]).toEqual([503, "asleep", 5]);
+    expect(errorMessage(e)).toBe(ASLEEP_TEXT);
+    expect(isAsleep()).toBe(true);
+  });
+
+  it("any hibernate- value counts, whatever the status", async () => {
+    reply(502, "x", { "x-render-routing": "hibernate-something-new" });
+    const e = await caught();
+    expect(e.origin).toBe("asleep");
+  });
+
+  it("a 429 with a JSON detail is ours: the rate-limit text, and it clears the flag", async () => {
+    reply(503, "x", { "x-render-routing": "hibernate-pending-wake" });
+    await caught();
+    expect(isAsleep()).toBe(true);
+    vi.restoreAllMocks();
+    reply(429, { detail: "Too many attempts. Try again later." }, { "Retry-After": "125" });
+    const e = await caught();
+    expect(e.origin).toBe("api");
+    expect(errorMessage(e)).toBe("Too many attempts. Try again in about 3 minutes.");
+    expect(isAsleep()).toBe(false);
+  });
+
+  it("a 429 with neither marker is not ours: the not-responding text", async () => {
+    reply(429, "slow down", { "Content-Type": "text/plain" });
+    const e = await caught();
+    expect(e.origin).toBe("other");
+    expect(errorMessage(e)).toBe(RESPONDING);
+  });
+
+  it.each([401, 403, 404, 405])("a %i with a JSON detail is ours", async (status) => {
+    reply(status, { detail: "x" });
+    const e = await caught();
+    expect([e.status, e.origin]).toEqual([status, "api"]);
+  });
+
+  it("a 404 HTML page is other", async () => {
+    reply(404, "<html>Not found</html>", { "Content-Type": "text/html" });
+    expect((await caught()).origin).toBe("other");
+  });
+
+  it("our own 503 JSON (database down) is ours, with the not-responding text", async () => {
+    reply(503, { detail: "Database unavailable" });
+    const e = await caught();
+    expect(e.origin).toBe("api");
+    expect(errorMessage(e)).toBe(RESPONDING);
+  });
+
+  it("a 200 clears the flag", async () => {
+    reply(503, "x", { "x-render-routing": "hibernate-pending-wake" });
+    await caught();
+    expect(isAsleep()).toBe(true);
+    vi.restoreAllMocks();
+    reply(200, { status: "ok" });
+    await request("/api/v1/health");
+    expect(isAsleep()).toBe(false);
+  });
+
+  it("a network error leaves the flag as it was", async () => {
+    reply(503, "x", { "x-render-routing": "hibernate-pending-wake" });
+    await caught();
+    vi.restoreAllMocks();
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("Failed to fetch"));
+    expect((await caught()).origin).toBe("other"); // nobody answered
+    expect(isAsleep()).toBe(true);
+  });
+
+  it("a 200 that is not our API (text/html) leaves the flag set", async () => {
+    reply(503, "x", { "x-render-routing": "hibernate-pending-wake" });
+    await caught();
+    vi.restoreAllMocks();
+    reply(200, "<html>proxy page</html>", { "Content-Type": "text/html" });
+    const e = await caught();
+    expect([e.status, e.origin]).toEqual([0, "other"]);
+    expect(isAsleep()).toBe(true);
+  });
+
+  it("a 204 clears the flag", async () => {
+    reply(503, "x", { "x-render-routing": "hibernate-pending-wake" });
+    await caught();
+    vi.restoreAllMocks();
+    reply(204);
+    await request("/api/v1/logout", { method: "POST" });
+    expect(isAsleep()).toBe(false);
   });
 });
 

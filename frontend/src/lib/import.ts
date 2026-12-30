@@ -326,6 +326,7 @@ export function importErrorMessage(e: unknown, rowOf: number[], phase: "preview"
     if (e instanceof Error && e.message === TOO_MUCH) return { message: tooMuch, issues: [] };
     return { message: phase === "commit" ? LOST_COMMIT : "Something went wrong. Try again.", issues: [] };
   }
+  if (e.origin === "asleep") return { message: errorMessage(e)!, issues: [] }; // Render answered: nothing reached the app
   if (phase === "commit" && (e.status === 0 || e.status === 502 || e.status === 503 || e.status === 504)) return { message: LOST_COMMIT, issues: [] };
   if (e.status === 413) return { message: tooMuch, issues: [] };
   if (e.status === 409) return { message: e.detail, issues: [] }; // our own fixed text
